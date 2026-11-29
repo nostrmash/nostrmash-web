@@ -53,8 +53,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
-    "@opennextjs/cloudflare": "1.20.17",
+    "@axe-core/playwright": "^4.14.1",
+    "@opennextjs/cloudflare": "1.20.19",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
@@ -63,9 +63,9 @@
     "@types/node": "^20.19.43",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@typescript-eslint/eslint-plugin": "^8.73.0",
-    "@typescript-eslint/parser": "^8.73.0",
-    "@vitest/coverage-v8": "^5.1.1",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "eslint-config-prettier": "^10.1.8",
@@ -80,8 +80,8 @@
     "tsx": "^4.23.15",
     "typescript": "^5",
     "vite": "8.3.8",
-    "vitest": "^5.1.1",
-    "wrangler": "^4.165.0"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.168.0"
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx}": [
