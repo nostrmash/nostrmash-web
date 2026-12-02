@@ -12,12 +12,14 @@ import {
   type HistoryEntry,
 } from "@/lib/relays/manager/history";
 import { configurationListLabel, dateLabel, words } from "@/lib/relays/manager/presentation";
-import type { Published } from "./use-relay-workflow";
+import { wasTransmitted } from "@/lib/relays/manager/protocol";
+import { hasPublicationConflict, type Published } from "./use-relay-workflow";
 
 const outcomes = {
   accepted: "Accepted",
   rejected: "Rejected",
   authentication_required: "Authentication required",
+  authentication_rejected: "Authentication rejected",
   access_restricted: "Payment or access restricted",
   timeout: "Timed out",
   connection_failure: "Connection failed",
@@ -29,6 +31,7 @@ export function PublicationResults({
   entries,
   config,
   canRetry,
+  retryBlocked,
   busy,
   retry,
   verify,
@@ -37,24 +40,22 @@ export function PublicationResults({
   entries: Published[];
   config: RelayConfig;
   canRetry: boolean;
+  retryBlocked?: boolean;
   busy: boolean;
   retry: () => void;
   verify: () => void;
   close: () => void;
 }) {
-  const hasReceipts = entries.some((entry) =>
-    entry.receipts.some(({ outcome }) => outcome !== "not_sent")
-  );
+  const hasReceipts = entries.some((entry) => entry.receipts.some(wasTransmitted));
   const hasFailures = entries.some((entry) =>
     entry.receipts.some((receipt) => receipt.outcome !== "accepted")
   );
-  const conflict = entries.some((entry) =>
-    entry.verification?.relays?.some((relay) => relay.outcome === "conflict")
-  );
+  const conflict = entries.some(hasPublicationConflict);
   const confirmed = entries.filter(
     (entry) =>
-      entry.verification?.exact_retrieved_count ||
-      entry.receipts.some(({ outcome }) => outcome === "accepted")
+      entry.receipts.some(wasTransmitted) &&
+      (entry.verification?.exact_retrieved_count ||
+        entry.receipts.some(({ outcome }) => outcome === "accepted"))
   );
   return (
     <div className="space-y-4">
@@ -63,31 +64,35 @@ export function PublicationResults({
           ? "A conflicting version was found."
           : !confirmed.length
             ? "No relay has confirmed a configuration change."
-            : confirmed.length === entries.length
-              ? "Every updated list was accepted or read back."
-              : `${confirmed.length} of ${entries.length} lists were accepted or read back.`}
+            : hasFailures
+              ? "Publication is partial. Some destinations have not accepted the update."
+              : confirmed.length === entries.length
+                ? "Every updated list was accepted or read back."
+                : `${confirmed.length} of ${entries.length} lists were accepted or read back.`}
       </p>
       <p className="text-ink-muted text-sm">
         Each event is published independently. Relay acknowledgements and sampled read-back can
         arrive before the account index updates.
       </p>
-      {entries.map(({ event, receipts, verification, verificationError }) => {
+      {entries.map((entry) => {
+        const { event, receipts, verification, verificationError } = entry;
         const source = config.sources.find((item) => item.kind === event.kind && !item.d_tag);
         const indexed =
           source?.canonical_event_id === event.id ||
           config.account.roles.some((role) => role.event_id === event.id);
         const accepted = receipts.filter((receipt) => receipt.outcome === "accepted").length;
-        const sent = receipts.filter(({ outcome }) => outcome !== "not_sent").length;
-        const outcome = indexed
-          ? "NostrMash index updated"
-          : verification?.relays?.some((relay) => relay.outcome === "conflict")
-            ? "Conflicting newer version observed"
-            : verification?.exact_retrieved_count
-              ? "Exact event found · index update pending"
-              : accepted
-                ? "Accepted · index update pending"
-                : !sent
-                  ? "Signed · no transmission recorded"
+        const sent = receipts.filter(wasTransmitted).length;
+        const superseded = hasPublicationConflict(entry);
+        const outcome = superseded
+          ? "Conflicting or deleted version"
+          : !sent
+            ? "Signed · no transmission recorded"
+            : indexed
+              ? "NostrMash index updated"
+              : verification?.exact_retrieved_count
+                ? "Exact event found · index update pending"
+                : accepted
+                  ? "Accepted · index update pending"
                   : receipts.some(({ outcome }) =>
                         ["unknown", "timeout", "connection_failure"].includes(outcome)
                       )
@@ -102,6 +107,9 @@ export function PublicationResults({
                 {accepted} of {receipts.length} relays accepted
               </Pill>
             </div>
+            {superseded && indexed ? (
+              <p className="text-ink-muted text-xs">The index still shows this copy.</p>
+            ) : null}
             <Disclosure title="Publication acknowledgements">
               <p className="text-ink-muted mb-2 font-mono text-xs break-all">{event.id}</p>
               {receipts.length ? (
@@ -119,10 +127,10 @@ export function PublicationResults({
             {verification ? (
               <div className="space-y-2 text-sm">
                 <p className="font-semibold">
-                  {verification.sample_verified
-                    ? "Sample verified"
-                    : verification.reason === "conflict"
-                      ? "Conflicting relay versions observed"
+                  {superseded
+                    ? "Conflicting relay versions observed"
+                    : verification.sample_verified
+                      ? "Sample verified"
                       : "Sample verification incomplete"}
                 </p>
                 <p className="text-ink-muted">
@@ -161,7 +169,7 @@ export function PublicationResults({
         );
       })}
       <div className="flex flex-wrap gap-2">
-        {canRetry && hasReceipts && hasFailures && !conflict ? (
+        {canRetry && hasFailures && !conflict ? (
           <Button variant="secondary" disabled={busy} onClick={retry}>
             Retry unaccepted relays
           </Button>
@@ -172,7 +180,7 @@ export function PublicationResults({
           </Button>
         ) : null}
         <Button variant="secondary" disabled={busy} onClick={close}>
-          Finish and refresh account
+          {retryBlocked || conflict ? "Review a fresh configuration" : "Finish and refresh account"}
         </Button>
       </div>
     </div>
@@ -217,7 +225,7 @@ export function PublicationHistory({
             <Button
               size="sm"
               variant="secondary"
-              disabled={busy || entry.receipts.every(({ outcome }) => outcome === "not_sent")}
+              disabled={busy || !entry.receipts.some(wasTransmitted)}
               onClick={() => recheck(entry)}
             >
               Recheck event

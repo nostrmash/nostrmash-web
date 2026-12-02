@@ -1,5 +1,5 @@
 import type { RelayConfig } from "@/lib/api/schemas/relay-manager";
-import type { SourceEvidence } from "./apply";
+import { deletesRelayEvent, indexedRelaySource, type SourceEvidence } from "./apply";
 import { normalizeRelayEndpoint, secureSocketUrl } from "./identity";
 import { roleRelaysFromTags } from "./presentation";
 
@@ -11,6 +11,11 @@ export function accountConfigurationState({
   public_configuration: evidence,
 }: RelayConfig) {
   const modern = sources.find((source) => source.kind === 10002 && !source.d_tag);
+  const modernState = evidence?.modern.state ?? account.modern_public;
+  const legacyState = evidence?.legacy.state ?? sources.find(({ kind }) => kind === 3)?.status;
+  const legacyUnreadable = legacyState === "unreadable" || legacyState === "incomplete";
+  const validModern = modernState === "present" || modernState === "empty";
+  const historicalWarning = legacyUnreadable ? "Historical relay data is unavailable." : undefined;
   if (evidence?.modern.state === "deleted" || modern?.status === "deleted")
     return {
       status: "Deleted public list",
@@ -19,11 +24,7 @@ export function accountConfigurationState({
       action: "Review restoration",
       scope: "recreation",
     } as const;
-  if (
-    evidence?.modern.state === "unreadable" ||
-    evidence?.legacy.state === "unreadable" ||
-    modern?.status === "unreadable"
-  )
+  if (evidence?.modern.state === "unreadable" || modern?.status === "unreadable")
     return {
       status: "Public list unreadable",
       description:
@@ -32,7 +33,8 @@ export function accountConfigurationState({
       scope: "replacement",
     } as const;
   if (
-    evidence?.next_operation === "refresh" ||
+    modernState === "incomplete" ||
+    (!validModern && !legacyUnreadable && evidence?.next_operation === "refresh") ||
     (modern && !["current", "missing"].includes(modern.status)) ||
     (modern?.requires_refresh &&
       (account.modern_public !== "missing" || modern.status !== "missing")) ||
@@ -44,18 +46,28 @@ export function accountConfigurationState({
       action: "Preview recommendations",
       scope: "replacement",
     } as const;
-  if ((evidence?.modern.state ?? account.modern_public) === "empty")
+  if (modernState === "empty")
     return {
       status: "Published list is empty",
       description: "Your published relay list is empty.",
       action: "Optimize my relays",
       scope: "replacement",
+      historicalWarning,
     } as const;
-  if ((evidence?.modern.state ?? account.modern_public) === "present")
+  if (modernState === "present")
     return {
       status: "Modern public list",
       description: "Your account publishes a modern inbox and outbox relay list.",
       action: "Optimize my relays",
+      scope: "replacement",
+      historicalWarning,
+    } as const;
+  if (legacyUnreadable)
+    return {
+      status: "Legacy migration evidence incomplete",
+      description:
+        "The historical relay list could not be read. Refresh or check signed public lists before starting migration.",
+      action: "Preview recommendations",
       scope: "replacement",
     } as const;
   if (account.modern_public === "client_side")
@@ -83,77 +95,123 @@ export function accountConfigurationState({
 }
 
 export function projectPublicSample(config: RelayConfig, evidence: SourceEvidence): RelayConfig {
-  const modern = evidence.sources.find(({ kind }) => kind === 10002);
-  const legacy = evidence.sources.find(({ kind }) => kind === 3);
-  const deleted = evidence.deletedKinds.has(10002);
-  if (!modern && !legacy && !deleted) return config;
-  const indexedModern = config.public_configuration?.modern;
-  if (
-    !deleted &&
-    ((!modern && config.account.modern_public !== "missing") ||
-      (modern && indexedModern?.created_at && modern.created_at < indexedModern.created_at) ||
-      (modern &&
-        indexedModern?.created_at === modern.created_at &&
-        indexedModern.event_id &&
-        indexedModern.event_id < modern.id))
-  )
-    return config;
+  const indexedModern = indexedRelaySource(config, 10002);
+  const indexedLegacy = indexedRelaySource(config, 3);
+
+  function observed(kind: number, indexed: typeof indexedModern) {
+    const candidate = evidence.sources.find((event) => event.kind === kind);
+    if (
+      candidate &&
+      candidate.id === indexed.id &&
+      ["current", "present", "empty"].includes(indexed.status) &&
+      !indexed.requiresRefresh
+    )
+      return;
+    if (!candidate || !indexed.id || indexed.id === candidate.id) return candidate;
+    const newer =
+      indexed.createdAt &&
+      (candidate.created_at > indexed.createdAt ||
+        (candidate.created_at === indexed.createdAt && candidate.id < indexed.id));
+    const indexedDeleted =
+      indexed.createdAt &&
+      evidence.completeHosts >= 2 &&
+      evidence.deletions.some((proof) =>
+        deletesRelayEvent(
+          {
+            ...candidate,
+            id: indexed.id!,
+            created_at: indexed.createdAt!,
+          },
+          proof
+        )
+      );
+    return newer || indexedDeleted ? candidate : undefined;
+  }
+
+  const modern = observed(10002, indexedModern);
+  const legacy = observed(3, indexedLegacy);
+  const deleted = evidence.completeHosts >= 2 && evidence.deletedKinds.has(10002);
+  const legacyDeleted = evidence.completeHosts >= 2 && evidence.deletedKinds.has(3);
   const legacyDeclarations =
-    legacy && !evidence.deletedKinds.has(3) ? legacyMemberships(legacy.content) : [];
-  const legacyAvailability =
-    legacy && !evidence.deletedKinds.has(3)
+    legacy && !legacyDeleted ? legacyMemberships(legacy.content) : undefined;
+  const legacyAvailability = legacyDeleted
+    ? "missing"
+    : legacyDeclarations
       ? legacyDeclarations.length
         ? "present"
         : "empty"
-      : "missing";
-  const modernAvailability =
-    modern && !deleted
-      ? primaryRoles.slice(0, 2).some((role) => roleRelaysFromTags(role, 10002, modern.tags).length)
-        ? "present"
-        : "empty"
-      : "missing";
-  const active =
-    modern && !deleted ? modern : legacy && !evidence.deletedKinds.has(3) ? legacy : undefined;
-  const roles = [
-    ...config.account.roles.filter(({ role }) => !role.startsWith("public_")),
-    ...(["public_inbox", "public_outbox"] as const).map((role) => {
-      const expected = role === "public_inbox" ? "read" : "write";
-      const declarations =
-        active?.kind === 10002
-          ? roleRelaysFromTags(role, active.kind, active.tags).map((url) => ({
-              url,
-              marker: undefined,
-            }))
-          : legacyDeclarations.filter(({ marker }) => !marker || marker === expected);
-      const relays = active
-        ? declarations.map(({ url, marker }) => ({
-            url,
-            marker,
-            public_safe: Boolean(secureSocketUrl(url)),
-            source_kind: active.kind,
-            source_event_id: active.id,
-            created_at: active.created_at,
-            declaration_source: active.kind === 3 ? "legacy" : "nip65",
-          }))
-        : [];
-      return {
-        role,
-        relays,
-        availability: active
-          ? relays.length
-            ? ("present" as const)
-            : ("empty" as const)
-          : ("missing" as const),
-        ...(active
-          ? {
-              event_id: active.id,
-              created_at: active.created_at,
-              source: active.kind === 3 ? "legacy" : "nip65",
-            }
-          : {}),
-      };
-    }),
+      : config.account.legacy_public;
+  const legacyState = legacyDeleted
+    ? "deleted"
+    : legacy && !legacyDeclarations
+      ? "unreadable"
+      : legacyDeclarations
+        ? legacyAvailability
+        : (config.public_configuration?.legacy.state ?? legacyAvailability);
+  const modernRelays = (role: string) => [
+    ...new Set(
+      roleRelaysFromTags(role, 10002, modern?.tags ?? []).flatMap((value) => {
+        const relay = normalizeRelayEndpoint(value);
+        return relay ? [relay] : [];
+      })
+    ),
   ];
+  const modernAvailability = modern
+    ? primaryRoles.slice(0, 2).some((role) => modernRelays(role).length)
+      ? "present"
+      : "empty"
+    : deleted
+      ? "missing"
+      : config.account.modern_public;
+  const keepModern =
+    !modern &&
+    !deleted &&
+    (indexedModern.status !== "missing" || config.account.modern_public !== "missing");
+  const keepIndexedRoles = keepModern || (!modern && !deleted && !legacy && !legacyDeleted);
+  if (!modern && !deleted && !legacy && !legacyDeleted) return config;
+  const active = modern ?? (legacyDeclarations ? legacy : undefined);
+  const roles = keepIndexedRoles
+    ? config.account.roles
+    : [
+        ...config.account.roles.filter(({ role }) => !role.startsWith("public_")),
+        ...(["public_inbox", "public_outbox"] as const).map((role) => {
+          const expected = role === "public_inbox" ? "read" : "write";
+          const declarations =
+            active?.kind === 10002
+              ? modernRelays(role).map((url) => ({
+                  url,
+                  marker: undefined,
+                }))
+              : (legacyDeclarations ?? []).filter(({ marker }) => !marker || marker === expected);
+          const relays = active
+            ? declarations.map(({ url, marker }) => ({
+                url,
+                marker,
+                public_safe: Boolean(secureSocketUrl(url)),
+                source_kind: active.kind,
+                source_event_id: active.id,
+                created_at: active.created_at,
+                declaration_source: active.kind === 3 ? "legacy" : "nip65",
+              }))
+            : [];
+          return {
+            role,
+            relays,
+            availability: active
+              ? relays.length
+                ? ("present" as const)
+                : ("empty" as const)
+              : ("missing" as const),
+            ...(active
+              ? {
+                  event_id: active.id,
+                  created_at: active.created_at,
+                  source: active.kind === 3 ? "legacy" : "nip65",
+                }
+              : {}),
+          };
+        }),
+      ];
   return {
     ...config,
     account: {
@@ -164,7 +222,24 @@ export function projectPublicSample(config: RelayConfig, evidence: SourceEvidenc
       ...(modern && !deleted ? { keypackage_discovery: "nip65_outbox" } : {}),
     },
     sources: [
-      ...config.sources.filter(({ kind }) => kind !== 3 && kind !== 10002),
+      ...config.sources.filter(
+        ({ kind }) =>
+          (kind !== 10002 || (!modern && !deleted)) && (kind !== 3 || (!legacy && !legacyDeleted))
+      ),
+      ...(legacy || legacyDeleted
+        ? [
+            {
+              kind: 3,
+              status: legacyDeleted
+                ? ("deleted" as const)
+                : legacyDeclarations
+                  ? ("current" as const)
+                  : ("unreadable" as const),
+              requires_refresh: false,
+              ...(legacy ? { canonical_event_id: legacy.id } : {}),
+            },
+          ]
+        : []),
       ...(modern || deleted
         ? [
             {
@@ -177,25 +252,54 @@ export function projectPublicSample(config: RelayConfig, evidence: SourceEvidenc
         : []),
     ],
     public_configuration: config.public_configuration && {
-      modern: {
-        state: deleted ? "deleted" : modernAvailability,
-        ...(modern ? { event_id: modern.id, created_at: modern.created_at } : {}),
-      },
-      legacy: {
-        state: legacyAvailability,
-        ...(legacy ? { event_id: legacy.id, created_at: legacy.created_at } : {}),
-      },
-      effective_source: active?.kind === 10002 ? "modern" : active ? "legacy" : "none",
-      next_operation: deleted ? "recreation" : active?.kind === 10002 ? "replacement" : "creation",
-      migration: active?.kind === 3 && legacyDeclarations.length ? "recommended" : "not_needed",
+      modern:
+        modern || deleted
+          ? {
+              state: deleted ? "deleted" : modernAvailability,
+              ...(modern ? { event_id: modern.id, created_at: modern.created_at } : {}),
+            }
+          : config.public_configuration.modern,
+      legacy:
+        legacy || legacyDeleted
+          ? {
+              state: legacyState,
+              ...(legacy ? { event_id: legacy.id, created_at: legacy.created_at } : {}),
+            }
+          : config.public_configuration.legacy,
+      effective_source: keepModern
+        ? config.public_configuration.effective_source
+        : active?.kind === 10002
+          ? "modern"
+          : active
+            ? "legacy"
+            : legacyState === "unreadable"
+              ? "unknown"
+              : "none",
+      next_operation: keepModern
+        ? config.public_configuration.next_operation
+        : deleted
+          ? "recreation"
+          : active?.kind === 10002
+            ? "replacement"
+            : legacyState === "unreadable"
+              ? "refresh"
+              : "creation",
+      migration: keepModern
+        ? config.public_configuration.migration
+        : legacyState === "unreadable" && !modern
+          ? "source_uncertain"
+          : active?.kind === 3 && legacyDeclarations?.length
+            ? "recommended"
+            : "not_needed",
     },
   };
 }
 
 function legacyMemberships(content: string) {
   try {
+    if (!content.trim()) return [];
     const value: unknown = JSON.parse(content);
-    if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+    if (!value || typeof value !== "object" || Array.isArray(value)) return;
     return Object.entries(value).flatMap(([raw, entry]) => {
       const url = normalizeRelayEndpoint(raw);
       const read = entry?.read === true;
@@ -205,6 +309,6 @@ function legacyMemberships(content: string) {
         : [];
     });
   } catch {
-    return [];
+    return;
   }
 }

@@ -105,7 +105,7 @@ export const optimizeRequestSchema = z.strictObject({
     .max(80)
     .optional(),
   desired_relays: z.partialRecord(roleId, z.array(endpointInput).max(32)).optional(),
-  source_events: z.array(signedEventSchema).max(8).optional(),
+  source_events: z.array(signedEventSchema).max(32).optional(),
   deletion_events: z.array(signedEventSchema).max(8).optional(),
   allow_create: z.boolean().optional(),
   allow_recreate: z.boolean().optional(),
@@ -146,11 +146,20 @@ export const rolesSchema = meta.extend({
   ),
 });
 
+const deletionEvidence = z.object({
+  coordinate_deleted_at: positiveTimestamp.optional(),
+  target_event_id: pubkeySchema.optional(),
+  target_created_at: positiveTimestamp.optional(),
+  target_deleted_at: positiveTimestamp.optional(),
+});
 const source = z.object({
   kind: count,
   d_tag: z.string().optional(),
   projection_event_id: pubkeySchema.optional(),
   canonical_event_id: pubkeySchema.optional(),
+  canonical_created_at: positiveTimestamp.optional(),
+  reason_code: z.string().optional(),
+  deletion: deletionEvidence.optional(),
   status: z.enum([
     "current",
     "stale",
@@ -183,12 +192,6 @@ const roleConfig = z.object({
   invalid_endpoint_count: count.optional(),
   relays: z.array(declared),
 });
-const deletionEvidence = z.object({
-  coordinate_deleted_at: positiveTimestamp.optional(),
-  target_event_id: pubkeySchema.optional(),
-  target_created_at: positiveTimestamp.optional(),
-  target_deleted_at: positiveTimestamp.optional(),
-});
 const publicSource = z.object({
   state: z.enum([
     "present",
@@ -202,6 +205,11 @@ const publicSource = z.object({
   event_id: pubkeySchema.optional(),
   created_at: positiveTimestamp.optional(),
   deletion: deletionEvidence.optional(),
+});
+const blocklistSource = publicSource.extend({
+  state: publicSource.shape.state.exclude(["client_side"]),
+  requires_refresh: z.boolean(),
+  reason_code: z.string().optional(),
 });
 const publicConfiguration = z.object({
   modern: publicSource,
@@ -227,8 +235,10 @@ export const configurationSchema = statsMeta.extend({
   sources: z.array(source).nullish(),
   note: z.string(),
   public_configuration: publicConfiguration.optional(),
+  blocklist: blocklistSource.optional(),
 });
 export const diagnosticsSchema = statsMeta.extend({
+  blocklist: blocklistSource.optional(),
   pubkey: pubkeySchema,
   sources: z.array(source).nullish(),
   findings: z
@@ -412,6 +422,7 @@ const selection = z.object({
   coverage_definition: z.string(),
 });
 export const optimizationSchema = statsMeta.extend({
+  blocklist: blocklistSource.optional(),
   pubkey: pubkeySchema,
   preset: presetSchema,
   preset_version: z.string(),

@@ -20,6 +20,10 @@ const accountCases = /** @type {const} */ ([
   "conflict",
   "partial",
   "partial-send",
+  "blocked-member",
+  "blocked-destination",
+  "blocked-after-sign",
+  "historical-unreadable",
   "switch-approval",
   "switch-signing",
   "switch-publish",
@@ -51,7 +55,7 @@ export function signFixture(event) {
     ...event,
     id: digest.toString("hex"),
     sig: Buffer.from(
-      schnorr.sign(digest, accounts[stateFor(event.pubkey)]?.key ?? secret)
+      schnorr.sign(digest.toString("hex"), accounts[stateFor(event.pubkey)]?.key ?? secret)
     ).toString("hex"),
   };
 }
@@ -675,4 +679,18 @@ export async function managerFixture(url, body) {
       })),
     };
   }
+}
+
+/** Apply standard Nostr filters to the signed events used by the controlled relays. */
+export function matchesFixtureFilter(event, filter) {
+  return (
+    (!filter.authors || filter.authors.includes(event.pubkey)) &&
+    (!filter.kinds || filter.kinds.includes(event.kind)) &&
+    (!filter.ids || filter.ids.includes(event.id)) &&
+    ["a", "e"].every(
+      (tag) =>
+        !filter[`#${tag}`] ||
+        event.tags.some(([name, value]) => name === tag && filter[`#${tag}`].includes(value))
+    )
+  );
 }

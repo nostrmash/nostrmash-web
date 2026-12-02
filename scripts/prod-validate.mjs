@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 /**
  * Post-deploy smoke checks against the live site.
- * Usage: node scripts/prod-validate.mjs [baseUrl]
+ * Usage: node scripts/prod-validate.mjs [baseUrl] [--relay-posts-only]
  *
  * Optional validation credentials are sent only to the frontend origin.
  * Include the edge and upstream correlation IDs when reporting failures.
  */
 import { createHash } from "node:crypto";
 
+const args = process.argv.slice(2);
+const relayPostsOnly = args.includes("--relay-posts-only");
 const baseUrl = (
-  process.argv[2] ||
+  args.find((arg) => !arg.startsWith("--")) ||
   process.env.PROD_VALIDATE_BASE_URL ||
   "https://nostrmash.com"
 ).replace(/\/$/, "");
@@ -42,12 +44,22 @@ async function fetchWithRetry(url, init = {}) {
       ...init,
       headers: { ...requestHeaders(url), ...(init.headers ?? {}) },
       redirect: "manual",
+      signal: AbortSignal.timeout(30_000),
     });
     if (response.ok || !RETRYABLE.has(response.status) || attempt === MAX_ATTEMPTS) {
       return response;
     }
+    const retryAfter = response.headers.get("retry-after");
+    const until =
+      retryAfter && /^\d+$/.test(retryAfter)
+        ? Number(retryAfter) * 1_000
+        : retryAfter
+          ? Date.parse(retryAfter) - Date.now()
+          : 0;
+    if (until > 5_000) return response;
     lastError = response.status;
-    await sleep(400 * 2 ** (attempt - 1));
+    await response.body?.cancel().catch(() => undefined);
+    await sleep(Math.max(400 * 2 ** (attempt - 1), Number.isFinite(until) ? until : 0));
   }
   throw new Error(`HTTP ${lastError}`);
 }
@@ -93,17 +105,19 @@ async function fetchText(path, expectedType) {
   return { response, text: await response.text(), contentType };
 }
 
-await check("robots.txt", async () => {
+const checkSite = relayPostsOnly ? async () => {} : check;
+
+await checkSite("robots.txt", async () => {
   const { text } = await fetchText("/robots.txt", "text/plain");
   if (!/Sitemap:/i.test(text)) throw new Error("missing Sitemap directive");
 });
 
-await check("sitemap.xml", async () => {
+await checkSite("sitemap.xml", async () => {
   const { text } = await fetchText("/sitemap.xml", "xml");
   if (!text.includes("<urlset")) throw new Error("missing urlset");
 });
 
-await check("backend API reachable from datacenter clients", async () => {
+await checkSite("backend API reachable from datacenter clients", async () => {
   // The worker builds feeds by calling api.nostrmash.com from Cloudflare
   // datacenter IPs; feed readers and integrators hit it from server IPs too.
   // A bot-management challenge here breaks both, so probe it directly.
@@ -162,7 +176,7 @@ await check("Relay Manager optimizer POST on the deployed Worker", async () => {
   }
 });
 
-await check("trending notes RSS", async () => {
+await checkSite("trending notes RSS", async () => {
   const { text, contentType } = await fetchText("/feeds/trending-notes.xml");
   if (!/rss|xml/i.test(contentType)) throw new Error(`unexpected type ${contentType}`);
   if (!text.includes("<rss") || !text.includes("<channel>")) {
@@ -170,7 +184,7 @@ await check("trending notes RSS", async () => {
   }
 });
 
-await check("oEmbed", async () => {
+await checkSite("oEmbed", async () => {
   const noteUrl = `${baseUrl}/notes/${"a".repeat(64)}`;
   const response = await fetchWithRetry(`${baseUrl}/api/oembed?url=${encodeURIComponent(noteUrl)}`);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -179,7 +193,7 @@ await check("oEmbed", async () => {
   if (!String(json.html).includes("/embed/notes/")) throw new Error("missing embed iframe");
 });
 
-await check("home OG + JSON-LD", async () => {
+await checkSite("home OG + JSON-LD", async () => {
   const { text } = await fetchText("/", "text/html");
   if (!/property=["']og:title["']/.test(text)) throw new Error("missing og:title");
   const match = text.match(
@@ -190,7 +204,7 @@ await check("home OG + JSON-LD", async () => {
   if (parsed["@type"] !== "WebSite") throw new Error(`unexpected @type ${parsed["@type"]}`);
 });
 
-await check("default opengraph-image", async () => {
+await checkSite("default opengraph-image", async () => {
   const response = await fetchWithRetry(`${baseUrl}/opengraph-image`);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const contentType = response.headers.get("content-type") ?? "";
@@ -199,7 +213,7 @@ await check("default opengraph-image", async () => {
   }
 });
 
-await check("CSP nonce on home", async () => {
+await checkSite("CSP nonce on home", async () => {
   const response = await fetchWithRetry(`${baseUrl}/`);
   const csp = response.headers.get("content-security-policy") ?? "";
   if (!/script-src[^;]*'nonce-/.test(csp)) throw new Error("missing script nonce");
@@ -230,4 +244,6 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log(`\nAll prod-validate checks passed against ${baseUrl}`);
+console.log(
+  `\nAll ${relayPostsOnly ? "Relay Manager POST" : "prod-validate"} checks passed against ${baseUrl}`
+);

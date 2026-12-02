@@ -173,6 +173,7 @@ export function RelayManager() {
   }
 
   function signerLost() {
+    workRef.current?.abort();
     setSigner(undefined);
     setSignerError(
       "The browser signer disconnected or switched accounts. Connect it again to manage this configuration."
@@ -408,9 +409,11 @@ function AccountWorkspace({
     const evidence = publicSample.data.evidence;
     return {
       ...request,
-      source_events: data?.public_configuration
-        ? evidence.sources
-        : evidence.sources.filter(({ kind }) => kind !== 3),
+      source_events: data?.blocklist
+        ? (evidence.candidates ?? evidence.sources)
+        : data?.public_configuration
+          ? evidence.sources
+          : evidence.sources.filter(({ kind }) => kind !== 3),
       ...(data?.public_configuration && evidence.deletions.length
         ? { deletion_events: evidence.deletions }
         : {}),
@@ -603,6 +606,9 @@ function AccountWorkspace({
               <div className="space-y-1">
                 <p className="text-ink font-semibold">{state.status}</p>
                 <p className="text-ink-muted text-sm">{state.description}</p>
+                {"historicalWarning" in state && state.historicalWarning ? (
+                  <p className="text-ink-muted text-xs">{state.historicalWarning}</p>
+                ) : null}
               </div>
               {!stage ? (
                 <div className="flex flex-wrap gap-2">
@@ -818,6 +824,7 @@ function AccountWorkspace({
                     entries={workflow.published}
                     config={data}
                     canRetry={Boolean(owner) && !workflow.retryBlocked}
+                    retryBlocked={workflow.retryBlocked}
                     busy={busy}
                     retry={workflow.retryPublication}
                     verify={workflow.reverify}

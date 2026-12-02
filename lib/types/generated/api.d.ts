@@ -1737,9 +1737,9 @@ export interface paths {
               role?: string;
               url?: string;
             }[];
-            /** @description Signed configuration events for this request, including kind 3 migration evidence. One per coordinate. Request-local only. */
+            /** @description Signed configuration events for this request, including kind 3 migration evidence and deleted versions needed to establish an e-tag target. Supply up to four distinct versions per coordinate in any order. Request-local only. */
             source_events?: components["schemas"]["RelaySignedNostrEvent"][];
-            /** @description Signed kind 5 events by the same author. A matching a tag covers the address up to its timestamp. An e tag covers its exact target ID. Request-local only. */
+            /** @description Signed kind 5 events by the same author. A matching a tag covers the address up to its timestamp. An e tag covers its exact target ID. Submit sufficient relevant proofs within the 64 KiB total body limit. Evidence too large for the event limits returns source_evidence_limit. Request-local only. */
             deletion_events?: components["schemas"]["RelaySignedNostrEvent"][];
             /** @description Exact final endpoints by role. An empty array clears a role. When roles is supplied, its set must match the keys. Omitted roles keep their memberships. Use HTTP URLs only for Blossom and WebSocket URLs for Nostr roles. */
             desired_relays?: {
@@ -7655,6 +7655,7 @@ export interface components {
       note: string;
     };
     RelayConfigResponse: {
+      blocklist: components["schemas"]["RelayBlocklistSource"];
       /** @enum {string} */
       algorithm: "relay-intel-v1";
       /** @enum {string} */
@@ -7674,6 +7675,7 @@ export interface components {
       note: string;
     };
     RelayDiagnosticsResponse: {
+      blocklist: components["schemas"]["RelayBlocklistSource"];
       /** @enum {string} */
       algorithm: "relay-intel-v1";
       /** @enum {string} */
@@ -7998,6 +8000,18 @@ export interface components {
       created_at?: number;
       deletion?: components["schemas"]["RelayDeletionEvidence"];
     };
+    RelayBlocklistSource: {
+      /** @enum {string} */
+      state: "missing" | "present" | "empty" | "deleted" | "unreadable" | "incomplete";
+      event_id?: string;
+      /** Format: int64 */
+      created_at?: number;
+      deletion?: components["schemas"]["RelayDeletionEvidence"];
+      /** @description True when the applicable blocklist needs source reconciliation before signing. Independent client-side source checks always apply. */
+      requires_refresh: boolean;
+      /** @enum {string} */
+      reason_code?: "blocklist_source_stale" | "blocklist_source_incomplete";
+    };
     RelayPublicConfiguration: {
       modern: components["schemas"]["RelayPublicSource"];
       legacy: components["schemas"]["RelayPublicSource"];
@@ -8066,6 +8080,7 @@ export interface components {
       sig: string;
     };
     RelayOptimizeResponse: {
+      blocklist: components["schemas"]["RelayBlocklistSource"];
       /** @enum {string} */
       algorithm: "relay-intel-v1";
       /** @enum {string} */
@@ -8105,6 +8120,10 @@ export interface components {
       d_tag?: string;
       projection_event_id?: string;
       canonical_event_id?: string;
+      /** Format: int64 */
+      canonical_created_at?: number;
+      deletion?: components["schemas"]["RelayDeletionEvidence"];
+      reason_code?: string;
       /** @enum {string} */
       status:
         | "current"

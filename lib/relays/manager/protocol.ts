@@ -110,7 +110,7 @@ function relayAuth(url: string, authenticate?: RelayAuthentication) {
   let authId: string | undefined;
   let verified = false;
 
-  function start(socket: WebSocket, signal: AbortSignal, fail: () => void) {
+  function start(socket: WebSocket, signal: AbortSignal, fail: (rejected?: boolean) => void) {
     if (!required || !challenge || attempted) return;
     if (!authenticate) return fail();
     attempted = true;
@@ -121,7 +121,7 @@ function relayAuth(url: string, authenticate?: RelayAuthentication) {
         socket.send(JSON.stringify(["AUTH", event]));
       })
       .catch(() => {
-        if (!signal.aborted) fail();
+        if (!signal.aborted) fail(true);
       });
   }
 
@@ -132,18 +132,18 @@ function relayAuth(url: string, authenticate?: RelayAuthentication) {
       socket: WebSocket,
       signal: AbortSignal,
       retry: () => void,
-      fail: () => void
+      fail: (rejected?: boolean) => void
     ) {
       if (frame[0] === "AUTH") {
         if (typeof frame[1] !== "string" || !frame[1].length || frame[1].length > 1024) return true;
-        if (attempted && frame[1] !== challenge && !verified) fail();
+        if (attempted && frame[1] !== challenge && !verified) fail(true);
         if (!attempted) challenge = frame[1];
         start(socket, signal, fail);
         return true;
       }
       if (frame[0] === "OK" && authId && frame[1] === authId) {
         if (!verified) {
-          if (frame[2] !== true) fail();
+          if (frame[2] !== true) fail(true);
           else {
             verified = true;
             retry();
@@ -153,39 +153,83 @@ function relayAuth(url: string, authenticate?: RelayAuthentication) {
       }
       return false;
     },
-    require(socket: WebSocket, signal: AbortSignal, fail: () => void) {
-      if (attempted || !authenticate) return fail();
+    require(socket: WebSocket, signal: AbortSignal, fail: (rejected?: boolean) => void) {
+      if (attempted || !authenticate) return fail(attempted);
       required = true;
       start(socket, signal, fail);
     },
   };
 }
 
-const sourceLimit = 4;
-const deletionLimit = 80;
+type SourceFilter = {
+  authors: string[];
+  kinds: number[];
+  ids?: string[];
+  "#a"?: string[];
+  "#e"?: string[];
+  limit: number;
+};
 type SourceSample = { complete: boolean; events: unknown[] };
 
-export async function readRelaySources(
+function matchesFilter(event: SignedEvent, filter: SourceFilter) {
+  return (
+    filter.authors.includes(event.pubkey) &&
+    filter.kinds.includes(event.kind) &&
+    (!filter.ids || filter.ids.includes(event.id)) &&
+    (!filter["#a"] ||
+      event.tags.some(([tag, value]) => tag === "a" && value && filter["#a"]?.includes(value))) &&
+    (!filter["#e"] ||
+      event.tags.some(([tag, value]) => tag === "e" && value && filter["#e"]?.includes(value)))
+  );
+}
+
+export function readRelaySources(
   url: string,
   pubkey: string,
   kinds: number[],
   signal: AbortSignal,
+  authenticate?: RelayAuthentication,
+  indexedIds: string[] = []
+) {
+  const filters: SourceFilter[] = kinds.map((kind) => ({
+    authors: [pubkey],
+    kinds: [kind],
+    limit: 4,
+  }));
+  if (indexedIds.length)
+    filters.push({ authors: [pubkey], kinds, ids: indexedIds, limit: indexedIds.length });
+  return readFilteredSources(url, filters, signal, authenticate);
+}
+
+export function readRelayDeletions(
+  url: string,
+  pubkey: string,
+  coordinates: string[],
+  ids: string[],
+  signal: AbortSignal,
+  authenticate?: RelayAuthentication
+) {
+  const filter = { authors: [pubkey], kinds: [5], limit: 32 };
+  return readFilteredSources(
+    url,
+    [{ ...filter, "#a": coordinates }, ...(ids.length ? [{ ...filter, "#e": ids }] : [])],
+    signal,
+    authenticate
+  );
+}
+
+async function readFilteredSources(
+  url: string,
+  filters: SourceFilter[],
+  signal: AbortSignal,
   authenticate?: RelayAuthentication
 ): Promise<{ complete: boolean; events: SignedEvent[] }> {
   let id = "";
-  const allowed = new Set([5, ...kinds]);
   const raw: unknown[] = [];
   const auth = relayAuth(url, authenticate);
   const send = (socket: WebSocket) => {
     id = crypto.randomUUID();
-    socket.send(
-      JSON.stringify([
-        "REQ",
-        id,
-        ...kinds.map((kind) => ({ authors: [pubkey], kinds: [kind], limit: sourceLimit })),
-        { authors: [pubkey], kinds: [5], limit: deletionLimit },
-      ])
-    );
+    socket.send(JSON.stringify(["REQ", id, ...filters]));
   };
   const sample = await connect<SourceSample>(
     url,
@@ -195,11 +239,10 @@ export async function readRelaySources(
     (frame, finish, socket, connection) => {
       const fail = () => finish({ complete: false, events: raw });
       if (auth.handle(frame, socket, connection, () => send(socket), fail)) return;
-      if (frame[0] === "EVENT" && frame[1] === id) raw.push(frame[2]);
-      if (frame[0] === "EOSE" && frame[1] === id && frame.length === 2) {
-        finish({ complete: true, events: raw });
-      }
-      if (frame[0] === "CLOSED" && frame[1] === id) {
+      if (!id || frame[1] !== id) return;
+      if (frame[0] === "EVENT") raw.push(frame[2]);
+      if (frame[0] === "EOSE" && frame.length === 2) finish({ complete: true, events: raw });
+      if (frame[0] === "CLOSED") {
         if (typeof frame[2] === "string" && frame[2].startsWith("auth-required:")) {
           id = "";
           auth.require(socket, connection, fail);
@@ -209,35 +252,42 @@ export async function readRelaySources(
     authenticate ? 45_000 : 5_000
   );
   let complete = sample.complete;
-  const events: SignedEvent[] = [];
-  const seen = new Map<number, Set<string>>();
+  const events = new Map<string, SignedEvent>();
+  const counts = filters.map(() => 0);
   const now = Math.floor(Date.now() / 1000);
   for (const rawEvent of sample.events) {
+    signal.throwIfAborted();
     const event = await validateSignedEvent(rawEvent);
-    if (!event || event.pubkey !== pubkey || !allowed.has(event.kind) || event.created_at > now) {
+    const matches = event ? filters.map((filter) => matchesFilter(event, filter)) : [];
+    if (!matches.some(Boolean) || !event) {
+      // A filter-ignoring relay cannot establish absence from its EOSE.
       complete = false;
-      if (event?.pubkey === pubkey && allowed.has(event.kind) && event.created_at > now) {
-        throw new Error(
-          "A relay returned a future-dated configuration event. Try again after checking your clock."
-        );
-      }
       continue;
     }
-    const ids = seen.get(event.kind) ?? new Set<string>();
-    if (ids.has(event.id)) continue;
-    ids.add(event.id);
-    seen.set(event.kind, ids);
-    if (ids.size >= (event.kind === 5 ? deletionLimit : sourceLimit)) complete = false;
-    events.push(event);
+    if (event.created_at > now) {
+      throw new Error(
+        "A relay returned a future-dated configuration event. Try again after checking your clock."
+      );
+    }
+    if (events.has(event.id)) continue;
+    events.set(event.id, event);
+    for (const [index, matchesFilter] of matches.entries()) {
+      // An exact-ID filter is exhaustive when all its requested IDs are returned.
+      const filter = filters[index]!;
+      if (!matchesFilter || filter.ids) continue;
+      counts[index] = (counts[index] ?? 0) + 1;
+      if (counts[index]! >= filter.limit) complete = false;
+    }
   }
   signal.throwIfAborted();
-  return { complete, events };
+  return { complete, events: [...events.values()] };
 }
 
 export const publicationOutcomes = [
   "accepted",
   "rejected",
   "authentication_required",
+  "authentication_rejected",
   "access_restricted",
   "timeout",
   "connection_failure",
@@ -245,26 +295,42 @@ export const publicationOutcomes = [
   "not_sent",
 ] as const;
 export type PublicationOutcome = (typeof publicationOutcomes)[number];
-export type PublicationReceipt = { url: string; outcome: PublicationOutcome };
+export type PublicationReceipt = {
+  url: string;
+  outcome: PublicationOutcome;
+  transmitted?: boolean;
+};
+
+export function wasTransmitted({ outcome, transmitted }: PublicationReceipt) {
+  return transmitted ?? outcome !== "not_sent";
+}
 
 export function publishToRelay(
   event: SignedEvent,
   url: string,
   signal: AbortSignal,
-  authenticate?: RelayAuthentication
+  authenticate?: RelayAuthentication,
+  authorizeSend?: () => void
 ) {
   const auth = relayAuth(url, authenticate);
-  const send = (socket: WebSocket) => socket.send(JSON.stringify(["EVENT", event]));
+  let transmitted = false;
+  const send = (socket: WebSocket) => {
+    authorizeSend?.();
+    socket.send(JSON.stringify(["EVENT", event]));
+    transmitted = true;
+  };
   return connect<PublicationReceipt>(
     url,
     signal,
     (outcome) => ({
       url,
       outcome: outcome === "timeout" && auth.challenged() ? "authentication_required" : outcome,
+      transmitted,
     }),
     send,
     (frame, finish, socket, connection) => {
-      const fail = () => finish({ url, outcome: "authentication_required" });
+      const fail = (rejected = false) =>
+        finish({ url, outcome: rejected ? "authentication_rejected" : "authentication_required" });
       if (auth.handle(frame, socket, connection, () => send(socket), fail)) return;
       if (frame[0] !== "OK" || frame[1] !== event.id || typeof frame[2] !== "boolean") return;
       const message = typeof frame[3] === "string" ? frame[3].toLowerCase() : "";

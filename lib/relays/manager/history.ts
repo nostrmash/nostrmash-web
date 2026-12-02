@@ -16,6 +16,7 @@ const entrySchema = z.object({
       z.object({
         url: z.string().refine((value) => Boolean(secureSocketUrl(value))),
         outcome: z.enum(publicationOutcomes),
+        transmitted: z.boolean().optional(),
       })
     )
     .max(5),
