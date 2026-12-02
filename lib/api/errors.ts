@@ -34,6 +34,7 @@ export class ApiError extends Error {
   readonly retryAfter?: string;
   readonly path: string;
   readonly body?: ApiErrorBody;
+  readonly upstreamRay?: string;
 
   constructor(options: {
     status: number;
@@ -43,6 +44,7 @@ export class ApiError extends Error {
     requestId?: string;
     retryAfter?: string;
     body?: ApiErrorBody;
+    upstreamRay?: string;
   }) {
     super(options.message);
     this.name = "ApiError";
@@ -52,6 +54,7 @@ export class ApiError extends Error {
     this.retryAfter = options.retryAfter;
     this.path = options.path;
     this.body = options.body;
+    this.upstreamRay = options.upstreamRay;
   }
 
   get isNotFound(): boolean {

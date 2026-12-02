@@ -349,6 +349,19 @@ export async function fetchApiJson<T>(
   }
 
   if (!response.ok) {
+    if (options?.sensitive && response.status === 403) {
+      const ray = response.headers.get("cf-ray");
+      // Forward opaque correlation metadata only. The upstream may return
+      // HTML for challenges and policy denials.
+      await response.body?.cancel().catch(() => undefined);
+      throw new ApiError({
+        status: 403,
+        path,
+        message: "The upstream relay API denied the request",
+        code: isEdgeChallengeResponse(response) ? "upstream_challenged" : "upstream_error",
+        upstreamRay: ray && /^[a-f0-9]{16}-[a-z]{3}$/i.test(ray) ? ray : undefined,
+      });
+    }
     let errorBody: ApiErrorBody | undefined;
     let errorText = "";
     try {

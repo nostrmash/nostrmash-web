@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   currentRelay,
+  fixtureAccounts,
+  fixtureLegacy,
+  fixtureDeletion,
   managerFixture,
   managerPubkey,
   nextRelay,
@@ -22,7 +25,16 @@ import {
   type SignedEvent,
 } from "@/lib/api/schemas/relay-manager";
 import { encodeNprofile, hexToNpub } from "@/lib/nostr/nip19";
-import { proposalFingerprint, refreshSources, signingTemplates, signTemplates } from "./apply";
+import { accountConfigurationState, projectPublicSample } from "./account-state";
+import {
+  groupSigningTemplates,
+  proposalFingerprint,
+  refreshSources,
+  relayTargets,
+  signingTemplates,
+  signTemplates,
+  type SourceEvidence,
+} from "./apply";
 import { optimizationRequest } from "./constraints";
 import { accountKey, normalizeRelayEndpoint, relayManagerHref, secureSocketUrl } from "./identity";
 import { compareEvents, publishToRelay, validateSignedEvent } from "./protocol";
@@ -413,5 +425,110 @@ describe("bounded relay I/O", () => {
       "authentication_required",
       "timeout",
     ]);
+  });
+});
+
+describe("scoped application contract", () => {
+  const requestRoles = ["public_inbox", "public_outbox"];
+  const sample = (sources: SignedEvent[] = [], deletions: SignedEvent[] = []): SourceEvidence => ({
+    sources,
+    deletions,
+    completeHosts: 2,
+    deletedKinds: new Map(deletions.length ? [[10002, deletions]] : []),
+  });
+
+  it("binds first-time consent to a signed sample without a modern source or deletion", async () => {
+    const pubkey = fixtureAccounts.legacy;
+    const input = { pubkey, roles: requestRoles, allow_create: true };
+    const plan = optimizationSchema.parse(await optimize(input));
+    const legacy = fixtureLegacy(pubkey);
+    expect(() => groupSigningTemplates(plan, input, sample([legacy]), false, now)).toThrow(
+      "explicit consent"
+    );
+    expect(() =>
+      groupSigningTemplates(plan, input, sample([legacy], [fixtureDeletion(pubkey)]), true, now)
+    ).toThrow("signed source evidence");
+    const modern = signFixture({ ...sourceEvent, pubkey });
+    expect(() => groupSigningTemplates(plan, input, sample([legacy, modern]), true, now)).toThrow(
+      "signed source evidence"
+    );
+    expect(() =>
+      groupSigningTemplates(plan, input, { ...sample([legacy]), completeHosts: 1 }, true, now)
+    ).toThrow("Fresh relay evidence");
+    expect(groupSigningTemplates(plan, input, sample([legacy]), true, now)).toMatchObject([
+      { kind: 10002, pubkey, content: "" },
+    ]);
+  });
+
+  it("requires matching signed deletion proof and an admissible restoration timestamp", async () => {
+    const pubkey = fixtureAccounts.deleted;
+    const input = { pubkey, roles: requestRoles, allow_recreate: true };
+    const deletion = fixtureDeletion(pubkey);
+    const plan = optimizationSchema.parse(await optimize(input));
+    expect(() => groupSigningTemplates(plan, input, sample([], [deletion]), false, now)).toThrow(
+      "explicit consent"
+    );
+    expect(() => groupSigningTemplates(plan, input, sample(), true, now)).toThrow(
+      "signed source evidence"
+    );
+    expect(() =>
+      groupSigningTemplates(plan, input, sample([], [deletion]), true, deletion.created_at)
+    ).toThrow("source timestamp");
+    expect(
+      groupSigningTemplates(plan, input, sample([], [deletion]), true, now)[0]?.created_at
+    ).toBe(now);
+  });
+
+  it("rejects a blocked target and a group incorrectly taken from an aggregate", async () => {
+    const pubkey = fixtureAccounts.legacy;
+    const input = { pubkey, roles: requestRoles, allow_create: true };
+    const plan = optimizationSchema.parse(await optimize(input));
+    const blocked = signFixture({
+      ...sourceEvent,
+      pubkey,
+      kind: 10006,
+      tags: [["relay", nextRelay]],
+    });
+    expect(() => groupSigningTemplates(plan, input, sample([blocked]), true, now)).toThrow(
+      "blocklist"
+    );
+    expect(() =>
+      groupSigningTemplates(plan, { ...input, roles: ["public_inbox"] }, sample(), true, now)
+    ).toThrow("scope");
+    const failed = structuredClone(plan);
+    failed.proposal.event_groups![0]!.constraints_satisfied = false;
+    expect(() => groupSigningTemplates(failed, input, sample(), true, now)).toThrow("validate");
+  });
+
+  it("keeps paths distinct for publication without letting one host satisfy source quorum twice", async () => {
+    const cfg = await configuration();
+    const plan = await ready();
+    plan.proposal.public_relays!.tags = [
+      ["r", "wss://relay.example.com/one", "write"],
+      ["r", "wss://relay.example.com/two", "write"],
+      ["r", "wss://relay.example.com/two", "write"],
+    ];
+    const routes = relayTargets(cfg, plan, [
+      "wss://relay.example.com/one",
+      "wss://relay.example.com/two",
+    ]);
+    expect(routes.byKind[10002]).toEqual(
+      expect.arrayContaining(["wss://relay.example.com/one", "wss://relay.example.com/two"])
+    );
+    expect(routes.byKind[10002]).toHaveLength(5);
+    expect(
+      routes.sources.filter((url) => new URL(url).hostname === "relay.example.com")
+    ).toHaveLength(1);
+  });
+
+  it("uses a positive signed modern observation and keeps an indexed modern list when only a legacy event is returned", async () => {
+    const pubkey = fixtureAccounts.legacy;
+    const cfg = configurationSchema.parse(await fixture(`/api/v1/profiles/${pubkey}/relay-config`));
+    const config = { ...cfg, sources: cfg.sources ?? [] };
+    const modern = signFixture({ ...sourceEvent, pubkey, tags: [] });
+    expect(accountConfigurationState(config).status).toBe("Legacy public configuration");
+    const projected = projectPublicSample(config, sample([modern, fixtureLegacy(pubkey)]));
+    expect(accountConfigurationState(projected).status).toBe("Published list is empty");
+    expect(projectPublicSample(projected, sample([fixtureLegacy(pubkey)]))).toBe(projected);
   });
 });

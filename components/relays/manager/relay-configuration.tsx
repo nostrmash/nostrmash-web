@@ -1,6 +1,7 @@
 import { Disclosure } from "@/components/ui/disclosure";
 import { Pill } from "@/components/ui/pill";
 import type { RelayConfig, RelayFinding, RelayRole } from "@/lib/api/schemas/relay-manager";
+import { primaryRoles } from "@/lib/relays/manager/account-state";
 import type { Drafts } from "@/lib/relays/manager/constraints";
 import { candidateState } from "@/lib/relays/manager/constraints";
 import {
@@ -206,6 +207,96 @@ export function Findings({ findings }: { findings: RelayFinding[] }) {
         >
           {render([...important.slice(3), ...secondary])}
         </Disclosure>
+      ) : null}
+    </div>
+  );
+}
+
+export function CurrentConfiguration({ config }: { config: RelayConfig }) {
+  const { account, sources } = config;
+  const legacy = account.modern_public === "missing" && account.legacy_public === "present";
+  function marker(relay: Declared) {
+    if (relay.marker === "read") return "Read";
+    if (relay.marker === "write") return "Write";
+    const inRole = (role: string) =>
+      account.roles
+        .find((entry) => entry.role === role)
+        ?.relays.some((entry) => entry.source_kind === 3 && entry.url === relay.url);
+    return inRole("public_inbox") && inRole("public_outbox")
+      ? "Read and write"
+      : inRole("public_inbox")
+        ? "Read"
+        : "Write";
+  }
+  return (
+    <div className="space-y-4">
+      {legacy ? (
+        <p className="text-ink-muted text-sm">
+          Public roles below show the effective legacy fallback. A modern upgrade preserves your
+          existing follows.
+        </p>
+      ) : null}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {primaryRoles.map((role) => {
+          const entry = account.roles.find((item) => item.role === role);
+          const isPublic = role.startsWith("public_");
+          const kind = isPublic ? 10002 : role === "dm_inbox" ? 10050 : 10007;
+          const source = sources.find((item) => item.kind === kind && !item.d_tag);
+          const status =
+            source?.status === "deleted"
+              ? legacy && isPublic
+                ? "Modern list deleted · legacy fallback"
+                : "Published list deleted"
+              : source?.status === "unreadable"
+                ? "Source unreadable"
+                : isPublic && account.modern_public === "empty"
+                  ? "Published list is empty"
+                  : entry?.relays.length
+                    ? entry.truncated || (source?.requires_refresh && source.status !== "missing")
+                      ? "Indexed endpoints · evidence incomplete"
+                      : legacy && isPublic
+                        ? "Legacy fallback"
+                        : "Published endpoints"
+                    : entry?.availability === "empty"
+                      ? "Published list is empty"
+                      : entry?.availability === "client_side"
+                        ? "Encrypted · client only"
+                        : "No public list discovered";
+          const endpoints =
+            isPublic && account.modern_public === "empty" ? [] : (entry?.relays ?? []);
+          return (
+            <section key={role} className="border-edge bg-surface rounded-xl border p-4">
+              <h3 className="text-ink text-sm font-semibold">
+                {role === "dm_inbox"
+                  ? "Direct messages"
+                  : role === "search"
+                    ? "Search"
+                    : roleLabel(role)}
+              </h3>
+              <p className="text-ink-muted mt-1 text-xs">{status}</p>
+              {endpoints.length ? (
+                <ul className="mt-3 space-y-2">
+                  {endpoints.map((relay, index) => (
+                    <li
+                      key={`${relay.url}-${index}`}
+                      className="flex flex-wrap items-baseline gap-x-2 gap-y-1"
+                    >
+                      <span className="text-ink-soft font-mono text-xs break-all">{relay.url}</span>
+                      {relay.source_kind === 3 ? (
+                        <span className="text-ink-muted text-xs">{marker(relay)}</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </section>
+          );
+        })}
+      </div>
+      {account.keypackage_discovery === "nip65_outbox" ? (
+        <p className="text-ink-muted text-sm">
+          Marmot KeyPackage discovery uses the public outbox above.
+        </p>
       ) : null}
     </div>
   );

@@ -79,6 +79,29 @@ describe("fetchApiJson timeouts", () => {
     expect(captureApiError).not.toHaveBeenCalled();
   });
 
+  it("reports a sensitive upstream edge challenge using bounded metadata only", async () => {
+    const mock = vi.fn().mockResolvedValue(
+      new Response("private response", {
+        status: 403,
+        headers: { "cf-mitigated": "challenge", "cf-ray": "a63aba0fb805898e-LAX" },
+      })
+    );
+    vi.stubGlobal("fetch", mock);
+    await expect(
+      fetchApiJson("/api/v1/relays/verify", {
+        sensitive: true,
+        init: { method: "POST", body: "{}" },
+      })
+    ).rejects.toMatchObject({
+      status: 403,
+      code: "upstream_challenged",
+      upstreamRay: "a63aba0fb805898e-LAX",
+      body: undefined,
+    });
+    expect(mock).toHaveBeenCalledTimes(1);
+    expect(captureApiError).not.toHaveBeenCalled();
+  });
+
   it("retries subrequests that hit a Cloudflare challenge and returns the clean response", async () => {
     const challenge = () =>
       new Response("<html>Just a moment...</html>", {

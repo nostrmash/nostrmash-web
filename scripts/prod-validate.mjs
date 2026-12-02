@@ -3,10 +3,8 @@
  * Post-deploy smoke checks against the live site.
  * Usage: node scripts/prod-validate.mjs [baseUrl]
  *
- * GitHub-hosted runners sit in datacenter IP space, so Cloudflare Bot Fight
- * Mode often 403s a subset of these requests. We send a dedicated UA, retry
- * 403/429 with backoff, and optionally attach `x-nostrmash-validate` when
- * PROD_VALIDATE_TOKEN is set (pair that with a WAF skip rule if flakes persist).
+ * Optional validation credentials are sent only to the frontend origin.
+ * Include the edge and upstream correlation IDs when reporting failures.
  */
 import { createHash } from "node:crypto";
 
@@ -22,12 +20,12 @@ const RETRYABLE = new Set([403, 429, 502, 503, 504]);
 
 const failures = [];
 
-function requestHeaders() {
+function requestHeaders(url) {
   const headers = {
     Accept: "*/*",
     "User-Agent": "Mozilla/5.0 (compatible; NostrMash-ProdValidate/1.0; +https://nostrmash.com)",
   };
-  if (VALIDATE_TOKEN) {
+  if (VALIDATE_TOKEN && new URL(url).origin === new URL(baseUrl).origin) {
     headers["x-nostrmash-validate"] = VALIDATE_TOKEN;
   }
   return headers;
@@ -42,8 +40,8 @@ async function fetchWithRetry(url, init = {}) {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     const response = await fetch(url, {
       ...init,
-      headers: { ...requestHeaders(), ...(init.headers ?? {}) },
-      redirect: "follow",
+      headers: { ...requestHeaders(url), ...(init.headers ?? {}) },
+      redirect: "manual",
     });
     if (response.ok || !RETRYABLE.has(response.status) || attempt === MAX_ATTEMPTS) {
       return response;
@@ -67,7 +65,7 @@ async function check(name, fn) {
 
 /** Summarize a failed response so CI logs show *why* (edge vs app, ray id). */
 async function describeFailure(response) {
-  const headers = ["cf-ray", "cf-mitigated", "server", "content-type"]
+  const headers = ["cf-ray", "cf-mitigated", "x-relay-upstream-ray", "server", "content-type"]
     .map((name) => {
       const value = response.headers.get(name);
       return value ? `${name}=${value}` : null;
@@ -119,7 +117,7 @@ await check("backend API reachable from datacenter clients", async () => {
   }
 });
 
-await check("Relay Manager POST on the deployed Worker", async () => {
+await check("Relay Manager verifier POST on the deployed Worker", async () => {
   const pubkey = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
   const created_at = Math.floor(Date.now() / 1000);
   const kind = 10002;
@@ -144,6 +142,23 @@ await check("Relay Manager POST on the deployed Worker", async () => {
   const result = await response.json();
   if (result.signature_valid !== false || result.sample_verified !== false) {
     throw new Error("Relay verification did not reject the invalid signature");
+  }
+});
+
+await check("Relay Manager optimizer POST on the deployed Worker", async () => {
+  const pubkey = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+  const response = await fetchWithRetry(`${baseUrl}/api/relay-manager/optimize`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pubkey, roles: ["public_inbox"], preset: "balanced" }),
+  });
+  if (!response.ok) throw new Error(await describeFailure(response));
+  if (!/\bno-store\b/i.test(response.headers.get("cache-control") ?? "")) {
+    throw new Error("Relay optimization response is missing no-store");
+  }
+  const plan = await response.json();
+  if (plan.pubkey !== pubkey || !Array.isArray(plan.roles)) {
+    throw new Error("Relay optimizer returned an unexpected preview");
   }
 });
 
@@ -209,9 +224,7 @@ if (failures.length > 0) {
   console.error(`\n${failures.length} prod-validate check(s) failed against ${baseUrl}`);
   if (failures.some((failure) => failure.includes("HTTP 403"))) {
     console.error(
-      "HTTP 403 from GitHub-hosted runners is usually Cloudflare Bot Fight Mode. " +
-        "Set repo secret PROD_VALIDATE_TOKEN and add a WAF skip for header " +
-        "x-nostrmash-validate if retries are not enough."
+      "Correlate the outer and upstream Ray IDs with Cloudflare Security Events before changing edge rules."
     );
   }
   process.exit(1);

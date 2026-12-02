@@ -1,3 +1,4 @@
+import { applicationContract } from "@/lib/api/schemas/relay-manager";
 import type {
   OptimizeRequest,
   ProposedRelayEvent,
@@ -7,8 +8,15 @@ import type {
   UnsignedEvent,
 } from "@/lib/api/schemas/relay-manager";
 import type { NostrSigner } from "@/lib/nostr/browser-signer";
-import { secureSocketUrl } from "./identity";
-import { compareEvents, eventPayload, readRelaySources, validateSignedEvent } from "./protocol";
+import { normalizeRelayEndpoint, secureSocketUrl } from "./identity";
+import { roleRelaysFromTags } from "./presentation";
+import {
+  compareEvents,
+  eventPayload,
+  readRelaySources,
+  validateSignedEvent,
+  type RelayAuthentication,
+} from "./protocol";
 
 const discovery = ["wss://purplepag.es", "wss://relay.damus.io", "wss://nos.lol"];
 const writableKinds: Record<string, number> = {
@@ -34,47 +42,69 @@ function kindsFor(roles: string[]) {
   );
 }
 
-function uniqueTargets(endpoints: string[], limit: number) {
+function uniqueTargets(endpoints: string[], limit: number, distinctHosts = false) {
   const targets = new Map<string, string>();
   for (const endpoint of endpoints) {
     const url = secureSocketUrl(endpoint);
     if (!url) continue;
-    const host = new URL(url).hostname.replace(/\.$/, "");
-    if (!targets.has(host)) targets.set(host, url);
+    const parsed = new URL(url);
+    const key = distinctHosts ? parsed.hostname.replace(/\.$/, "") : parsed.href;
+    if (!targets.has(key)) targets.set(key, url);
     if (targets.size >= limit) break;
   }
   return [...targets.values()];
 }
 
-export function relayTargets(config: RelayConfig, plan?: RelayPlan) {
+export function relayAllowed(config: RelayConfig, url: string) {
+  const candidate = secureSocketUrl(url);
+  return Boolean(
+    candidate &&
+    !config.account.roles
+      .find((entry) => entry.role === "blocked")
+      ?.relays.some(
+        (relay) => URL.canParse(relay.url) && new URL(relay.url).href === new URL(candidate).href
+      )
+  );
+}
+
+export function relayTargets(config: RelayConfig, plan?: RelayPlan, hints: string[] = []) {
+  const allowed = (url: string) => relayAllowed(config, url);
   const declared = (role: string) =>
-    config.account.roles.find((item) => item.role === role)?.relays ?? [];
-  const blocked = new Set(
-    declared("blocked").flatMap(({ url }) => (URL.canParse(url) ? [new URL(url).href] : []))
-  );
-  const allowed = (url: string) => URL.canParse(url) && !blocked.has(new URL(url).href);
-  const current = declared("public_outbox")
-    .filter((relay) => relay.public_safe && allowed(relay.url))
-    .map((relay) => relay.url);
-  const outbox = plan?.roles.find((item) => item.role === "public_outbox");
-  const removed = new Set(
-    outbox
-      ? current.filter((url) => !outbox.selection.selected?.some((relay) => relay.url === url))
-      : []
-  );
+    (config.account.roles.find((entry) => entry.role === role)?.relays ?? [])
+      .filter((relay) => relay.public_safe && allowed(relay.url))
+      .map((relay) => relay.url);
+  const trusted = discovery.filter(allowed);
+  const current = declared("public_outbox");
+  const inbox = declared("public_inbox");
+  const byKind: Record<number, string[]> = {};
+  const events = plan ? proposalEvents(plan) : [];
+  const proposedPublic = events.find(({ kind }) => kind === 10002);
+  for (const event of events) {
+    const outbox = proposedPublic
+      ? roleRelaysFromTags("public_outbox", 10002, proposedPublic.tags ?? []).filter(allowed)
+      : current;
+    const active = outbox.map((url) => new URL(url).href);
+    const retained = current.filter((url) => active.includes(new URL(url).href));
+    const selected = outbox.filter(
+      (url) => !retained.some((entry) => new URL(entry).href === new URL(url).href)
+    );
+    const preferred =
+      event.kind === 10002
+        ? uniqueTargets([...selected, ...retained], 3)
+        : uniqueTargets(retained, 2);
+    // Relay-list events are discoverable on directory relays. DM mailbox
+    // endpoints receive messages and are not assumed to be list directories.
+    byKind[event.kind] = uniqueTargets([...preferred, ...trusted], 5);
+  }
   return {
-    sources: uniqueTargets([...discovery.filter(allowed), ...current], 5),
-    publish: uniqueTargets(
-      [
-        ...uniqueTargets(
-          current.filter((url) => !removed.has(url)),
-          2
-        ),
-        ...discovery.filter(allowed),
-      ],
-      5
-    ),
+    sources: uniqueTargets([...trusted, ...current, ...hints.filter(allowed), ...inbox], 6, true),
+    publish: uniqueTargets([...Object.values(byKind).flat(), ...trusted], 8),
+    byKind,
   };
+}
+
+function deletesCoordinate(kind: number, pubkey: string, deletion: SignedEvent) {
+  return deletion.tags.some(([type, value]) => type === "a" && value === `${kind}:${pubkey}:`);
 }
 
 function isDeleted(event: SignedEvent, deletion: SignedEvent) {
@@ -87,56 +117,139 @@ function isDeleted(event: SignedEvent, deletion: SignedEvent) {
   );
 }
 
-export async function refreshSources(
+export type SourceEvidence = {
+  sources: SignedEvent[];
+  deletions: SignedEvent[];
+  deletedKinds: Map<number, SignedEvent[]>;
+  completeHosts: number;
+};
+
+export async function refreshSourceEvidence(
   config: RelayConfig,
   request: OptimizeRequest,
-  signal: AbortSignal
-) {
+  signal: AbortSignal,
+  options: { authenticate?: RelayAuthentication; hints?: string[]; inspectPublic?: boolean } = {}
+): Promise<SourceEvidence> {
   const pubkey = config.account.pubkey;
   if (config.sources.some((source) => source.kind === 10006 && source.requires_refresh)) {
     throw new Error(
       "The account blocklist is incomplete in the index. Refresh the account before applying changes."
     );
   }
-  const kinds = [...new Set([10002, 10006, ...kindsFor(request.roles ?? [])])];
-  const targets = relayTargets(config).sources;
+  const kinds = [
+    ...new Set([
+      10002,
+      10006,
+      ...kindsFor(request.roles ?? []),
+      ...(options.inspectPublic || config.account.modern_public === "missing" ? [3] : []),
+    ]),
+  ];
+  const targets = relayTargets(config, undefined, options.hints).sources;
   const samples = await Promise.all(
-    targets.map((url) => readRelaySources(url, pubkey, kinds, signal))
+    targets.map((url) => readRelaySources(url, pubkey, kinds, signal, options.authenticate))
   );
-  if (samples.filter((sample) => sample.complete).length < 2) {
+  const completeHosts = samples.filter((sample) => sample.complete).length;
+  if (completeHosts < 2 && !options.inspectPublic) {
     throw new Error(
       "Fewer than two relay hosts completed the source and deletion queries. Refresh the indexed configuration and try again."
     );
   }
-  // A signed event or deletion from a partial response is still evidence.
-  const events = samples.flatMap((sample) => sample.events);
-  const deletions = events.filter((event) => event.kind === 5);
+  // An incomplete relay can still contribute independently verified positive evidence.
+  const events = [
+    ...new Map(
+      samples.flatMap((sample) => sample.events.map((event) => [event.id, event] as const))
+    ).values(),
+  ];
+  const signedDeletions = events.filter((event) => event.kind === 5).sort(compareEvents);
+  const relevant = new Map<string, SignedEvent>();
+  const deletedKinds = new Map<number, SignedEvent[]>();
   const sources: SignedEvent[] = [];
   for (const kind of kinds) {
-    const latest = events.filter((event) => event.kind === kind).sort(compareEvents)[0];
+    const matching = events.filter((event) => event.kind === kind).sort(compareEvents);
+    const latest = matching[0];
     const indexed = config.sources.find((entry) => entry.kind === kind && !entry.d_tag);
     const indexedId = indexed?.canonical_event_id ?? indexed?.projection_event_id;
     const indexedRole = config.account.roles.find(
       (role) => role.event_id && role.relays.some((relay) => relay.source_kind === kind)
     );
     const expected = indexedId ?? indexedRole?.event_id;
-    if (latest && deletions.some((deletion) => isDeleted(latest, deletion))) {
+    const proof = signedDeletions.filter(
+      (deletion) =>
+        deletesCoordinate(kind, pubkey, deletion) ||
+        matching.some((event) => isDeleted(event, deletion)) ||
+        (expected && deletion.tags.some(([type, value]) => type === "e" && value === expected))
+    );
+    for (const deletion of proof) relevant.set(deletion.id, deletion);
+    const tombstones = proof.filter((deletion) =>
+      latest
+        ? isDeleted(latest, deletion)
+        : deletesCoordinate(kind, pubkey, deletion) ||
+          Boolean(
+            expected && deletion.tags.some(([type, value]) => type === "e" && value === expected)
+          )
+    );
+    if (tombstones.length) deletedKinds.set(kind, tombstones);
+    if (
+      kind === 10006 &&
+      (tombstones.length || indexed?.status === "deleted" || expected !== latest?.id)
+    ) {
       throw new Error(
-        `A relay returned a deletion for the latest kind ${kind} source. Refresh the account before reviewing another proposal.`
+        "The sampled relays and index could not establish the current kind 10006 source. Refresh the account and try again."
       );
     }
-    if ((expected && !latest) || (kind === 10006 && expected !== latest?.id)) {
+    if (
+      !options.inspectPublic &&
+      !latest &&
+      expected &&
+      indexed?.status !== "deleted" &&
+      !tombstones.length
+    ) {
       throw new Error(
         `The sampled relays and index could not establish the current kind ${kind} source. Refresh the account and try again.`
       );
     }
     if (latest) sources.push(latest);
   }
-  return sources;
+  if (relevant.size > 8)
+    throw new Error("The relevant signed deletions exceed the service’s bounded review limit.");
+  return {
+    sources,
+    deletions: [...relevant.values()].sort(compareEvents),
+    deletedKinds,
+    completeHosts,
+  };
+}
+
+export async function refreshSources(
+  config: RelayConfig,
+  request: OptimizeRequest,
+  signal: AbortSignal,
+  options?: Parameters<typeof refreshSourceEvidence>[3]
+) {
+  const evidence = await refreshSourceEvidence(config, request, signal, options);
+  const deleted = evidence.deletedKinds.keys().next().value;
+  if (deleted !== undefined) {
+    throw new Error(
+      `A relay returned a deletion for the latest kind ${deleted} source. Refresh the account before reviewing another proposal.`
+    );
+  }
+  return evidence.sources;
+}
+
+export function signedBlocklist(evidence: SourceEvidence) {
+  return new Set(
+    evidence.sources
+      .find((event) => event.kind === 10006)
+      ?.tags.flatMap(([tag, value]) => {
+        const url = tag === "relay" && value ? normalizeRelayEndpoint(value) : undefined;
+        return url ? [new URL(url).href] : [];
+      }) ?? []
+  );
 }
 
 export function proposalEvents(plan: RelayPlan): ProposedRelayEvent[] {
-  const { public_relays, lists } = plan.proposal;
+  const { event_groups, public_relays, lists } = plan.proposal;
+  if (event_groups?.length) return event_groups.flatMap(({ event }) => (event ? [event] : []));
   return [...(public_relays ? [public_relays] : []), ...(lists ?? [])];
 }
 
@@ -168,6 +281,21 @@ export function proposalFingerprint(plan: RelayPlan) {
       plan.proposal.blocking_reasons,
       plan.unsatisfied_constraints,
     ],
+    contract: [plan.proposal.application_contract, plan.proposal.scope_validated],
+    groups: plan.proposal.event_groups?.map((group) => [
+      group.coordinate,
+      group.roles,
+      group.requested_roles,
+      group.operation,
+      group.status,
+      group.structurally_valid,
+      group.constraints_satisfied,
+      group.requires_scoped_revalidation,
+      group.required_actions,
+      group.blocking_reasons,
+      group.minimum_created_at,
+      group.deletion,
+    ]),
     shared: plan.shared_configuration,
     roles: plan.roles.map((role) => [
       role.role,
@@ -255,6 +383,201 @@ export function signingTemplates(
       created_at: now,
     };
   });
+}
+
+function hasBlockedEndpoint(event: { kind: number; tags: string[][] }, blocked: Set<string>) {
+  const marker = event.kind === 10002 ? "r" : "relay";
+  return event.tags.some(
+    ([tag, value]) =>
+      tag === marker && value && URL.canParse(value) && blocked.has(new URL(value).href)
+  );
+}
+
+export function groupSigningTemplates(
+  plan: RelayPlan,
+  request: OptimizeRequest,
+  evidence: SourceEvidence,
+  ownerAuthorized: boolean,
+  now = Math.floor(Date.now() / 1000)
+): UnsignedEvent[] {
+  const groups = plan.proposal.event_groups;
+  if (!plan.proposal.application_contract && !groups?.length) {
+    if (evidence.deletedKinds.size)
+      throw new Error("A sampled deletion prevents this replacement.");
+    const templates = signingTemplates(plan, request, evidence.sources, now);
+    const blocked = signedBlocklist(evidence);
+    if (templates.some((event) => hasBlockedEndpoint(event, blocked)))
+      throw new Error("The requested list contains an endpoint on the account’s signed blocklist.");
+    return templates;
+  }
+  if (
+    plan.proposal.application_contract !== applicationContract ||
+    !groups?.length ||
+    !plan.proposal.scope_validated
+  )
+    throw new Error("The relay service did not validate the exact set of lists being applied.");
+  const scope = request.roles ?? [];
+  const covered = groups.flatMap((group) => group.requested_roles).sort();
+  if (
+    plan.pubkey !== request.pubkey ||
+    !scope.length ||
+    JSON.stringify([...scope].sort()) !== JSON.stringify(covered) ||
+    !plan.constraints_satisfied ||
+    plan.unsatisfied_constraints?.length ||
+    plan.roles.some(
+      ({ selection }) =>
+        !selection.constraints_satisfied ||
+        !selection.independently_satisfied ||
+        selection.unsatisfied_constraints?.length
+    )
+  )
+    throw new Error(
+      "Mandatory requirements or the scope of this configuration could not be verified."
+    );
+
+  const blocked = signedBlocklist(evidence);
+  const seen = new Set<number>();
+  const templates: UnsignedEvent[] = [];
+  for (const group of groups) {
+    const { coordinate, event, operation, status, requested_roles } = group;
+    const { kind, pubkey, d_tag } = coordinate;
+    if (
+      pubkey !== request.pubkey ||
+      d_tag ||
+      seen.has(kind) ||
+      !requested_roles.length ||
+      requested_roles.some((role) => !kindsFor([role]).has(kind) || !group.roles.includes(role)) ||
+      !group.constraints_satisfied
+    )
+      throw new Error("The relay service could not validate the exact list or its shared roles.");
+    seen.add(kind);
+    if (
+      operation === "unchanged" &&
+      status === "unchanged" &&
+      !event &&
+      !group.blocking_reasons?.some(({ code }) => code !== "no_change")
+    )
+      continue;
+    if (
+      !group.structurally_valid ||
+      group.blocking_reasons?.length ||
+      group.required_actions?.some(
+        (action) =>
+          ![
+            "check_latest_source",
+            "check_deletions",
+            "confirm_creation",
+            "confirm_recreation",
+            "review_shared_configuration",
+            "signer_approval",
+          ].includes(action)
+      )
+    )
+      throw new Error("An unresolved requirement prevents signing this relay list.");
+    if (
+      !event ||
+      event.kind !== kind ||
+      event.pubkey !== pubkey ||
+      !event.proposal_safe ||
+      event.change !== operation ||
+      (kind === 10051 && evidence.sources.some((e) => e.kind === 10002))
+    )
+      throw new Error(
+        "The relay service did not return a publishable patch for the selected list."
+      );
+
+    const source = evidence.sources.find((entry) => entry.kind === kind && entry.pubkey === pubkey);
+    const tombstones = evidence.deletedKinds.get(kind) ?? [];
+    const tags = event.tags ?? [];
+    if (
+      evidence.completeHosts < 2 ||
+      (group.minimum_created_at !== undefined && now < group.minimum_created_at) ||
+      (source && now <= source.created_at) ||
+      tombstones.some((deletion) => now <= deletion.created_at) ||
+      hasBlockedEndpoint({ kind, tags }, blocked)
+    )
+      throw new Error(
+        "Fresh relay evidence, the source timestamp or the account blocklist prevents this update."
+      );
+
+    if (operation === "replacement") {
+      if (
+        status !== "ready_for_source_check" ||
+        !source ||
+        tombstones.length ||
+        event.based_on_event_id !== source.id ||
+        event.based_on_created_at !== source.created_at ||
+        event.content !== source.content
+      )
+        throw new Error("The independently refreshed source differs. Review a new proposal.");
+      assertPreservedTags(source, tags, requested_roles);
+    } else {
+      const first =
+        operation === "creation" && request.allow_create && !source && !tombstones.length;
+      const restoring =
+        operation === "recreation" &&
+        request.allow_recreate &&
+        group.deletion &&
+        tombstones.some(
+          (proof) =>
+            (deletesCoordinate(kind, pubkey, proof) &&
+              group.deletion?.coordinate_deleted_at === proof.created_at) ||
+            (group.deletion?.target_deleted_at === proof.created_at &&
+              proof.tags.some(
+                ([tag, value]) => tag === "e" && value === group.deletion?.target_event_id
+              ))
+        );
+      if (
+        status !== "owner_review_required" ||
+        !ownerAuthorized ||
+        (!first && !restoring) ||
+        (first && (event.based_on_event_id || event.based_on_created_at)) ||
+        event.content ||
+        tags.some(
+          ([name, value, marker, ...extra]) =>
+            name !== (kind === 10002 ? "r" : "relay") ||
+            !value ||
+            !normalizeRelayEndpoint(value) ||
+            extra.length ||
+            (kind === 10002
+              ? marker !== undefined && marker !== "read" && marker !== "write"
+              : marker !== undefined)
+        )
+      )
+        throw new Error(
+          "Creating or restoring a list requires explicit consent and matching signed source evidence."
+        );
+    }
+    templates.push({ pubkey, kind, created_at: now, content: event.content, tags });
+  }
+  return templates;
+}
+
+function assertPreservedTags(source: SignedEvent, tags: string[][], roles: string[]) {
+  const preserved = source.tags.filter(([name, value, marker]) => {
+    if (source.kind === 10002)
+      return name !== "r" || !value || (marker && marker !== "read" && marker !== "write");
+    return name !== "relay" || !value;
+  });
+  const remaining = tags.map((tag) => JSON.stringify(tag));
+  for (const tag of preserved) {
+    const index = remaining.indexOf(JSON.stringify(tag));
+    if (index < 0)
+      throw new Error("The patch would change unrelated tags in the signed configuration.");
+    remaining.splice(index, 1);
+  }
+  if (source.kind !== 10002) return;
+  for (const role of ["public_inbox", "public_outbox"]) {
+    if (roles.includes(role) || (role === "public_outbox" && roles.includes("keypackage")))
+      continue;
+    const endpoints = (list: string[][]) =>
+      roleRelaysFromTags(role, source.kind, list)
+        .map((value) => normalizeRelayEndpoint(value) ?? value)
+        .sort();
+    if (JSON.stringify(endpoints(source.tags)) !== JSON.stringify(endpoints(tags))) {
+      throw new Error("The patch would change an unselected role in the shared public list.");
+    }
+  }
 }
 
 export async function assertSignerAccount(

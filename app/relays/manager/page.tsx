@@ -14,8 +14,8 @@ export const metadata: Metadata = {
 
 export default function RelayManagerPage() {
   return (
-    <article className="space-y-5 sm:space-y-7">
-      <PageHero eyebrow="Network" title="Relay Manager" />
+    <article className="space-y-4 sm:space-y-5">
+      <PageHero title="Relay Manager" compact />
       <NetworkNav active="manager" />
       <Suspense fallback={<ManagerSkeleton label="Loading Relay Manager…" />}>
         <RelayManager />

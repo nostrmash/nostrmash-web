@@ -33,7 +33,13 @@ function connect<T>(
   signal: AbortSignal,
   fallback: (outcome: "timeout" | "connection_failure" | "unknown") => T,
   onOpen: (socket: WebSocket) => void,
-  onFrame: (frame: unknown[], finish: (result: T) => void) => void
+  onFrame: (
+    frame: unknown[],
+    finish: (result: T) => void,
+    socket: WebSocket,
+    signal: AbortSignal
+  ) => void,
+  timeout = 5_000
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
@@ -46,10 +52,12 @@ function connect<T>(
       resolve(fallback("connection_failure"));
       return;
     }
+    const connection = new AbortController();
     let frames = 0;
     let bytes = 0;
     const cleanup = () => {
       clearTimeout(timer);
+      connection.abort();
       signal.removeEventListener("abort", abort);
       socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
       socket.close();
@@ -62,7 +70,7 @@ function connect<T>(
       cleanup();
       reject(signal.reason);
     };
-    const timer = setTimeout(() => finish(fallback("timeout")), 5_000);
+    const timer = setTimeout(() => finish(fallback("timeout")), timeout);
     signal.addEventListener("abort", abort, { once: true });
     socket.onopen = () => {
       try {
@@ -81,12 +89,76 @@ function connect<T>(
       }
       try {
         const frame: unknown = JSON.parse(message.data);
-        if (Array.isArray(frame)) onFrame(frame, finish);
+        if (Array.isArray(frame)) onFrame(frame, finish, socket, connection.signal);
       } catch {
         finish(fallback("unknown"));
       }
     };
   });
+}
+
+export type RelayAuthentication = (
+  relay: string,
+  challenge: string,
+  signal: AbortSignal
+) => Promise<SignedEvent>;
+
+function relayAuth(url: string, authenticate?: RelayAuthentication) {
+  let challenge: string | undefined;
+  let required = false;
+  let attempted = false;
+  let authId: string | undefined;
+  let verified = false;
+
+  function start(socket: WebSocket, signal: AbortSignal, fail: () => void) {
+    if (!required || !challenge || attempted) return;
+    if (!authenticate) return fail();
+    attempted = true;
+    void authenticate(url, challenge, signal)
+      .then((event) => {
+        signal.throwIfAborted();
+        authId = event.id;
+        socket.send(JSON.stringify(["AUTH", event]));
+      })
+      .catch(() => {
+        if (!signal.aborted) fail();
+      });
+  }
+
+  return {
+    challenged: () => Boolean(challenge),
+    handle(
+      frame: unknown[],
+      socket: WebSocket,
+      signal: AbortSignal,
+      retry: () => void,
+      fail: () => void
+    ) {
+      if (frame[0] === "AUTH") {
+        if (typeof frame[1] !== "string" || !frame[1].length || frame[1].length > 1024) return true;
+        if (attempted && frame[1] !== challenge && !verified) fail();
+        if (!attempted) challenge = frame[1];
+        start(socket, signal, fail);
+        return true;
+      }
+      if (frame[0] === "OK" && authId && frame[1] === authId) {
+        if (!verified) {
+          if (frame[2] !== true) fail();
+          else {
+            verified = true;
+            retry();
+          }
+        }
+        return true;
+      }
+      return false;
+    },
+    require(socket: WebSocket, signal: AbortSignal, fail: () => void) {
+      if (attempted || !authenticate) return fail();
+      required = true;
+      start(socket, signal, fail);
+    },
+  };
 }
 
 const sourceLimit = 4;
@@ -97,45 +169,53 @@ export async function readRelaySources(
   url: string,
   pubkey: string,
   kinds: number[],
-  signal: AbortSignal
+  signal: AbortSignal,
+  authenticate?: RelayAuthentication
 ): Promise<{ complete: boolean; events: SignedEvent[] }> {
-  const id = crypto.randomUUID();
+  let id = "";
   const allowed = new Set([5, ...kinds]);
   const raw: unknown[] = [];
+  const auth = relayAuth(url, authenticate);
+  const send = (socket: WebSocket) => {
+    id = crypto.randomUUID();
+    socket.send(
+      JSON.stringify([
+        "REQ",
+        id,
+        ...kinds.map((kind) => ({ authors: [pubkey], kinds: [kind], limit: sourceLimit })),
+        { authors: [pubkey], kinds: [5], limit: deletionLimit },
+      ])
+    );
+  };
   const sample = await connect<SourceSample>(
     url,
     signal,
     () => ({ complete: false, events: raw }),
-    (socket) => {
-      socket.send(
-        JSON.stringify([
-          "REQ",
-          id,
-          ...kinds.map((kind) => ({ authors: [pubkey], kinds: [kind], limit: sourceLimit })),
-          { authors: [pubkey], kinds: [5], limit: deletionLimit },
-        ])
-      );
-    },
-    (frame, finish) => {
+    send,
+    (frame, finish, socket, connection) => {
+      const fail = () => finish({ complete: false, events: raw });
+      if (auth.handle(frame, socket, connection, () => send(socket), fail)) return;
       if (frame[0] === "EVENT" && frame[1] === id) raw.push(frame[2]);
       if (frame[0] === "EOSE" && frame[1] === id && frame.length === 2) {
         finish({ complete: true, events: raw });
       }
-      if ((frame[0] === "CLOSED" && frame[1] === id) || frame[0] === "AUTH") {
-        finish({ complete: false, events: raw });
+      if (frame[0] === "CLOSED" && frame[1] === id) {
+        if (typeof frame[2] === "string" && frame[2].startsWith("auth-required:")) {
+          id = "";
+          auth.require(socket, connection, fail);
+        } else fail();
       }
-    }
+    },
+    authenticate ? 45_000 : 5_000
   );
   let complete = sample.complete;
   const events: SignedEvent[] = [];
-  const seen = new Map<number, number>();
+  const seen = new Map<number, Set<string>>();
   const now = Math.floor(Date.now() / 1000);
   for (const rawEvent of sample.events) {
     const event = await validateSignedEvent(rawEvent);
     if (!event || event.pubkey !== pubkey || !allowed.has(event.kind) || event.created_at > now) {
       complete = false;
-      // A valid future event can still win precedence. Abort the refresh if
-      // any sampled relay knows about one, even when other relays finish.
       if (event?.pubkey === pubkey && allowed.has(event.kind) && event.created_at > now) {
         throw new Error(
           "A relay returned a future-dated configuration event. Try again after checking your clock."
@@ -143,45 +223,97 @@ export async function readRelaySources(
       }
       continue;
     }
-    const total = (seen.get(event.kind) ?? 0) + 1;
-    seen.set(event.kind, total);
-    if (total >= (event.kind === 5 ? deletionLimit : sourceLimit)) complete = false;
+    const ids = seen.get(event.kind) ?? new Set<string>();
+    if (ids.has(event.id)) continue;
+    ids.add(event.id);
+    seen.set(event.kind, ids);
+    if (ids.size >= (event.kind === 5 ? deletionLimit : sourceLimit)) complete = false;
     events.push(event);
   }
   signal.throwIfAborted();
   return { complete, events };
 }
 
-export type PublicationOutcome =
-  | "accepted"
-  | "rejected"
-  | "authentication_required"
-  | "access_restricted"
-  | "timeout"
-  | "connection_failure"
-  | "unknown";
+export const publicationOutcomes = [
+  "accepted",
+  "rejected",
+  "authentication_required",
+  "access_restricted",
+  "timeout",
+  "connection_failure",
+  "unknown",
+  "not_sent",
+] as const;
+export type PublicationOutcome = (typeof publicationOutcomes)[number];
 export type PublicationReceipt = { url: string; outcome: PublicationOutcome };
 
-export function publishToRelay(event: SignedEvent, url: string, signal: AbortSignal) {
+export function publishToRelay(
+  event: SignedEvent,
+  url: string,
+  signal: AbortSignal,
+  authenticate?: RelayAuthentication
+) {
+  const auth = relayAuth(url, authenticate);
+  const send = (socket: WebSocket) => socket.send(JSON.stringify(["EVENT", event]));
   return connect<PublicationReceipt>(
     url,
     signal,
-    (outcome) => ({ url, outcome }),
-    (socket) => socket.send(JSON.stringify(["EVENT", event])),
-    (frame, finish) => {
-      if (frame[0] === "AUTH" && typeof frame[1] === "string") {
-        finish({ url, outcome: "authentication_required" });
-      }
+    (outcome) => ({
+      url,
+      outcome: outcome === "timeout" && auth.challenged() ? "authentication_required" : outcome,
+    }),
+    send,
+    (frame, finish, socket, connection) => {
+      const fail = () => finish({ url, outcome: "authentication_required" });
+      if (auth.handle(frame, socket, connection, () => send(socket), fail)) return;
       if (frame[0] !== "OK" || frame[1] !== event.id || typeof frame[2] !== "boolean") return;
       const message = typeof frame[3] === "string" ? frame[3].toLowerCase() : "";
-      const outcome = frame[2]
-        ? "accepted"
-        : message.startsWith("auth-required:")
-          ? "authentication_required"
+      if (!frame[2] && message.startsWith("auth-required:")) {
+        auth.require(socket, connection, fail);
+        return;
+      }
+      finish({
+        url,
+        outcome: frame[2]
+          ? "accepted"
           : /^(payment-required|restricted):/.test(message)
             ? "access_restricted"
-            : "rejected";
-      finish({ url, outcome });
+            : "rejected",
+      });
+    },
+    authenticate ? 45_000 : 5_000
+  );
+}
+
+export async function retrieveRelayEvent(
+  url: string,
+  pubkey: string,
+  kind: number,
+  eventId: string,
+  signal: AbortSignal
+) {
+  const subscription = crypto.randomUUID();
+  const raw = await connect<unknown>(
+    url,
+    signal,
+    () => undefined,
+    (socket) =>
+      socket.send(
+        JSON.stringify([
+          "REQ",
+          subscription,
+          { ids: [eventId], authors: [pubkey], kinds: [kind], limit: 1 },
+        ])
+      ),
+    (message, finish) => {
+      if (message[1] !== subscription) return;
+      if (message[0] === "EVENT") finish(message[2]);
+      if (message[0] === "EOSE" || message[0] === "CLOSED") finish(undefined);
     }
   );
+  const event = await validateSignedEvent(raw);
+  signal.throwIfAborted();
+  return event?.id === eventId && event.pubkey === pubkey && event.kind === kind
+    ? event
+    : undefined;
 }
