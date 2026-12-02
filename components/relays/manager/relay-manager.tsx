@@ -823,8 +823,8 @@ function AccountWorkspace({
                   <PublicationResults
                     entries={workflow.published}
                     config={data}
-                    canRetry={Boolean(owner) && !workflow.retryBlocked}
-                    retryBlocked={workflow.retryBlocked}
+                    canRetry={workflow.canRetry}
+                    retryBlocked={!workflow.canRetry}
                     busy={busy}
                     retry={workflow.retryPublication}
                     verify={workflow.reverify}

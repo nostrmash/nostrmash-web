@@ -57,10 +57,10 @@ jobs:
           RELAY_MANAGER_BACKEND_REVISION: ${{ steps.backend.outputs.sha }}
           RELAY_MANAGER_ARTIFACTS: "1"
         run: |
-          ../relay-backend/scripts/relay_manager_integration.sh -- bash -c '
-            NOSTRMASH_API_BASE_URL="$PLAYWRIGHT_API_BASE_URL" NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000 pnpm build &&
-              pnpm exec playwright test e2e/relay-manager.spec.ts --grep "Go API integration" --workers=1
-          '
+          ../relay-backend/scripts/relay_manager_integration.sh -- bash -s <<'BASH'
+          NOSTRMASH_API_BASE_URL="$PLAYWRIGHT_API_BASE_URL" NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000 pnpm build &&
+            pnpm exec playwright test e2e/relay-manager.spec.ts --grep "Go API integration" --workers=1
+          BASH
       - uses: actions/upload-artifact@v7
         if: always()
         with:

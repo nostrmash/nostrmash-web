@@ -27,6 +27,7 @@ const accountCases = /** @type {const} */ ([
   "switch-approval",
   "switch-signing",
   "switch-publish",
+  "retry-disconnected",
 ]);
 const accounts = Object.fromEntries(
   accountCases.map((state, index) => {

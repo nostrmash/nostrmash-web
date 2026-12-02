@@ -661,6 +661,28 @@ test("blocks the first network send when a list member becomes blocked while the
   expect(relays.sent).toHaveLength(0);
 });
 
+test("reconnecting a signer cannot restore retry authorization", async ({ page }) => {
+  const pubkey = fixtureAccounts["retry-disconnected"];
+  const signed = await connectFixtureSigner(page, { signerPubkey: pubkey });
+  const relays = await controlledRelays(page, [fixtureSource(pubkey)!], {
+    rejectDestination: currentRelay,
+  });
+  await page.goto(`/relays/manager?viewer=${pubkey}`);
+  await page.getByRole("button", { name: "Connect a signer" }).click();
+  await draftInbox(page);
+  await page.getByRole("button", { name: "Apply configuration", exact: true }).click();
+  const retry = page.getByRole("button", { name: "Retry unaccepted relays" });
+  await expect(retry).toBeEnabled();
+  const sentCount = relays.sent.length;
+  await page.getByRole("button", { name: "Disconnect signer" }).click();
+  await page.getByRole("button", { name: "Connect a signer" }).click();
+  await expect(page.getByText("Signer owns this account")).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Review a fresh configuration" })).toBeVisible();
+  expect(signed).toHaveLength(1);
+  expect(relays.sent).toHaveLength(sentCount);
+});
+
 for (const width of [1280, 390]) {
   test(`shows modern relays above unreadable historical data at ${width}px`, async ({
     page,

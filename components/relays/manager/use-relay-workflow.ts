@@ -113,7 +113,7 @@ export function useRelayWorkflow({
   const [proposal, setProposal] = useState<Proposal>();
   const [review, setReview] = useState<Review>();
   const [published, setPublished] = useState<Published[]>([]);
-  const [retryBlocked, setRetryBlocked] = useState(false);
+  const [retrySigner, setRetrySigner] = useState<ConnectedSigner>();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -426,7 +426,7 @@ export function useRelayWorkflow({
           "replacement",
         receipts: nextTargets.byKind[event.kind]!.map((url) => ({ url, outcome: "not_sent" })),
       }));
-      setRetryBlocked(true);
+      setRetrySigner(undefined);
       setPublished(entries);
       for (const entry of entries) storeReceipt(pubkey, persisted(entry));
       setBusy("Checking for changes since signing…");
@@ -461,7 +461,7 @@ export function useRelayWorkflow({
           "The signed review expired during the final source check. Review the proposal again."
         );
       }
-      setRetryBlocked(false);
+      setRetrySigner(owner);
       completed.current = { review: exactReview, auth: options.allowAuth };
       setBusy("Publishing your configuration…");
       await publish(entries, owner, signal, auth);
@@ -539,7 +539,7 @@ export function useRelayWorkflow({
         }
       } catch (error) {
         signal.throwIfAborted();
-        setRetryBlocked(true);
+        setRetrySigner(undefined);
         completed.current = undefined;
         throw error;
       }
@@ -598,6 +598,7 @@ export function useRelayWorkflow({
 
   function closePublication() {
     setPublished([]);
+    setRetrySigner(undefined);
     completed.current = undefined;
     invalidate();
     reload();
@@ -614,7 +615,7 @@ export function useRelayWorkflow({
     narrow,
     apply,
     retryPublication,
-    retryBlocked,
+    canRetry: Boolean(owner && retrySigner === owner),
     reverify,
     recheckHistory,
     closePublication,
