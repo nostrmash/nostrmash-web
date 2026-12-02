@@ -17,7 +17,8 @@ Balanced is the default strategy. The other strategies favor publication and rea
 - The newest independently available surviving event wins under NIP-01 ordering. An event-ID deletion covers its specific target. A coordinate deletion covers every matching version through its timestamp. A surviving older version is a replacement source only when the index and signed evidence establish its precedence. An unavailable indexed winner or unresolved blocklist prevents publishing.
 - Creation and recreation require the scoped application contract and explicit owner authorization after source discovery. Recreation requires matching signed deletion evidence and a timestamp above its floor. A previously deleted blocklist can be used as empty only when the signed deletion and the sample establish that no applicable blocklist survives.
 - The browser checks the exact signer response and refreshes source and blocklist evidence again before its first network send. Publication and retry independently compare the list’s members and destinations with the current blocklist. Changed authority withdraws retry authorization and preserves previous acknowledgements.
-- Relay acknowledgements, exact event retrieval, sampled latest-version agreement and the NostrMash index each have their own status. A known conflict has priority over the indexed copy and acknowledgements. Receipt recovery performs read-back only.
+- Relay acknowledgements, exact event retrieval, sampled latest-version agreement and the NostrMash index each have their own status. The browser checks the exact event when the service sample is incomplete. A known conflict has priority over the indexed copy and acknowledgements. Receipt recovery performs read-back only.
+- If publication is partial, the same review can authorize sending the same event to an additional eligible public outbox relay. Each added destination is chosen explicitly and rechecked with the current source, signer and blocklist. The earlier relay authentication consent does not apply to a new destination.
 - An optional consent in the target details permits NIP-42 authentication for those reviewed connections when a relay requires it. Authentication rejection has its own receipt outcome.
 
 The frontend uses the backend `relay-config-v1` contract. The verified source and blocklist extensions in this release candidate are pinned in `e2e/relay-manager-backend-ref.txt`. Older services still use the conservative replacement path. [Backend contract PR](https://github.com/nostrmash/nostrmash/pull/34)
@@ -33,6 +34,10 @@ For release validation, run the focused check from an operator-approved controll
 ```sh
 node scripts/prod-validate.mjs https://nostrmash.com --relay-posts-only
 ```
+
+Add `--require-relay-manager-v2` to check a candidate release as a pair. This checks the
+frontend contract marker and the backend's scoped validation of an exact public relay draft.
+The same check runs after the main-branch deployment. It does not sign or publish an event.
 
 The check uses an optimizer preview and a deliberately invalid verifier signature that cannot dial relays. It fails on HTTP 403 and logs outer and upstream Ray IDs where available. The normal hosted smoke stays in CI. Automating the alternate path requires the production owner to provision the controlled runner and approve its egress. Standard Bot Fight Mode does not support a path-specific WAF Skip rule. Keep controlled execution separate from untrusted pull request code.
 

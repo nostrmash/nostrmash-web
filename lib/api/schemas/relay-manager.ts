@@ -487,17 +487,9 @@ export const verificationSchema = z.object({
     .array(
       z.object({
         relay_url: z.string(),
-        outcome: z.enum([
-          "retrieved",
-          "not_found",
-          "conflict",
-          "timeout",
-          "unavailable",
-          "rejected",
-          "not_queried",
-          "incomplete",
-          "retrieved_latest_unknown",
-        ]),
+        // A relay outcome is diagnostic. New service outcomes must not hide
+        // valid results from other relays or the event-level verification.
+        outcome: z.string().min(1).max(80),
         retrieved_id: pubkeySchema.optional(),
         latest_id: pubkeySchema.optional(),
         latest_created_at: positiveTimestamp.optional(),

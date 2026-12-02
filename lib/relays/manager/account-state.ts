@@ -1,5 +1,10 @@
 import type { RelayConfig } from "@/lib/api/schemas/relay-manager";
-import { deletesRelayEvent, indexedRelaySource, type SourceEvidence } from "./apply";
+import {
+  deletesRelayEvent,
+  indexedRelaySource,
+  observedListRoles,
+  type SourceEvidence,
+} from "./apply";
 import { normalizeRelayEndpoint, secureSocketUrl } from "./identity";
 import { roleRelaysFromTags } from "./presentation";
 
@@ -88,7 +93,7 @@ export function accountConfigurationState({
     : ({
         status: "Public list undiscovered",
         description:
-          "No public relay list found. Your Nostr client may still have locally configured relays.",
+          "No public relay list has been found. Check signed public lists before setting up. Your Nostr client may have local relays.",
         action: "Set up my relays",
         scope: "creation",
       } as const);
@@ -132,6 +137,53 @@ export function projectPublicSample(config: RelayConfig, evidence: SourceEvidenc
   const legacy = observed(3, indexedLegacy);
   const deleted = evidence.completeHosts >= 2 && evidence.deletedKinds.has(10002);
   const legacyDeleted = evidence.completeHosts >= 2 && evidence.deletedKinds.has(3);
+  const supplemental = Object.entries(observedListRoles).flatMap(([rawKind, role]) => {
+    const kind = Number(rawKind);
+    const event = observed(kind, indexedRelaySource(config, kind));
+    const removed = evidence.completeHosts >= 2 && evidence.deletedKinds.has(kind);
+    if (!event && !removed) return [];
+    const relays = event
+      ? [
+          ...new Set(
+            roleRelaysFromTags(role, kind, event.tags).map(
+              (url) => normalizeRelayEndpoint(url) ?? url
+            )
+          ),
+        ].map((url) => ({
+          url,
+          public_safe: Boolean(secureSocketUrl(url)),
+          source_kind: kind,
+          source_event_id: event.id,
+          created_at: event.created_at,
+          declaration_source: "signed_relay_sample",
+        }))
+      : [];
+    return [
+      {
+        kind,
+        entry: {
+          role,
+          availability: event
+            ? relays.length
+              ? ("present" as const)
+              : ("empty" as const)
+            : ("missing" as const),
+          relays,
+          ...(event
+            ? { event_id: event.id, created_at: event.created_at, source: "signed_relay_sample" }
+            : {}),
+        },
+        evidence: {
+          kind,
+          status: removed ? ("deleted" as const) : ("current" as const),
+          requires_refresh: false,
+          ...(event
+            ? { canonical_event_id: event.id, canonical_created_at: event.created_at }
+            : {}),
+        },
+      },
+    ];
+  });
   const legacyDeclarations =
     legacy && !legacyDeleted ? legacyMemberships(legacy.content) : undefined;
   const legacyAvailability = legacyDeleted
@@ -168,7 +220,7 @@ export function projectPublicSample(config: RelayConfig, evidence: SourceEvidenc
     !deleted &&
     (indexedModern.status !== "missing" || config.account.modern_public !== "missing");
   const keepIndexedRoles = keepModern || (!modern && !deleted && !legacy && !legacyDeleted);
-  if (!modern && !deleted && !legacy && !legacyDeleted) return config;
+  if (!modern && !deleted && !legacy && !legacyDeleted && !supplemental.length) return config;
   const active = modern ?? (legacyDeclarations ? legacy : undefined);
   const roles = keepIndexedRoles
     ? config.account.roles
@@ -216,16 +268,24 @@ export function projectPublicSample(config: RelayConfig, evidence: SourceEvidenc
     ...config,
     account: {
       ...config.account,
-      roles,
+      roles: [
+        ...roles.filter(({ role }) => !supplemental.some(({ entry }) => entry.role === role)),
+        ...supplemental.map(({ entry }) => entry),
+      ],
       modern_public: modernAvailability,
       legacy_public: legacyAvailability,
-      ...(modern && !deleted ? { keypackage_discovery: "nip65_outbox" } : {}),
+      ...(modern && !deleted && modernRelays("public_outbox").length
+        ? { keypackage_discovery: "nip65_outbox" }
+        : {}),
     },
     sources: [
       ...config.sources.filter(
         ({ kind }) =>
-          (kind !== 10002 || (!modern && !deleted)) && (kind !== 3 || (!legacy && !legacyDeleted))
+          (kind !== 10002 || (!modern && !deleted)) &&
+          (kind !== 3 || (!legacy && !legacyDeleted)) &&
+          !supplemental.some((entry) => entry.kind === kind)
       ),
+      ...supplemental.map(({ evidence: source }) => source),
       ...(legacy || legacyDeleted
         ? [
             {
@@ -236,7 +296,9 @@ export function projectPublicSample(config: RelayConfig, evidence: SourceEvidenc
                   ? ("current" as const)
                   : ("unreadable" as const),
               requires_refresh: false,
-              ...(legacy ? { canonical_event_id: legacy.id } : {}),
+              ...(legacy
+                ? { canonical_event_id: legacy.id, canonical_created_at: legacy.created_at }
+                : {}),
             },
           ]
         : []),
@@ -246,7 +308,9 @@ export function projectPublicSample(config: RelayConfig, evidence: SourceEvidenc
               kind: 10002,
               status: deleted ? ("deleted" as const) : ("current" as const),
               requires_refresh: false,
-              ...(modern ? { canonical_event_id: modern.id } : {}),
+              ...(modern
+                ? { canonical_event_id: modern.id, canonical_created_at: modern.created_at }
+                : {}),
             },
           ]
         : []),

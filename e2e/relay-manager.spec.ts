@@ -338,8 +338,8 @@ test("upgrades legacy read/write memberships without signing or publishing the f
     )
   ).toBeVisible();
   const current = page.getByRole("region", { name: "Current configuration" });
-  await expect(current.getByText("Read", { exact: true })).toBeVisible();
-  await expect(current.getByText("Read and write", { exact: true })).toHaveCount(2);
+  await expect(current.getByText("Inbox", { exact: true })).toBeVisible();
+  await expect(current.getByText("Inbox and Outbox", { exact: true })).toHaveCount(1);
   if (process.env.RELAY_MANAGER_ARTIFACTS) {
     await page.screenshot({
       path: info.outputPath("legacy-current-desktop.png"),
@@ -374,7 +374,7 @@ test("creates a first modern list on mobile through an explicitly authorized rel
   await page.goto(`/relays/manager?viewer=${pubkey}`);
   await expect(
     page.getByText(
-      "No public relay list found. Your Nostr client may still have locally configured relays."
+      /No public relay list has been found\. Check signed public lists before setting up/
     )
   ).toBeVisible();
   await page.getByRole("button", { name: "Connect a signer" }).click();
@@ -438,6 +438,120 @@ test("publishes the exact manual outbox draft to the new endpoint after scoped N
     ["r", currentRelay, "read"],
     ["r", customOutbox, "write"],
   ]);
+});
+
+test("reconciles an indexed absence with signed public, DM and KeyPackage lists", async ({
+  page,
+}) => {
+  const pubkey = fixtureAccounts["source-missing"];
+  const publicList = signFixture({ ...sourceEvent, pubkey });
+  const relayList = (kind: number) =>
+    signFixture({
+      pubkey,
+      kind,
+      created_at: publicList.created_at,
+      tags: [["relay", nextRelay]],
+      content: "",
+    });
+  const relays = await controlledRelays(page, [publicList, relayList(10050), relayList(10051)]);
+  await page.goto(`/relays/manager?viewer=${pubkey}`);
+  await expect(page.getByText("Public list undiscovered", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Check signed public lists" }).click();
+  await expect(page.getByText("Modern public list", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Signed relay evidence · index pending", { exact: true })
+  ).toBeVisible();
+  const current = page.getByRole("region", { name: "Current configuration" });
+  await expect(current.getByRole("listitem").filter({ hasText: currentRelay })).toBeVisible();
+  await expect(current.getByRole("listitem").filter({ hasText: nextRelay })).toBeVisible();
+  await page.getByText("Other lists and relay evidence", { exact: true }).click();
+  const keypackage = page.getByText("KeyPackage transport", { exact: true });
+  await keypackage.click();
+  await expect(
+    keypackage.locator("xpath=ancestor::details[1]").getByText(nextRelay, { exact: true })
+  ).toBeVisible();
+  expect(relays.sent).toHaveLength(0);
+});
+
+test("recovers partial receipts and sends the same event to an explicitly chosen outbox relay", async ({
+  page,
+}) => {
+  const pubkey = fixtureAccounts["extra-target"];
+  const signed = await connectFixtureSigner(page, { signerPubkey: pubkey });
+  const added = [
+    "wss://a.example.com/relay",
+    "wss://b.example.com/relay",
+    "wss://c.example.com/relay",
+  ];
+  const relays = await controlledRelays(page, [fixtureSource(pubkey)!], {
+    rejectDestination: currentRelay,
+  });
+  await page.route("**/api/relay-manager/verify", async (route) => {
+    const { event, relays: targets } = route.request().postDataJSON() as {
+      event: SignedEvent;
+      relays: string[];
+    };
+    await route.fulfill({
+      json: {
+        signature_valid: true,
+        event_id: event.id,
+        note: "Controlled incomplete latest-version sample.",
+        retrieved_count: 0,
+        exact_retrieved_count: 0,
+        latest_agreement_count: 0,
+        latest_agreement: false,
+        partial: false,
+        sample_verified: false,
+        sample_agreement: false,
+        relays: targets.map((relay_url, index) => ({
+          relay_url,
+          outcome: index ? "not_found" : "closed",
+          retrieved: false,
+          latest_verified: false,
+          latest_agrees: false,
+        })),
+      },
+    });
+  });
+  await page.goto(`/relays/manager?viewer=${pubkey}`);
+  await page.getByRole("button", { name: "Connect a signer" }).click();
+  await page.getByRole("button", { name: "Edit configuration" }).click();
+  await page.getByLabel("Add to").selectOption("public_outbox");
+  for (const url of added) {
+    await page.getByRole("textbox", { name: "Relay address" }).fill(url);
+    await page.getByRole("button", { name: "Add relay" }).click();
+  }
+  await page.getByRole("button", { name: "Validate draft" }).click();
+  await page.getByRole("button", { name: "Apply configuration" }).click();
+  await expect(page.getByText("Sample verification incomplete", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Exact event found · index update pending/)).toBeVisible();
+  await page.getByText("Sampled relay checks", { exact: true }).click();
+  await expect(page.getByText(/closed · Exact event found/)).toBeVisible();
+  await page.getByText("Publication acknowledgements", { exact: true }).click();
+  await expect(
+    page.getByText("restricted: controlled relay denied publication", { exact: true })
+  ).toBeVisible();
+  const sent = relays.sent.length;
+  const spare = added.find((url) => !relays.sent.some((item) => item.url === url))!;
+  expect(spare).toBeTruthy();
+  await page.getByText("Publish to another outbox relay", { exact: true }).click();
+  await page.getByLabel("Additional publication relay").selectOption(spare);
+  await page.getByRole("button", { name: "Publish signed event to selected relay" }).click();
+  await expect.poll(() => relays.sent.length).toBe(sent + 1);
+  await expect(page.getByText(/of 6 relays accepted/)).toBeVisible();
+  expect(relays.sent.at(-1)?.url).toBe(spare);
+  expect(new Set(relays.sent.map(({ event }) => event.id)).size).toBe(1);
+  expect(signed).toHaveLength(1);
+
+  const eventId = relays.sent[0]!.event.id;
+  await page.reload();
+  await page.getByText("Publication history", { exact: true }).click();
+  await expect(page.getByText(eventId, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Recheck event" }).click();
+  await expect(
+    page.getByText("The exact event was found. Latest-version agreement remains incomplete.")
+  ).toBeVisible();
+  expect(relays.sent).toHaveLength(sent + 1);
 });
 
 test("distinguishes an explicitly empty list and replaces the signed source", async ({ page }) => {
@@ -855,6 +969,7 @@ test.describe("Go API integration", () => {
     ["deleted-blocklist", "Optimize my relays"],
     ["independent", "Optimize my relays"],
     ["surviving", "Optimize my relays"],
+    ["exclusion", "Optimize my relays"],
     ["conflict", "Optimize my relays"],
     ["blocked-retry", "Edit configuration"],
   ] as const) {
@@ -865,7 +980,7 @@ test.describe("Go API integration", () => {
       // Pace the suite so it can exercise the default production limiter.
       if (mode !== "legacy") await new Promise((resolve) => setTimeout(resolve, 8_000));
       const fixture = JSON.parse(readFileSync(fixturesPath!, "utf8"))[
-        mode === "blocked-retry" ? "replacement" : mode
+        mode === "blocked-retry" || mode === "exclusion" ? "replacement" : mode
       ] as IntegrationFixture;
       expect(fixture).toBeDefined();
       const sign = integrationSigner(fixture);
@@ -876,6 +991,11 @@ test.describe("Go API integration", () => {
       });
       const readback = await readbackRelays(relays.accepted);
       const verifyResponses: number[] = [];
+      const optimizerRequests: { desired_relays?: Record<string, string[]> }[] = [];
+      page.on("request", (request) => {
+        if (new URL(request.url()).pathname === "/api/relay-manager/optimize")
+          optimizerRequests.push(request.postDataJSON());
+      });
       page.on("response", (response) => {
         if (new URL(response.url()).pathname === "/api/relay-manager/verify")
           verifyResponses.push(response.status());
@@ -892,9 +1012,8 @@ test.describe("Go API integration", () => {
         await page.getByRole("button", { name: "Connect a signer" }).click();
         if (mode === "surviving") {
           await expect(
-            page.getByText("Public list needs a refresh", { exact: true })
+            page.getByText("Signed relay evidence · index pending", { exact: true })
           ).toBeVisible();
-          await page.getByRole("button", { name: "Check signed public lists" }).click();
           await expect(page.getByText("Modern public list", { exact: true })).toBeVisible();
         }
 
@@ -912,6 +1031,13 @@ test.describe("Go API integration", () => {
               await page.getByRole("button", { name: `Remove ${new URL(outbox).host}` }).click();
             await page.getByRole("button", { name: "Validate draft" }).click();
           } else {
+            if (mode === "exclusion") {
+              await page.getByText("Roles to optimize", { exact: true }).click();
+              await page.getByRole("checkbox", { name: "Public outbox" }).uncheck();
+              await page.getByText("Advanced constraints", { exact: true }).click();
+              await page.getByLabel("Excluded relays").fill("wss://in.example");
+              await page.getByLabel("Retain eligible existing relays").selectOption("yes");
+            }
             if (mode === "independent") {
               await page.getByText("Roles to optimize", { exact: true }).click();
               await page.getByRole("checkbox", { name: /Search relays/ }).check();
@@ -949,6 +1075,13 @@ test.describe("Go API integration", () => {
           expect(relays.versions.get(3)).toEqual(fixture.events.find(({ kind }) => kind === 3));
         if (mode === "replacement")
           expect(relays.sent.some(({ url }) => url === customOutbox)).toBe(true);
+        if (mode === "exclusion") {
+          expect(
+            optimizerRequests.some(({ desired_relays }) => desired_relays?.public_inbox?.length)
+          ).toBe(true);
+          expect(signed[0]?.tags).not.toContainEqual(["r", "wss://in.example", "read"]);
+          expect(signed[0]?.tags).toContainEqual(["r", "wss://out.example", "write"]);
+        }
         if (mode === "blocked-retry") {
           const sentCount = relays.sent.length;
           expect(sentCount).toBeGreaterThan(relays.accepted.length);

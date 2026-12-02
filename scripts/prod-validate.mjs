@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Post-deploy smoke checks against the live site.
- * Usage: node scripts/prod-validate.mjs [baseUrl] [--relay-posts-only]
+ * Usage: node scripts/prod-validate.mjs [baseUrl] [--relay-posts-only] [--require-relay-manager-v2]
  *
  * Optional validation credentials are sent only to the frontend origin.
  * Include the edge and upstream correlation IDs when reporting failures.
@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 
 const args = process.argv.slice(2);
 const relayPostsOnly = args.includes("--relay-posts-only");
+const requireRelayManagerV2 = args.includes("--require-relay-manager-v2");
 const baseUrl = (
   args.find((arg) => !arg.startsWith("--")) ||
   process.env.PROD_VALIDATE_BASE_URL ||
@@ -175,6 +176,44 @@ await check("Relay Manager optimizer POST on the deployed Worker", async () => {
     throw new Error("Relay optimizer returned an unexpected preview");
   }
 });
+
+if (requireRelayManagerV2) {
+  await check("Relay Manager v2 frontend is deployed", async () => {
+    const { text } = await fetchText("/relays/manager", "text/html");
+    if (!text.includes('data-relay-manager-contract="relay-config-v1"')) {
+      throw new Error("The frontend did not advertise relay-config-v1");
+    }
+  });
+
+  await check("Relay Manager v2 exact draft and scoped application contract", async () => {
+    const pubkey = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+    const response = await fetchWithRetry(`${baseUrl}/api/relay-manager/optimize`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        pubkey,
+        preset: "balanced",
+        roles: ["public_inbox", "public_outbox"],
+        desired_relays: {
+          public_inbox: ["wss://nos.lol", "wss://relay.damus.io"],
+          public_outbox: ["wss://nos.lol", "wss://relay.damus.io"],
+        },
+        allow_create: true,
+      }),
+    });
+    if (!response.ok) throw new Error(await describeFailure(response));
+    const { proposal } = await response.json();
+    if (
+      proposal?.application_contract !== "relay-config-v1" ||
+      proposal.scope_validated !== true ||
+      !proposal.event_groups?.some(({ coordinate }) => coordinate?.kind === 10002)
+    ) {
+      throw new Error(
+        "The optimizer did not validate the scoped exact draft under relay-config-v1"
+      );
+    }
+  });
+}
 
 await checkSite("trending notes RSS", async () => {
   const { text, contentType } = await fetchText("/feeds/trending-notes.xml");

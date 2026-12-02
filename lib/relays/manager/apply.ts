@@ -20,6 +20,12 @@ import {
 } from "./protocol";
 
 const discovery = ["wss://purplepag.es", "wss://relay.damus.io", "wss://nos.lol"];
+export const observedListRoles: Readonly<Record<number, string>> = {
+  10006: "blocked",
+  10007: "search",
+  10050: "dm_inbox",
+  10051: "keypackage",
+};
 const writableKinds: Record<string, number> = {
   public_inbox: 10002,
   public_outbox: 10002,
@@ -144,7 +150,7 @@ export function indexedRelaySource(config: RelayConfig, kind: number) {
     (entry) =>
       entry.event_id &&
       (entry.relays.some((relay) => relay.source_kind === kind) ||
-        (kind === 10006 && entry.role === "blocked") ||
+        (observedListRoles[kind] === entry.role && !entry.relays.length) ||
         (kind === 10002 &&
           entry.role.startsWith("public_") &&
           config.account.modern_public !== "missing"))
@@ -210,6 +216,7 @@ export async function refreshSourceEvidence(
     ...new Set([
       10002,
       10006,
+      ...(options.inspectPublic ? Object.keys(observedListRoles).map(Number) : []),
       ...kindsFor(request.roles ?? []),
       ...(options.inspectPublic ||
       config.account.modern_public === "missing" ||

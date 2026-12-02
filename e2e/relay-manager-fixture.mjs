@@ -28,6 +28,8 @@ const accountCases = /** @type {const} */ ([
   "switch-signing",
   "switch-publish",
   "retry-disconnected",
+  "source-missing",
+  "extra-target",
 ]);
 const accounts = Object.fromEntries(
   accountCases.map((state, index) => {
@@ -88,7 +90,10 @@ export function fixtureLegacy(pubkey) {
 
 export function fixtureSource(pubkey) {
   const state = stateFor(pubkey);
-  if (!state || ["legacy", "first", "deleted", "conflict", "switch-approval"].includes(state))
+  if (
+    !state ||
+    ["legacy", "first", "deleted", "conflict", "switch-approval", "source-missing"].includes(state)
+  )
     return undefined;
   return signFixture({
     ...sourceEvent,

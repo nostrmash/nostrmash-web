@@ -200,7 +200,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Validate production SEO/security surface
+      - name: Validate production surface and Relay Manager contract
         env:
           PROD_VALIDATE_TOKEN: ${{ secrets.PROD_VALIDATE_TOKEN }}
-        run: node scripts/prod-validate.mjs https://nostrmash.com
+        run: node scripts/prod-validate.mjs https://nostrmash.com --require-relay-manager-v2

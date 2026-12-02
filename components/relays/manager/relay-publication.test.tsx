@@ -51,7 +51,7 @@ describe("publication outcome priority", () => {
     expect(screen.getByText("The index still shows this copy.")).toBeVisible();
     expect(
       screen.getByText(
-        "1 exact retrievals · 0 agreed on the latest version across 0 sampled relays."
+        "1 exact retrieval · 0 agreed on the latest version across 0 sampled relays."
       )
     ).toBeVisible();
     expect(screen.queryByText("NostrMash index updated")).not.toBeInTheDocument();

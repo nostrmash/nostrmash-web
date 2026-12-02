@@ -299,6 +299,7 @@ export type PublicationReceipt = {
   url: string;
   outcome: PublicationOutcome;
   transmitted?: boolean;
+  reason?: string;
 };
 
 export function wasTransmitted({ outcome, transmitted }: PublicationReceipt) {
@@ -314,6 +315,7 @@ export function publishToRelay(
 ) {
   const auth = relayAuth(url, authenticate);
   let transmitted = false;
+  let authReason: string | undefined;
   const send = (socket: WebSocket) => {
     authorizeSend?.();
     socket.send(JSON.stringify(["EVENT", event]));
@@ -330,16 +332,31 @@ export function publishToRelay(
     send,
     (frame, finish, socket, connection) => {
       const fail = (rejected = false) =>
-        finish({ url, outcome: rejected ? "authentication_rejected" : "authentication_required" });
+        finish({
+          url,
+          outcome: rejected ? "authentication_rejected" : "authentication_required",
+          transmitted,
+          reason: authReason,
+        });
       if (auth.handle(frame, socket, connection, () => send(socket), fail)) return;
       if (frame[0] !== "OK" || frame[1] !== event.id || typeof frame[2] !== "boolean") return;
-      const message = typeof frame[3] === "string" ? frame[3].toLowerCase() : "";
+      const reason =
+        typeof frame[3] === "string"
+          ? frame[3]
+              .replace(/[\p{Cc}\p{Cf}]/gu, " ")
+              .trim()
+              .slice(0, 256)
+          : "";
+      const message = reason.toLowerCase();
       if (!frame[2] && message.startsWith("auth-required:")) {
+        authReason = reason;
         auth.require(socket, connection, fail);
         return;
       }
       finish({
         url,
+        transmitted,
+        ...(!frame[2] && reason ? { reason } : {}),
         outcome: frame[2]
           ? "accepted"
           : /^(payment-required|restricted):/.test(message)

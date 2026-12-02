@@ -17,13 +17,17 @@ const entrySchema = z.object({
         url: z.string().refine((value) => Boolean(secureSocketUrl(value))),
         outcome: z.enum(publicationOutcomes),
         transmitted: z.boolean().optional(),
+        reason: z.string().max(256).optional(),
       })
     )
-    .max(5),
+    .max(8),
+  exactRelays: z
+    .array(z.string().refine((value) => Boolean(secureSocketUrl(value))))
+    .max(8)
+    .optional(),
   verification: z.enum(["verified", "conflict", "incomplete"]).optional(),
 });
 export type HistoryEntry = z.infer<typeof entrySchema>;
-const historySchema = z.array(entrySchema).max(24);
 
 export function readHistory(pubkey: string) {
   try {
@@ -35,8 +39,12 @@ export function readHistory(pubkey: string) {
 
 export function parseHistory(raw: string): HistoryEntry[] {
   try {
-    const result = historySchema.safeParse(JSON.parse(raw));
-    if (result.success) return result.data;
+    const records: unknown = JSON.parse(raw);
+    if (Array.isArray(records))
+      return records.slice(0, 24).flatMap((record) => {
+        const result = entrySchema.safeParse(record);
+        return result.success ? [result.data] : [];
+      });
   } catch {
     // Invalid local metadata is ignored.
   }

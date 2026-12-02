@@ -7,6 +7,7 @@ import { normalizeRelayEndpoint } from "@/lib/relays/manager/identity";
 import {
   configurationListLabel,
   relayHost,
+  relayReasonText,
   roleLabel,
   roleRelaysFromTags,
   share,
@@ -48,8 +49,19 @@ export function ProposalComparison({
   const events = proposalEvents(plan);
   const groups = plan.proposal.event_groups ?? [];
   const reasons = [
-    ...(plan.unsatisfied_constraints ?? []),
-    ...(plan.proposal.blocking_reasons ?? []),
+    ...new Map(
+      [...(plan.unsatisfied_constraints ?? []), ...(plan.proposal.blocking_reasons ?? [])].map(
+        (reason) => [`${reason.code}:${reason.text}`, reason]
+      )
+    ).values(),
+  ];
+  const ungroupedLists = [
+    ...new Set(
+      plan.roles.flatMap(({ role }) => {
+        const kind = relayKinds[role];
+        return kind ? [configurationListLabel(kind)] : [];
+      })
+    ),
   ];
   const noChange =
     !events.length &&
@@ -85,7 +97,7 @@ export function ProposalComparison({
                 ?.filter(({ code }) => code !== "no_change")
                 .map(({ code, text }) => (
                   <p key={`${code}-${text}`} className="text-ink-muted text-xs">
-                    {text}
+                    {relayReasonText(code, text)}
                   </p>
                 ))}
             </li>
@@ -100,15 +112,20 @@ export function ProposalComparison({
         </p>
       ) : null}
       {reasons.length && !groups.length ? (
-        <ul className="border-edge space-y-2 rounded-xl border p-3 text-sm">
-          {reasons.map(({ code, text }, index) => (
-            <li key={`${code}-${index}`}>{text}</li>
-          ))}
-        </ul>
+        <div className="border-edge space-y-2 rounded-xl border p-3 text-sm">
+          {ungroupedLists.length ? (
+            <p className="font-medium">{ungroupedLists.join(" · ")}</p>
+          ) : null}
+          <ul className="space-y-2">
+            {reasons.map(({ code, text }) => (
+              <li key={`${code}-${text}`}>{relayReasonText(code, text)}</li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       {plan.proposal.warnings?.map(({ code, text }, index) => (
         <p className="text-ink-muted text-sm" key={`${code}-${index}`}>
-          {text}
+          {relayReasonText(code, text)}
         </p>
       ))}
       {plan.shared_configuration?.some(({ kind }) => kind === 10002) ? (
@@ -152,11 +169,19 @@ export function ProposalComparison({
         const recommendations = role.recommendations ?? [];
         const ranked =
           role.ranking ?? evidence?.roles.find((entry) => entry.role === role.role)?.ranking ?? [];
+        const privacyIncomplete =
+          role.role === "dm_inbox" &&
+          role.selection.unsatisfied_constraints?.some(({ code }) => code === "privacy_unverified");
         const reasonFor = (url: string) =>
           recommendations.find((item) => item.suggested === url || item.current === url)?.text;
         return (
           <section key={role.role} className="border-edge space-y-2 rounded-xl border p-3">
             <h4 className="text-ink text-sm font-semibold">{roleLabel(role.role)}</h4>
+            {privacyIncomplete ? (
+              <p className="text-ink-soft text-xs font-medium">
+                {relayReasonText("privacy_unverified", "")}
+              </p>
+            ) : null}
             {coverage ? (
               <p className="text-ink-muted text-xs">
                 Declared neighborhood overlap {share(role.selection.current_coverage)} →{" "}
@@ -236,7 +261,7 @@ export function ProposalComparison({
                 ...(role.selection.qualifications ?? []),
               ].map(({ code, text }, index) => (
                 <p key={`${code}-${index}`} className="text-ink-muted mt-2 text-xs">
-                  {text} ({code})
+                  {relayReasonText(code, text)} ({code})
                 </p>
               ))}
               {recommendations.map((item, index) => (
@@ -267,11 +292,6 @@ export function ProposalComparison({
               {event.based_on_event_id ? (
                 <span className="break-all">· Source {event.based_on_event_id}</span>
               ) : null}
-            </li>
-          ))}
-          {reasons.map(({ code, text }, index) => (
-            <li key={`${code}-${index}`}>
-              {text} ({code})
             </li>
           ))}
           {plan.shared_configuration?.map(({ kind, note }) => (

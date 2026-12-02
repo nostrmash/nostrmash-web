@@ -14,6 +14,7 @@ import { SectionCard } from "@/components/ui/section-card";
 import { getRelayManagerProfile, relayManagerApi } from "@/lib/api/endpoints/relay-manager";
 import {
   optimizeRequestSchema,
+  type RelayConfig,
   type RelayPreset,
   type RelayRole,
 } from "@/lib/api/schemas/relay-manager";
@@ -313,21 +314,31 @@ function AccountWorkspace({
     [pubkey, preset]
   );
   const config = useRelayData(loadConfig, revision);
+  const reload = () => {
+    setRevision((value) => value + 1);
+    setRecommendationRevision((value) => value + 1);
+  };
+  const workflow = useRelayWorkflow({ pubkey, owner, workRef, reload, onSignerLost });
   const [sampleRequested, setSampleRequested] = useState(false);
+  const [sampleRevision, setSampleRevision] = useState(0);
   const loadPublicSample = useCallback(
     async (signal: AbortSignal) => {
       if (!config.data) return;
       const evidence = await refreshSourceEvidence(config.data, { pubkey }, signal, {
         inspectPublic: true,
       });
-      const data = projectPublicSample(config.data, evidence);
-      return { data, evidence, checked: evidence.completeHosts, found: data !== config.data };
+      return { evidence, checkedAt: Date.now() };
     },
     [config.data, pubkey]
   );
+  const indexedNeedsCheck =
+    config.data?.account.modern_public === "missing" ||
+    config.data?.public_configuration?.next_operation === "refresh" ||
+    config.data?.sources.some(({ kind, requires_refresh }) => kind === 10002 && requires_refresh);
+  const autoCheck = Boolean(owner && indexedNeedsCheck) || Boolean(workflow.published.length);
   const publicSample = useRelayData(
-    sampleRequested && !config.loading ? loadPublicSample : undefined,
-    revision
+    config.data && (sampleRequested || autoCheck) ? loadPublicSample : undefined,
+    sampleRevision
   );
   const profile = useRelayData(loadProfile);
   const diagnostics = useRelayData(loadDiagnostics, revision);
@@ -341,11 +352,6 @@ function AccountWorkspace({
     available
       .filter((role) => role.role === "public_inbox" || role.role === "public_outbox")
       .map((role) => role.role);
-  const reload = () => {
-    setRevision((value) => value + 1);
-    setRecommendationRevision((value) => value + 1);
-  };
-  const workflow = useRelayWorkflow({ pubkey, owner, workRef, reload, onSignerLost });
   const busy = Boolean(workflow.busy);
   const editingLocked = busy || Boolean(workflow.published.length);
   const identity = profile.data ?? { pubkey };
@@ -385,11 +391,11 @@ function AccountWorkspace({
         drafts,
         state?.scope === "creation" ||
           Boolean(
-            config.data?.public_configuration &&
+            data?.public_configuration &&
             selection.some(
               (role) =>
                 !role.startsWith("public_") &&
-                config.data?.account.roles.find((entry) => entry.role === role)?.availability ===
+                currentData?.account.roles.find((entry) => entry.role === role)?.availability ===
                   "missing"
             )
           ),
@@ -405,8 +411,8 @@ function AccountWorkspace({
   }
 
   function withObservedSources(request: ReturnType<typeof optimizationRequest>) {
-    if (!publicSample.data?.found) return request;
-    const evidence = publicSample.data.evidence;
+    if (!observed || currentData === data) return request;
+    const { evidence } = observed;
     return {
       ...request,
       source_events: data?.blocklist
@@ -433,7 +439,8 @@ function AccountWorkspace({
           roles.some(
             (role) =>
               !role.startsWith("public_") &&
-              data.account.roles.find((entry) => entry.role === role)?.availability === "missing"
+              currentData.account.roles.find((entry) => entry.role === role)?.availability ===
+                "missing"
           ),
         state?.scope === "recreation"
       );
@@ -489,7 +496,17 @@ function AccountWorkspace({
   }
 
   const data = config.data;
-  const currentData = publicSample.data?.data ?? data;
+  const observed =
+    (publicSample.data?.checkedAt ?? 0) >= (workflow.observed?.checkedAt ?? 0)
+      ? publicSample.data
+      : workflow.observed;
+  const previous = observed === publicSample.data ? workflow.observed : publicSample.data;
+  const currentData = [previous, observed].reduce<RelayConfig | undefined>(
+    (current, sample) =>
+      current && sample ? projectPublicSample(current, sample.evidence) : current,
+    data
+  );
+  const fromSample = currentData !== data;
   const state = currentData ? accountConfigurationState(currentData) : undefined;
   const needsSetup = Boolean(state && state.scope !== "replacement");
   const needsRefresh =
@@ -532,6 +549,13 @@ function AccountWorkspace({
 
   const recommendationPlan =
     recommendations.data?.pubkey === pubkey ? recommendations.data : undefined;
+
+  function checkSignedLists() {
+    if (busy) return;
+    if (!hasOutcome) workflow.invalidate();
+    setSampleRequested(true);
+    setSampleRevision((value) => value + 1);
+  }
 
   return (
     <>
@@ -584,6 +608,7 @@ function AccountWorkspace({
           ) : null}
           {!profile.loading && !profile.data ? <Pill>Profile metadata unavailable</Pill> : null}
           {needsRefresh ? <Pill>Stale or incomplete sources</Pill> : null}
+          {fromSample ? <Pill tone="freshness">Signed relay evidence · index pending</Pill> : null}
           {owner ? <Pill tone="entity">Signer owns this account</Pill> : <Pill>Read-only</Pill>}
         </div>
         {signerError ? (
@@ -610,12 +635,18 @@ function AccountWorkspace({
                   <p className="text-ink-muted text-xs">{state.historicalWarning}</p>
                 ) : null}
               </div>
-              {!stage ? (
+              {!stage && !hasOutcome ? (
                 <div className="flex flex-wrap gap-2">
-                  <Button onClick={() => setStage("strategy")}>{state.action}</Button>
+                  <Button
+                    disabled={publicSample.loading && Boolean(indexedNeedsCheck)}
+                    onClick={() => setStage("strategy")}
+                  >
+                    {state.action}
+                  </Button>
                   {state.scope !== "recreation" ? (
                     <Button
                       variant="secondary"
+                      disabled={publicSample.loading && Boolean(indexedNeedsCheck)}
                       onClick={() => {
                         setEditorSeed(undefined);
                         setStage("editor");
@@ -654,40 +685,38 @@ function AccountWorkspace({
             <h2 className={title} id="current-title">
               Current configuration
             </h2>
-            {publicSample.loading || publicSample.data || publicSample.error ? (
+            {publicSample.loading || observed || publicSample.error ? (
               <p className="text-ink-muted text-xs" role="status">
                 {publicSample.loading
                   ? "Checking signed public relay lists…"
                   : publicSample.error
                     ? publicSample.error
-                    : publicSample.data?.found
-                      ? `Signed public evidence from a bounded relay sample · ${publicSample.data.checked} hosts completed`
-                      : "The sampled relays returned no additional signed public configuration."}
+                    : fromSample
+                      ? `Signed public evidence · ${observed?.evidence.completeHosts ?? 0} relay hosts completed the sample.`
+                      : (observed?.evidence.completeHosts ?? 0) >= 2
+                        ? "The sampled relays returned no additional signed public configuration."
+                        : "The relay sample could not complete. Try again to check the published lists."}
               </p>
             ) : null}
-            <CurrentConfiguration config={currentData ?? data} />
             <Button
               variant="secondary"
               size="sm"
               disabled={busy || config.loading || publicSample.loading}
-              onClick={() => {
-                workflow.invalidate();
-                setSampleRequested(true);
-                setRevision((value) => value + 1);
-              }}
+              onClick={checkSignedLists}
             >
               Check signed public lists
             </Button>
+            <CurrentConfiguration config={currentData ?? data} />
             <Disclosure
               title="Other lists and relay evidence"
               description="Favorites, blocked relays, custom sets, Blossom and source details"
             >
-              <Configuration config={data} roles={roles} drafts={drafts} />
+              <Configuration config={currentData ?? data} roles={roles} drafts={drafts} />
             </Disclosure>
           </section>
 
           {stage || workflow.published.length ? (
-            <section className={`${panel} space-y-4`} aria-labelledby="optimize-title">
+            <section className={`${panel} scroll-mt-24 space-y-4`} aria-labelledby="optimize-title">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 id="optimize-title" tabIndex={-1} ref={workTitle} className={title}>
                   {workflow.published.length
@@ -824,9 +853,11 @@ function AccountWorkspace({
                     entries={workflow.published}
                     config={data}
                     canRetry={workflow.canRetry}
+                    additional={workflow.additionalDestinations(data)}
                     retryBlocked={!workflow.canRetry}
                     busy={busy}
-                    retry={workflow.retryPublication}
+                    retry={() => void workflow.retryPublication()}
+                    addDestination={(id, url) => void workflow.retryPublication({ id, url })}
                     verify={workflow.reverify}
                     close={workflow.closePublication}
                   />
@@ -862,18 +893,36 @@ function AccountWorkspace({
                       Change {stage === "editor" ? "draft" : "strategy"}
                     </Button>
                   </div>
+                  {canCheck && owner ? (
+                    <a
+                      className="text-link inline-flex min-h-11 items-center text-sm underline sm:hidden"
+                      href="#relay-apply"
+                    >
+                      Go to application review
+                    </a>
+                  ) : null}
                   <ProposalComparison
-                    config={data}
+                    config={currentData ?? data}
                     plan={proposal.plan}
                     sources={proposal.evidence?.sources}
                     evidence={recommendationPlan}
                     addCandidate={addCandidate}
                   />
                   {!groups.length && proposal.plan.proposal.requires_review ? (
-                    <p className="text-ink-muted text-sm">
-                      The relay service returned a preview. This version of the service cannot
-                      authorize this publication.
-                    </p>
+                    <div className="border-edge space-y-2 rounded-xl border p-3 text-sm">
+                      <p>
+                        The relay service currently supports replacements only. Check signed public
+                        lists to see whether this account already has a list you can update.
+                      </p>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={busy || publicSample.loading}
+                        onClick={checkSignedLists}
+                      >
+                        Check signed sources for this proposal
+                      </Button>
+                    </div>
                   ) : null}
                   {eligibleGroups.length > 0 &&
                   eligibleGroups.length < groups.length &&
@@ -895,6 +944,10 @@ function AccountWorkspace({
                     >
                       <div className="space-y-3 text-sm">
                         <p className="font-medium">Check current sources</p>
+                        <p className="text-ink-muted text-xs">
+                          The source sample uses known discovery relays and eligible account relays.
+                          Publication prioritizes public outbox members and discovery relays.
+                        </p>
                         <ul className="space-y-1 break-all">
                           {discussedTargets.sources.map((url) => (
                             <li key={url}>{url}</li>
@@ -930,6 +983,7 @@ function AccountWorkspace({
                       </div>
                     </Disclosure>
                   ) : null}
+                  <div id="relay-apply" className="scroll-mt-24" />
                   {workflow.review && requiresConsent ? (
                     <div className="border-edge space-y-3 rounded-xl border p-3">
                       <p className="text-ink-muted text-sm">
@@ -1019,7 +1073,28 @@ function AccountWorkspace({
                 <p className="text-ink-muted text-sm">{diagnostics.error}</p>
               ) : null}
               {diagnostics.data?.pubkey === pubkey ? (
-                <Findings findings={diagnostics.data.findings ?? []} />
+                <Findings
+                  findings={(diagnostics.data.findings ?? []).filter(
+                    ({ code, role }) =>
+                      !(
+                        code === "missing_modern_config" &&
+                        currentData?.account.modern_public !== "missing"
+                      ) &&
+                      !(
+                        fromSample &&
+                        code === "projection_missing" &&
+                        currentData?.account.roles.some(
+                          (entry) =>
+                            entry.role === role &&
+                            entry.event_id &&
+                            !data.account.roles.some(
+                              (indexed) =>
+                                indexed.role === role && indexed.event_id === entry.event_id
+                            )
+                        )
+                      )
+                  )}
+                />
               ) : null}
             </section>
           )}

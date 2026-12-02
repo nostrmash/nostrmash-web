@@ -39,7 +39,7 @@ import {
   signTemplates,
   type SourceEvidence,
 } from "./apply";
-import { optimizationRequest } from "./constraints";
+import { exactExclusionReview, optimizationRequest } from "./constraints";
 import { accountKey, normalizeRelayEndpoint, relayManagerHref, secureSocketUrl } from "./identity";
 import { compareEvents, publishToRelay, readRelayDeletions, validateSignedEvent } from "./protocol";
 
@@ -71,6 +71,46 @@ afterEach(() => {
 });
 
 describe("public relay identity and constraints", () => {
+  it("revalidates an honored exclusion as an exact draft without masking other failures", async () => {
+    const plan = await ready();
+    plan.proposal.application_contract = "relay-config-v1";
+    plan.constraints_satisfied = false;
+    const excluded = { code: "excluded", text: "A current relay was excluded." };
+    plan.unsatisfied_constraints = [excluded];
+    const role = plan.roles.find(({ role }) => role === "public_inbox")!;
+    role.selection.constraints_satisfied = false;
+    role.selection.unsatisfied_constraints = [excluded];
+    const input = {
+      ...request,
+      constraints: { global: { excluded: [currentRelay] } },
+    };
+
+    expect(exactExclusionReview(input, plan)).toEqual({ public_inbox: [nextRelay] });
+    expect(
+      exactExclusionReview({ ...input, constraints: { excluded: [nextRelay] } }, plan)
+    ).toBeUndefined();
+    plan.unsatisfied_constraints.push({
+      code: "insufficient_redundancy",
+      text: "More relays required.",
+    });
+    expect(exactExclusionReview(input, plan)).toBeUndefined();
+  });
+
+  it("rejects a role pin that conflicts with a normalized global exclusion", () => {
+    expect(() =>
+      optimizationRequest(
+        managerPubkey,
+        ["public_inbox"],
+        "balanced",
+        {
+          global: { excluded: `${currentRelay}/` },
+          byRole: { public_inbox: { pinned: currentRelay } },
+        },
+        false,
+        false
+      )
+    ).toThrow(`Public inbox pins and excludes ${currentRelay}`);
+  });
   it("normalizes supported public representations and keeps relay hints out of account links", () => {
     expect(accountKey(managerPubkey.toUpperCase())).toBe(managerPubkey);
     expect(accountKey(`nostr:${hexToNpub(managerPubkey)}`)).toBe(managerPubkey);
