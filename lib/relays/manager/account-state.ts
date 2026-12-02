@@ -108,7 +108,7 @@ export function projectPublicSample(config: RelayConfig, evidence: SourceEvidenc
     if (
       candidate &&
       candidate.id === indexed.id &&
-      ["current", "present", "empty"].includes(indexed.status) &&
+      ["current", "present", "empty", "no_declaration"].includes(indexed.status) &&
       !indexed.requiresRefresh
     )
       return;
@@ -184,22 +184,28 @@ export function projectPublicSample(config: RelayConfig, evidence: SourceEvidenc
       },
     ];
   });
+  const legacyWithoutDeclaration = legacy && !legacy.content.trim().startsWith("{");
   const legacyDeclarations =
-    legacy && !legacyDeleted ? legacyMemberships(legacy.content) : undefined;
-  const legacyAvailability = legacyDeleted
-    ? "missing"
-    : legacyDeclarations
-      ? legacyDeclarations.length
-        ? "present"
-        : "empty"
-      : config.account.legacy_public;
+    legacy && !legacyDeleted && !legacyWithoutDeclaration
+      ? legacyMemberships(legacy.content)
+      : undefined;
+  const legacyAvailability =
+    legacyDeleted || legacyWithoutDeclaration
+      ? "missing"
+      : legacyDeclarations
+        ? legacyDeclarations.length
+          ? "present"
+          : "empty"
+        : config.account.legacy_public;
   const legacyState = legacyDeleted
     ? "deleted"
-    : legacy && !legacyDeclarations
-      ? "unreadable"
-      : legacyDeclarations
-        ? legacyAvailability
-        : (config.public_configuration?.legacy.state ?? legacyAvailability);
+    : legacyWithoutDeclaration
+      ? "no_declaration"
+      : legacy && !legacyDeclarations
+        ? "unreadable"
+        : legacyDeclarations
+          ? legacyAvailability
+          : (config.public_configuration?.legacy.state ?? legacyAvailability);
   const modernRelays = (role: string) => [
     ...new Set(
       roleRelaysFromTags(role, 10002, modern?.tags ?? []).flatMap((value) => {
@@ -292,9 +298,9 @@ export function projectPublicSample(config: RelayConfig, evidence: SourceEvidenc
               kind: 3,
               status: legacyDeleted
                 ? ("deleted" as const)
-                : legacyDeclarations
-                  ? ("current" as const)
-                  : ("unreadable" as const),
+                : legacyState === "unreadable"
+                  ? ("unreadable" as const)
+                  : ("current" as const),
               requires_refresh: false,
               ...(legacy
                 ? { canonical_event_id: legacy.id, canonical_created_at: legacy.created_at }
@@ -361,7 +367,6 @@ export function projectPublicSample(config: RelayConfig, evidence: SourceEvidenc
 
 function legacyMemberships(content: string) {
   try {
-    if (!content.trim()) return [];
     const value: unknown = JSON.parse(content);
     if (!value || typeof value !== "object" || Array.isArray(value)) return;
     return Object.entries(value).flatMap(([raw, entry]) => {

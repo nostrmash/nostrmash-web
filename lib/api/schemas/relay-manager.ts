@@ -213,7 +213,7 @@ const blocklistSource = publicSource.extend({
 });
 const publicConfiguration = z.object({
   modern: publicSource,
-  legacy: publicSource,
+  legacy: publicSource.extend({ state: publicSource.shape.state.or(z.literal("no_declaration")) }),
   effective_source: z.enum(["modern", "legacy", "unknown", "none"]),
   next_operation: z.enum(["replacement", "creation", "recreation", "refresh"]),
   migration: z.enum(["not_needed", "recommended", "source_uncertain"]),

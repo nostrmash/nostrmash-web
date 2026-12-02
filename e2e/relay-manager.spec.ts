@@ -984,11 +984,25 @@ test.describe("Go API integration", () => {
       ] as IntegrationFixture;
       expect(fixture).toBeDefined();
       const sign = integrationSigner(fixture);
+      const contacts =
+        mode === "surviving"
+          ? sign({
+              pubkey: fixture.pubkey,
+              kind: 3,
+              created_at: Math.floor(Date.now() / 1000) - 60,
+              content: "",
+              tags: [["p", readOnlyPubkey]],
+            })
+          : undefined;
       if (mode === "missing") await page.setViewportSize({ width: 390, height: 844 });
       const signed = await connectFixtureSigner(page, { signerPubkey: fixture.pubkey, sign });
-      const relays = await controlledRelays(page, fixture.events, {
-        rejectDestination: mode === "blocked-retry" ? nextRelay : undefined,
-      });
+      const relays = await controlledRelays(
+        page,
+        contacts ? [...fixture.events, contacts] : fixture.events,
+        {
+          rejectDestination: mode === "blocked-retry" ? nextRelay : undefined,
+        }
+      );
       const readback = await readbackRelays(relays.accepted);
       const verifyResponses: number[] = [];
       const optimizerRequests: { desired_relays?: Record<string, string[]> }[] = [];
@@ -1043,11 +1057,23 @@ test.describe("Go API integration", () => {
               await page.getByRole("checkbox", { name: /Search relays/ }).check();
             }
             const create = mode === "legacy" || mode === "missing" || mode === "recreation";
+            const optimizerResponse = contacts
+              ? page.waitForResponse(
+                  (response) => new URL(response.url()).pathname === "/api/relay-manager/optimize"
+                )
+              : undefined;
             await page
               .getByRole("button", {
                 name: create ? "Preview relay configuration" : "Get recommendations",
               })
               .click();
+            if (optimizerResponse) {
+              const { public_configuration } = await (await optimizerResponse).json();
+              expect(public_configuration.legacy).toMatchObject({
+                state: "no_declaration",
+                event_id: contacts?.id,
+              });
+            }
             await expect(page.getByRole("heading", { name: "Review changes" })).toBeVisible();
             if (mode === "independent")
               await page.getByRole("button", { name: "Review eligible lists only" }).click();
