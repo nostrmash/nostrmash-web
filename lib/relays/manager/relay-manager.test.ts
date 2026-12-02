@@ -866,4 +866,35 @@ describe("scoped application contract", () => {
     expect(accountConfigurationState(projected).status).toBe("Published list is empty");
     expect(projectPublicSample(projected, sample([fixtureLegacy(pubkey)]))).toBe(projected);
   });
+
+  it("keeps a contacts event without relay declarations separate from a published empty list", async () => {
+    const pubkey = fixtureAccounts.manual;
+    const cfg = configurationSchema.parse(await fixture(`/api/v1/profiles/${pubkey}/relay-config`));
+    const config = { ...cfg, sources: cfg.sources ?? [] };
+    const contacts = signFixture({
+      ...sourceEvent,
+      pubkey,
+      kind: 3,
+      content: "",
+      tags: [["p", readOnlyPubkey]],
+    });
+    const projected = projectPublicSample(config, sample([contacts]));
+    const legacy = { state: "no_declaration", event_id: contacts.id };
+    expect(projected.account.legacy_public).toBe("missing");
+    expect(configurationSchema.parse(projected).public_configuration?.legacy).toMatchObject(legacy);
+    expect(projectPublicSample(projected, sample([contacts]))).toBe(projected);
+
+    const input = { ...request, pubkey };
+    const plan = await optimize(input);
+    const publicConfiguration = { ...projected.public_configuration, legacy };
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(Response.json({ ...plan, public_configuration: publicConfiguration }))
+    );
+    await expect(relayManagerApi.optimize(input, signal())).resolves.toMatchObject({
+      public_configuration: { legacy },
+    });
+  });
 });
