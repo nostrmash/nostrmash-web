@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import type { RelayPreset, RelayRole } from "@/lib/api/schemas/relay-manager";
 import {
   endpointFields,
+  pinExclusionConflicts,
   thresholdFields,
   toggleFields,
   weights,
@@ -42,6 +43,9 @@ export function ConstraintsForm({
   const draft = (scope === "global" ? drafts.global : drafts.byRole[scope]) ?? {};
   const role = roles.find((role) => role.role === scope);
   const countFields = role ? { min: "Minimum relays", max: "Maximum relays" } : {};
+  const conflicts = (role ? [role] : roles).flatMap((item) =>
+    pinExclusionConflicts(drafts, item.role).map((url) => ({ role: item.role, url }))
+  );
 
   function update(key: keyof ConstraintDraft, value: string) {
     const next = { ...draft, [key]: value };
@@ -77,6 +81,19 @@ export function ConstraintsForm({
           Role values override global preferences. Global exclusions apply to every role. Enter one
           endpoint per line or separate them with spaces. Paid access means you can use that relay.
         </p>
+        {conflicts.length ? (
+          <ul
+            id="relay-constraint-conflicts"
+            aria-live="polite"
+            className="text-ink-soft space-y-1 text-xs"
+          >
+            {conflicts.map(({ role, url }) => (
+              <li key={`${role}/${url}`} className="break-all">
+                {roleLabel(role)} pins and excludes {url}. Choose one.
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <div className="grid gap-3 md:grid-cols-2">
           {Object.entries(endpointFields).map(([key, label]) => (
             <label className={labelClass} key={key}>
@@ -88,6 +105,11 @@ export function ConstraintsForm({
                 value={draft[key as keyof ConstraintDraft] ?? ""}
                 onChange={(event) => update(key as keyof ConstraintDraft, event.target.value)}
                 placeholder={scope === "global" ? "wss://relay.example" : "Inherit global"}
+                aria-describedby={
+                  conflicts.length && (key === "pinned" || key === "excluded")
+                    ? "relay-constraint-conflicts"
+                    : undefined
+                }
               />
             </label>
           ))}

@@ -1,8 +1,10 @@
 import { Disclosure } from "@/components/ui/disclosure";
 import { Pill } from "@/components/ui/pill";
 import type { RelayConfig, RelayFinding, RelayRole } from "@/lib/api/schemas/relay-manager";
+import { primaryRoles } from "@/lib/relays/manager/account-state";
 import type { Drafts } from "@/lib/relays/manager/constraints";
 import { candidateState } from "@/lib/relays/manager/constraints";
+import { normalizeRelayEndpoint } from "@/lib/relays/manager/identity";
 import {
   availabilityLabel,
   dateLabel,
@@ -206,6 +208,116 @@ export function Findings({ findings }: { findings: RelayFinding[] }) {
         >
           {render([...important.slice(3), ...secondary])}
         </Disclosure>
+      ) : null}
+    </div>
+  );
+}
+
+export function CurrentConfiguration({ config }: { config: RelayConfig }) {
+  const { account, sources } = config;
+  const legacy = account.modern_public === "missing" && account.legacy_public === "present";
+  const publicEndpoints = new Map<string, Set<string>>();
+  if (account.modern_public !== "empty") {
+    for (const role of ["public_inbox", "public_outbox"]) {
+      for (const { url } of account.roles.find((entry) => entry.role === role)?.relays ?? []) {
+        const key = normalizeRelayEndpoint(url) ?? url;
+        const memberships = publicEndpoints.get(key) ?? new Set<string>();
+        memberships.add(role === "public_inbox" ? "Inbox" : "Outbox");
+        publicEndpoints.set(key, memberships);
+      }
+    }
+  }
+  const publicRows = [...publicEndpoints];
+  const publicList = (rows: typeof publicRows) => (
+    <ul className="space-y-2">
+      {rows.map(([url, memberships]) => (
+        <li key={url} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <span className="text-ink-soft font-mono text-xs break-all">{url}</span>
+          <span className="text-ink-muted text-xs">{[...memberships].join(" and ")}</span>
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <div className="space-y-4">
+      {legacy ? (
+        <p className="text-ink-muted text-sm">
+          Public roles below show the effective legacy fallback. A modern upgrade preserves your
+          existing follows.
+        </p>
+      ) : null}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {primaryRoles.map((role) => {
+          const entry = account.roles.find((item) => item.role === role);
+          const isPublic = role.startsWith("public_");
+          const kind = isPublic ? 10002 : role === "dm_inbox" ? 10050 : 10007;
+          const source = sources.find((item) => item.kind === kind && !item.d_tag);
+          const status =
+            source?.status === "deleted"
+              ? legacy && isPublic
+                ? "Modern list deleted · legacy fallback"
+                : "Published list deleted"
+              : source?.status === "unreadable"
+                ? "Source unreadable"
+                : isPublic && account.modern_public === "empty"
+                  ? "Published list is empty"
+                  : entry?.relays.length
+                    ? entry.truncated || (source?.requires_refresh && source.status !== "missing")
+                      ? "Indexed endpoints · evidence incomplete"
+                      : legacy && isPublic
+                        ? "Legacy fallback"
+                        : "Published endpoints"
+                    : entry?.availability === "empty"
+                      ? "Published list is empty"
+                      : entry?.availability === "client_side"
+                        ? "Encrypted · client only"
+                        : "No list in index";
+          const endpoints =
+            isPublic && account.modern_public === "empty" ? [] : (entry?.relays ?? []);
+          return (
+            <section key={role} className="border-edge bg-surface rounded-xl border p-4">
+              <h3 className="text-ink text-sm font-semibold">
+                {role === "dm_inbox"
+                  ? "Direct messages"
+                  : role === "search"
+                    ? "Search"
+                    : roleLabel(role)}
+              </h3>
+              <p className="text-ink-muted mt-1 text-xs">{status}</p>
+              {endpoints.length && !isPublic ? (
+                <ul className="mt-3 space-y-2">
+                  {endpoints.map((relay, index) => (
+                    <li
+                      key={`${relay.url}-${index}`}
+                      className="flex flex-wrap items-baseline gap-x-2 gap-y-1"
+                    >
+                      <span className="text-ink-soft font-mono text-xs break-all">{relay.url}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </section>
+          );
+        })}
+      </div>
+      {publicRows.length ? (
+        <section className="border-edge space-y-3 rounded-xl border p-4">
+          <h3 className="text-ink text-sm font-semibold">Public relay memberships</h3>
+          {publicList(publicRows.slice(0, 4))}
+          {publicRows.length > 4 ? (
+            <Disclosure
+              title="Show remaining public relays"
+              description={`${publicRows.length - 4} more`}
+            >
+              {publicList(publicRows.slice(4))}
+            </Disclosure>
+          ) : null}
+        </section>
+      ) : null}
+      {account.keypackage_discovery === "nip65_outbox" ? (
+        <p className="text-ink-muted text-sm">
+          Marmot KeyPackage discovery uses the public outbox above.
+        </p>
       ) : null}
     </div>
   );

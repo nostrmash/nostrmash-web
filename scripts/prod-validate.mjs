@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 /**
  * Post-deploy smoke checks against the live site.
- * Usage: node scripts/prod-validate.mjs [baseUrl]
+ * Usage: node scripts/prod-validate.mjs [baseUrl] [--relay-posts-only] [--require-relay-manager-v2]
  *
- * GitHub-hosted runners sit in datacenter IP space, so Cloudflare Bot Fight
- * Mode often 403s a subset of these requests. We send a dedicated UA, retry
- * 403/429 with backoff, and optionally attach `x-nostrmash-validate` when
- * PROD_VALIDATE_TOKEN is set (pair that with a WAF skip rule if flakes persist).
+ * Optional validation credentials are sent only to the frontend origin.
+ * Include the edge and upstream correlation IDs when reporting failures.
  */
 import { createHash } from "node:crypto";
 
+const args = process.argv.slice(2);
+const relayPostsOnly = args.includes("--relay-posts-only");
+const requireRelayManagerV2 = args.includes("--require-relay-manager-v2");
 const baseUrl = (
-  process.argv[2] ||
+  args.find((arg) => !arg.startsWith("--")) ||
   process.env.PROD_VALIDATE_BASE_URL ||
   "https://nostrmash.com"
 ).replace(/\/$/, "");
@@ -22,12 +23,12 @@ const RETRYABLE = new Set([403, 429, 502, 503, 504]);
 
 const failures = [];
 
-function requestHeaders() {
+function requestHeaders(url) {
   const headers = {
     Accept: "*/*",
     "User-Agent": "Mozilla/5.0 (compatible; NostrMash-ProdValidate/1.0; +https://nostrmash.com)",
   };
-  if (VALIDATE_TOKEN) {
+  if (VALIDATE_TOKEN && new URL(url).origin === new URL(baseUrl).origin) {
     headers["x-nostrmash-validate"] = VALIDATE_TOKEN;
   }
   return headers;
@@ -42,14 +43,24 @@ async function fetchWithRetry(url, init = {}) {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     const response = await fetch(url, {
       ...init,
-      headers: { ...requestHeaders(), ...(init.headers ?? {}) },
-      redirect: "follow",
+      headers: { ...requestHeaders(url), ...(init.headers ?? {}) },
+      redirect: "manual",
+      signal: AbortSignal.timeout(30_000),
     });
     if (response.ok || !RETRYABLE.has(response.status) || attempt === MAX_ATTEMPTS) {
       return response;
     }
+    const retryAfter = response.headers.get("retry-after");
+    const until =
+      retryAfter && /^\d+$/.test(retryAfter)
+        ? Number(retryAfter) * 1_000
+        : retryAfter
+          ? Date.parse(retryAfter) - Date.now()
+          : 0;
+    if (until > 5_000) return response;
     lastError = response.status;
-    await sleep(400 * 2 ** (attempt - 1));
+    await response.body?.cancel().catch(() => undefined);
+    await sleep(Math.max(400 * 2 ** (attempt - 1), Number.isFinite(until) ? until : 0));
   }
   throw new Error(`HTTP ${lastError}`);
 }
@@ -67,7 +78,7 @@ async function check(name, fn) {
 
 /** Summarize a failed response so CI logs show *why* (edge vs app, ray id). */
 async function describeFailure(response) {
-  const headers = ["cf-ray", "cf-mitigated", "server", "content-type"]
+  const headers = ["cf-ray", "cf-mitigated", "x-relay-upstream-ray", "server", "content-type"]
     .map((name) => {
       const value = response.headers.get(name);
       return value ? `${name}=${value}` : null;
@@ -95,17 +106,19 @@ async function fetchText(path, expectedType) {
   return { response, text: await response.text(), contentType };
 }
 
-await check("robots.txt", async () => {
+const checkSite = relayPostsOnly ? async () => {} : check;
+
+await checkSite("robots.txt", async () => {
   const { text } = await fetchText("/robots.txt", "text/plain");
   if (!/Sitemap:/i.test(text)) throw new Error("missing Sitemap directive");
 });
 
-await check("sitemap.xml", async () => {
+await checkSite("sitemap.xml", async () => {
   const { text } = await fetchText("/sitemap.xml", "xml");
   if (!text.includes("<urlset")) throw new Error("missing urlset");
 });
 
-await check("backend API reachable from datacenter clients", async () => {
+await checkSite("backend API reachable from datacenter clients", async () => {
   // The worker builds feeds by calling api.nostrmash.com from Cloudflare
   // datacenter IPs; feed readers and integrators hit it from server IPs too.
   // A bot-management challenge here breaks both, so probe it directly.
@@ -119,7 +132,7 @@ await check("backend API reachable from datacenter clients", async () => {
   }
 });
 
-await check("Relay Manager POST on the deployed Worker", async () => {
+await check("Relay Manager verifier POST on the deployed Worker", async () => {
   const pubkey = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
   const created_at = Math.floor(Date.now() / 1000);
   const kind = 10002;
@@ -147,7 +160,62 @@ await check("Relay Manager POST on the deployed Worker", async () => {
   }
 });
 
-await check("trending notes RSS", async () => {
+await check("Relay Manager optimizer POST on the deployed Worker", async () => {
+  const pubkey = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+  const response = await fetchWithRetry(`${baseUrl}/api/relay-manager/optimize`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pubkey, roles: ["public_inbox"], preset: "balanced" }),
+  });
+  if (!response.ok) throw new Error(await describeFailure(response));
+  if (!/\bno-store\b/i.test(response.headers.get("cache-control") ?? "")) {
+    throw new Error("Relay optimization response is missing no-store");
+  }
+  const plan = await response.json();
+  if (plan.pubkey !== pubkey || !Array.isArray(plan.roles)) {
+    throw new Error("Relay optimizer returned an unexpected preview");
+  }
+});
+
+if (requireRelayManagerV2) {
+  await check("Relay Manager v2 frontend is deployed", async () => {
+    const { text } = await fetchText("/relays/manager", "text/html");
+    if (!text.includes('data-relay-manager-contract="relay-config-v1"')) {
+      throw new Error("The frontend did not advertise relay-config-v1");
+    }
+  });
+
+  await check("Relay Manager v2 exact draft and scoped application contract", async () => {
+    const pubkey = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+    const response = await fetchWithRetry(`${baseUrl}/api/relay-manager/optimize`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        pubkey,
+        preset: "balanced",
+        roles: ["public_inbox", "public_outbox"],
+        desired_relays: {
+          public_inbox: ["wss://nos.lol", "wss://relay.damus.io"],
+          public_outbox: ["wss://nos.lol", "wss://relay.damus.io"],
+        },
+        allow_create: true,
+      }),
+    });
+    if (!response.ok) throw new Error(await describeFailure(response));
+    const { proposal } = await response.json();
+    if (
+      proposal?.application_contract !== "relay-config-v1" ||
+      proposal.scope_validated !== true ||
+      !proposal.event_groups?.some(({ coordinate }) => coordinate?.kind === 10002)
+    ) {
+      throw new Error(
+        "The optimizer did not validate the scoped exact draft under relay-config-v1"
+      );
+    }
+  });
+}
+
+await checkSite("trending notes RSS", async () => {
   const { text, contentType } = await fetchText("/feeds/trending-notes.xml");
   if (!/rss|xml/i.test(contentType)) throw new Error(`unexpected type ${contentType}`);
   if (!text.includes("<rss") || !text.includes("<channel>")) {
@@ -155,7 +223,7 @@ await check("trending notes RSS", async () => {
   }
 });
 
-await check("oEmbed", async () => {
+await checkSite("oEmbed", async () => {
   const noteUrl = `${baseUrl}/notes/${"a".repeat(64)}`;
   const response = await fetchWithRetry(`${baseUrl}/api/oembed?url=${encodeURIComponent(noteUrl)}`);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -164,7 +232,7 @@ await check("oEmbed", async () => {
   if (!String(json.html).includes("/embed/notes/")) throw new Error("missing embed iframe");
 });
 
-await check("home OG + JSON-LD", async () => {
+await checkSite("home OG + JSON-LD", async () => {
   const { text } = await fetchText("/", "text/html");
   if (!/property=["']og:title["']/.test(text)) throw new Error("missing og:title");
   const match = text.match(
@@ -175,7 +243,7 @@ await check("home OG + JSON-LD", async () => {
   if (parsed["@type"] !== "WebSite") throw new Error(`unexpected @type ${parsed["@type"]}`);
 });
 
-await check("default opengraph-image", async () => {
+await checkSite("default opengraph-image", async () => {
   const response = await fetchWithRetry(`${baseUrl}/opengraph-image`);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const contentType = response.headers.get("content-type") ?? "";
@@ -184,7 +252,7 @@ await check("default opengraph-image", async () => {
   }
 });
 
-await check("CSP nonce on home", async () => {
+await checkSite("CSP nonce on home", async () => {
   const response = await fetchWithRetry(`${baseUrl}/`);
   const csp = response.headers.get("content-security-policy") ?? "";
   if (!/script-src[^;]*'nonce-/.test(csp)) throw new Error("missing script nonce");
@@ -209,12 +277,12 @@ if (failures.length > 0) {
   console.error(`\n${failures.length} prod-validate check(s) failed against ${baseUrl}`);
   if (failures.some((failure) => failure.includes("HTTP 403"))) {
     console.error(
-      "HTTP 403 from GitHub-hosted runners is usually Cloudflare Bot Fight Mode. " +
-        "Set repo secret PROD_VALIDATE_TOKEN and add a WAF skip for header " +
-        "x-nostrmash-validate if retries are not enough."
+      "Correlate the outer and upstream Ray IDs with Cloudflare Security Events before changing edge rules."
     );
   }
   process.exit(1);
 }
 
-console.log(`\nAll prod-validate checks passed against ${baseUrl}`);
+console.log(
+  `\nAll ${relayPostsOnly ? "Relay Manager POST" : "prod-validate"} checks passed against ${baseUrl}`
+);

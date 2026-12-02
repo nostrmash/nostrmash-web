@@ -9,6 +9,41 @@ export const nextRelay = "wss://nos.lol";
 export const sharedOutbox = "wss://relay.damus.io";
 export const initialTimestamp = 1785300000;
 
+const testKey = (number) =>
+  Uint8Array.from({ length: 32 }, (_, index) => (index === 31 ? number : 0));
+const accountCases = /** @type {const} */ ([
+  "legacy",
+  "first",
+  "manual",
+  "empty",
+  "deleted",
+  "conflict",
+  "partial",
+  "partial-send",
+  "blocked-member",
+  "blocked-destination",
+  "blocked-after-sign",
+  "historical-unreadable",
+  "switch-approval",
+  "switch-signing",
+  "switch-publish",
+  "retry-disconnected",
+  "source-missing",
+  "extra-target",
+]);
+const accounts = Object.fromEntries(
+  accountCases.map((state, index) => {
+    const key = testKey(index + 2);
+    return [state, { key, pubkey: Buffer.from(schnorr.getPublicKey(key)).toString("hex") }];
+  })
+);
+export const fixtureAccounts = /** @type {Record<(typeof accountCases)[number], string>} */ (
+  Object.fromEntries(Object.entries(accounts).map(([state, account]) => [state, account.pubkey]))
+);
+const stateFor = (pubkey) =>
+  Object.keys(accounts).find((state) => accounts[state].pubkey === pubkey);
+export const customOutbox = "wss://studio.example.com/broadcast";
+
 export function signFixture(event) {
   const payload = JSON.stringify([
     0,
@@ -22,7 +57,9 @@ export function signFixture(event) {
   return {
     ...event,
     id: digest.toString("hex"),
-    sig: Buffer.from(schnorr.sign(digest, secret)).toString("hex"),
+    sig: Buffer.from(
+      schnorr.sign(digest.toString("hex"), accounts[stateFor(event.pubkey)]?.key ?? secret)
+    ).toString("hex"),
   };
 }
 
@@ -37,6 +74,43 @@ export const sourceEvent = signFixture({
     ["custom", "keep"],
   ],
 });
+
+export function fixtureLegacy(pubkey) {
+  return signFixture({
+    kind: 3,
+    pubkey,
+    created_at: initialTimestamp,
+    content: JSON.stringify({
+      [currentRelay]: { read: true },
+      [sharedOutbox]: { read: true, write: true },
+    }),
+    tags: [["p", readOnlyPubkey, sharedOutbox, "A follow"]],
+  });
+}
+
+export function fixtureSource(pubkey) {
+  const state = stateFor(pubkey);
+  if (
+    !state ||
+    ["legacy", "first", "deleted", "conflict", "switch-approval", "source-missing"].includes(state)
+  )
+    return undefined;
+  return signFixture({
+    ...sourceEvent,
+    pubkey,
+    tags: state === "empty" ? [["custom", "keep"]] : sourceEvent.tags,
+  });
+}
+
+export function fixtureDeletion(pubkey) {
+  return signFixture({
+    kind: 5,
+    pubkey,
+    created_at: initialTimestamp,
+    content: "Synthetic coordinate deletion",
+    tags: [["a", `10002:${pubkey}:`]],
+  });
+}
 
 const meta = {
   algorithm: "relay-intel-v1",
@@ -270,6 +344,237 @@ function plan(input, includeRanking) {
   };
 }
 
+// Development fixture for the additive relay-config-v1 contract. It never dials a relay.
+const publicRoles = ["public_inbox", "public_outbox"];
+const v2Kind = { public_inbox: 10002, public_outbox: 10002, dm_inbox: 10050, search: 10007 };
+const list = (event, role) => {
+  if (!event) return [];
+  const publicRole = publicRoles.includes(role);
+  const marker = role === "public_inbox" ? "read" : "write";
+  return event.tags
+    .filter(([name, , mode]) =>
+      publicRole ? name === "r" && (!mode || mode === marker) : name === "relay"
+    )
+    .map(([, url]) => url);
+};
+function publicState(modern, legacy, deletion) {
+  const modernState = modern
+    ? modern.tags.some(([name]) => name === "r")
+      ? "present"
+      : "empty"
+    : deletion
+      ? "deleted"
+      : "missing";
+  return {
+    modern: {
+      state: modernState,
+      ...(modern ? { event_id: modern.id, created_at: modern.created_at } : {}),
+      ...(deletion ? { deletion: { coordinate_deleted_at: deletion.created_at } } : {}),
+    },
+    legacy: {
+      state: legacy ? "present" : "missing",
+      ...(legacy ? { event_id: legacy.id, created_at: legacy.created_at } : {}),
+    },
+    effective_source: modern ? "modern" : legacy ? "legacy" : "none",
+    next_operation: modern ? "replacement" : deletion ? "recreation" : "creation",
+    migration: legacy && !modern ? "recommended" : "not_needed",
+  };
+}
+
+function fixtureV2Config(pubkey, state) {
+  const base = config(pubkey);
+  const modern = registry.get(pubkey) ?? fixtureSource(pubkey);
+  const legacy = ["legacy", "conflict"].includes(state) ? fixtureLegacy(pubkey) : undefined;
+  const deletion = state === "deleted" && !modern ? fixtureDeletion(pubkey) : undefined;
+  const public_configuration = publicState(modern, legacy, deletion);
+  const membership = (role) =>
+    modern
+      ? list(modern, role)
+      : legacy
+        ? role === "public_inbox"
+          ? [currentRelay, sharedOutbox]
+          : [sharedOutbox]
+        : [];
+  return {
+    ...base,
+    public_configuration,
+    account: {
+      ...base.account,
+      modern_public: modern ? public_configuration.modern.state : "missing",
+      legacy_public: public_configuration.legacy.state,
+      keypackage_discovery: modern ? "nip65_outbox" : undefined,
+      roles: base.account.roles.map((role) => {
+        if (!publicRoles.includes(role.role))
+          return { ...role, availability: "missing", event_id: undefined, relays: [] };
+        return {
+          ...role,
+          availability: modern
+            ? membership(role.role).length
+              ? "present"
+              : "empty"
+            : legacy
+              ? "present"
+              : "missing",
+          event_id: (modern ?? legacy)?.id,
+          source: modern ? "nip65" : legacy ? "legacy" : undefined,
+          relays: membership(role.role).map((url) => ({
+            url,
+            source_kind: modern ? 10002 : 3,
+            source_event_id: (modern ?? legacy).id,
+            created_at: (modern ?? legacy).created_at,
+            public_safe: true,
+            declaration_source: modern ? "nip65" : "legacy",
+          })),
+        };
+      }),
+    },
+    sources: [
+      ...(modern
+        ? [
+            {
+              kind: 10002,
+              status: "current",
+              canonical_event_id: modern.id,
+              projection_event_id: modern.id,
+              requires_refresh: false,
+            },
+          ]
+        : []),
+      ...(legacy
+        ? [
+            {
+              kind: 3,
+              status: "current",
+              canonical_event_id: legacy.id,
+              projection_event_id: legacy.id,
+              requires_refresh: false,
+            },
+          ]
+        : []),
+      ...(deletion ? [{ kind: 10002, status: "deleted", requires_refresh: false }] : []),
+    ],
+  };
+}
+
+function fixtureV2Plan(input, state, includeRanking) {
+  const pubkey = input.pubkey;
+  const base = plan({ ...input, roles: [] }, includeRanking);
+  const requested = input.roles ?? publicRoles;
+  const config = fixtureV2Config(pubkey, state);
+  const modern =
+    input.source_events?.find(({ kind }) => kind === 10002) ??
+    registry.get(pubkey) ??
+    fixtureSource(pubkey);
+  const legacy =
+    input.source_events?.find(({ kind }) => kind === 3) ??
+    (["legacy", "conflict"].includes(state) ? fixtureLegacy(pubkey) : undefined);
+  const deletion =
+    input.deletion_events?.find(({ kind }) => kind === 5) ??
+    (state === "deleted" ? fixtureDeletion(pubkey) : undefined);
+  const public_configuration = publicState(modern, legacy, deletion);
+  const desired = Object.fromEntries(
+    requested.map((role) => [
+      role,
+      input.desired_relays?.[role] ??
+        (role === "public_inbox"
+          ? [nextRelay]
+          : role === "public_outbox"
+            ? [sharedOutbox]
+            : [nextRelay]),
+    ])
+  );
+  const groups = [...new Set(requested.map((role) => v2Kind[role]))].map((kind) => {
+    const requested_roles = requested.filter((role) => v2Kind[role] === kind);
+    const source =
+      kind === 10002 ? modern : input.source_events?.find((event) => event.kind === kind);
+    const tombstone = kind === 10002 && !source ? deletion : undefined;
+    const operation = source ? "replacement" : tombstone ? "recreation" : "creation";
+    const blocked =
+      (operation === "creation" && !input.allow_create) ||
+      (operation === "recreation" && !input.allow_recreate) ||
+      (state === "partial" && kind === 10007);
+    const status = blocked ? "unsafe" : source ? "ready_for_source_check" : "owner_review_required";
+    const relays = (role) => desired[role] ?? list(source, role);
+    const inbox = relays("public_inbox");
+    const outbox = relays("public_outbox");
+    const tags =
+      kind === 10002
+        ? [
+            ...(source?.tags.filter(([name]) => name !== "r") ?? []),
+            ...[...new Set([...inbox, ...outbox])].map((url) => [
+              "r",
+              url,
+              ...(inbox.includes(url) && outbox.includes(url)
+                ? []
+                : [inbox.includes(url) ? "read" : "write"]),
+            ]),
+          ]
+        : relays(requested_roles[0]).map((url) => ["relay", url]);
+    return {
+      coordinate: { kind, pubkey },
+      roles: kind === 10002 ? [...publicRoles, "keypackage"] : requested_roles,
+      requested_roles,
+      operation: blocked ? "none" : operation,
+      status,
+      structurally_valid: !blocked,
+      constraints_satisfied: true,
+      requires_scoped_revalidation: new Set(requested.map((role) => v2Kind[role])).size > 1,
+      required_actions: blocked
+        ? []
+        : [
+            "check_latest_source",
+            "check_deletions",
+            ...(source ? [] : [tombstone ? "confirm_recreation" : "confirm_creation"]),
+            "signer_approval",
+          ],
+      ...(blocked
+        ? {
+            blocking_reasons: [
+              {
+                code: "unavailable_configuration",
+                text: "This list cannot advance in this scope.",
+              },
+            ],
+          }
+        : {
+            minimum_created_at: Math.max(source?.created_at ?? 0, tombstone?.created_at ?? 0) + 1,
+            ...(tombstone ? { deletion: { coordinate_deleted_at: tombstone.created_at } } : {}),
+            event: {
+              kind,
+              pubkey,
+              change: operation,
+              tags,
+              content: source?.content ?? "",
+              ...(source
+                ? { based_on_created_at: source.created_at, based_on_event_id: source.id }
+                : {}),
+              proposal_safe: true,
+              note: "Development fixture patch.",
+            },
+          }),
+    };
+  });
+  return {
+    ...base,
+    public_configuration,
+    roles: requested.map((role) => ({
+      role,
+      availability:
+        config.account.roles.find((entry) => entry.role === role)?.availability ?? "missing",
+      selection: check(role, desired[role], list(modern, role), false),
+      recommendations: [],
+    })),
+    proposal: {
+      ...base.proposal,
+      application_contract: "relay-config-v1",
+      scope_validated: groups.every((group) => group.structurally_valid),
+      event_groups: groups,
+      requires_review: groups.some((group) => group.status === "owner_review_required"),
+      ready_to_sign: groups.every((group) => group.status === "ready_for_source_check"),
+    },
+  };
+}
+
 export async function managerFixture(url, body) {
   const { pathname, searchParams } = url;
   if (pathname === "/__fixtures/relay-manager/reset") {
@@ -283,7 +588,8 @@ export async function managerFixture(url, body) {
     );
   if (profile) {
     const [, pubkey, operation] = profile;
-    if (operation === "config") return config(pubkey);
+    const state = stateFor(pubkey);
+    if (operation === "config") return state ? fixtureV2Config(pubkey, state) : config(pubkey);
     if (operation === "diagnostics")
       return {
         ...meta,
@@ -298,7 +604,12 @@ export async function managerFixture(url, body) {
         ],
       };
     if (operation === "recommendations")
-      return plan({ pubkey, preset: searchParams.get("preset") ?? "balanced" }, true);
+      return (state ? fixtureV2Plan : (input) => plan(input, true))(
+        { pubkey, preset: searchParams.get("preset") ?? "balanced" },
+        state,
+        true
+      );
+    if (state) return { pubkey, display_name: `Synthetic ${state} account` };
     if (pubkey === managerPubkey || pubkey === readOnlyPubkey)
       return { pubkey, display_name: pubkey === managerPubkey ? "Avery Relay" : "Public Observer" };
   }
@@ -344,7 +655,11 @@ export async function managerFixture(url, body) {
       propagation: { EventsSeen7d: 1090, FirstSeen7d: 32, Known: true },
       note: "Stored evidence.",
     };
-  if (pathname === "/api/v1/relays/optimize") return plan(await body(), false);
+  if (pathname === "/api/v1/relays/optimize") {
+    const input = await body();
+    const state = stateFor(input.pubkey);
+    return state ? fixtureV2Plan(input, state, false) : plan(input, false);
+  }
   if (pathname === "/api/v1/relays/verify") {
     const { event, relays } = await body();
     const followUp = registry.has(event.pubkey);
@@ -370,4 +685,18 @@ export async function managerFixture(url, body) {
       })),
     };
   }
+}
+
+/** Apply standard Nostr filters to the signed events used by the controlled relays. */
+export function matchesFixtureFilter(event, filter) {
+  return (
+    (!filter.authors || filter.authors.includes(event.pubkey)) &&
+    (!filter.kinds || filter.kinds.includes(event.kind)) &&
+    (!filter.ids || filter.ids.includes(event.id)) &&
+    ["a", "e"].every(
+      (tag) =>
+        !filter[`#${tag}`] ||
+        event.tags.some(([name, value]) => name === tag && filter[`#${tag}`].includes(value))
+    )
+  );
 }

@@ -22,6 +22,8 @@ export function relayManagerError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === "overloaded") return "The optimizer is busy. Try again shortly.";
     if (error.isRateLimited) return "Too many requests. Wait before trying again.";
+    if (error.code === "upstream_challenged")
+      return "The connection to the relay service was temporarily challenged. Try again shortly.";
     if (error.code === "feature_disabled") return "Relay intelligence is currently unavailable.";
     if (error.code === "invalid_response")
       return "The relay service returned an unexpected response.";
@@ -114,7 +116,11 @@ export const relayManagerApi = {
     const data = await request("config", configurationSchema, signal, { pubkey });
     if (data.account.pubkey !== pubkey)
       throw new Error("Relay configuration belongs to another account.");
-    return { ...data, sources: data.sources ?? [] };
+    return {
+      ...data,
+      public_configuration: data.account.public_configuration ?? data.public_configuration,
+      sources: data.sources ?? [],
+    };
   },
   diagnostics: (pubkey: string, signal: AbortSignal) =>
     request("diagnostics", diagnosticsSchema, signal, { pubkey }),

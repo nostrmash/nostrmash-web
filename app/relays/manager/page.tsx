@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { NetworkNav } from "@/components/explorer/network-nav";
 import { PageHero } from "@/components/explorer/page-hero";
 import { ManagerSkeleton, RelayManager } from "@/components/relays/manager/relay-manager";
+import { applicationContract } from "@/lib/api/schemas/relay-manager";
 
 export const metadata: Metadata = {
   title: "Relay Manager",
@@ -14,8 +15,8 @@ export const metadata: Metadata = {
 
 export default function RelayManagerPage() {
   return (
-    <article className="space-y-5 sm:space-y-7">
-      <PageHero eyebrow="Network" title="Relay Manager" />
+    <article className="space-y-4 sm:space-y-5" data-relay-manager-contract={applicationContract}>
+      <PageHero title="Relay Manager" compact />
       <NetworkNav active="manager" />
       <Suspense fallback={<ManagerSkeleton label="Loading Relay Manager…" />}>
         <RelayManager />

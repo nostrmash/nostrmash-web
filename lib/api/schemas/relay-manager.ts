@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { ApiJsonResponse, paths } from "@/lib/types/generated";
+import type { paths } from "@/lib/types/generated";
 
 export const pubkeySchema = z.string().regex(/^[0-9a-f]{64}$/);
 const positiveTimestamp = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
@@ -40,11 +40,7 @@ export const authPreference = z.enum(["allow", "prefer_without", "require", "rej
 type OptimizePath = paths["/api/v1/relays/optimize"]["post"];
 type VerifyPath = paths["/api/v1/relays/verify"]["post"];
 export type OptimizeRequest = OptimizePath["requestBody"]["content"]["application/json"];
-// OpenAPI leaves the signed event object opaque. Validate its NIP-01 shape locally.
-export type VerifyRequest = Omit<
-  VerifyPath["requestBody"]["content"]["application/json"],
-  "event"
-> & { event: SignedEvent };
+export type VerifyRequest = VerifyPath["requestBody"]["content"]["application/json"];
 
 export const unsignedEventSchema = z.object({
   pubkey: pubkeySchema,
@@ -108,7 +104,9 @@ export const optimizeRequestSchema = z.strictObject({
     .array(z.strictObject({ url: endpointInput, role: roleId }))
     .max(80)
     .optional(),
-  source_events: z.array(signedEventSchema).max(8).optional(),
+  desired_relays: z.partialRecord(roleId, z.array(endpointInput).max(32)).optional(),
+  source_events: z.array(signedEventSchema).max(32).optional(),
+  deletion_events: z.array(signedEventSchema).max(8).optional(),
   allow_create: z.boolean().optional(),
   allow_recreate: z.boolean().optional(),
 }) satisfies z.ZodType<OptimizeRequest>;
@@ -148,11 +146,20 @@ export const rolesSchema = meta.extend({
   ),
 });
 
+const deletionEvidence = z.object({
+  coordinate_deleted_at: positiveTimestamp.optional(),
+  target_event_id: pubkeySchema.optional(),
+  target_created_at: positiveTimestamp.optional(),
+  target_deleted_at: positiveTimestamp.optional(),
+});
 const source = z.object({
   kind: count,
   d_tag: z.string().optional(),
   projection_event_id: pubkeySchema.optional(),
   canonical_event_id: pubkeySchema.optional(),
+  canonical_created_at: positiveTimestamp.optional(),
+  reason_code: z.string().optional(),
+  deletion: deletionEvidence.optional(),
   status: z.enum([
     "current",
     "stale",
@@ -185,6 +192,34 @@ const roleConfig = z.object({
   invalid_endpoint_count: count.optional(),
   relays: z.array(declared),
 });
+const publicSource = z.object({
+  state: z.enum([
+    "present",
+    "missing",
+    "empty",
+    "deleted",
+    "unreadable",
+    "incomplete",
+    "client_side",
+  ]),
+  event_id: pubkeySchema.optional(),
+  created_at: positiveTimestamp.optional(),
+  deletion: deletionEvidence.optional(),
+});
+const blocklistSource = publicSource.extend({
+  state: publicSource.shape.state.exclude(["client_side"]),
+  requires_refresh: z.boolean(),
+  reason_code: z.string().optional(),
+});
+const publicConfiguration = z.object({
+  modern: publicSource,
+  legacy: publicSource,
+  effective_source: z.enum(["modern", "legacy", "unknown", "none"]),
+  next_operation: z.enum(["replacement", "creation", "recreation", "refresh"]),
+  migration: z.enum(["not_needed", "recommended", "source_uncertain"]),
+});
+export const applicationContract = "relay-config-v1";
+
 export const configurationSchema = statsMeta.extend({
   account: z.object({
     pubkey: pubkeySchema,
@@ -195,11 +230,15 @@ export const configurationSchema = statsMeta.extend({
     modern_public: availability,
     legacy_public: availability,
     keypackage_discovery: z.string().optional(),
+    public_configuration: publicConfiguration.optional(),
   }),
   sources: z.array(source).nullish(),
   note: z.string(),
+  public_configuration: publicConfiguration.optional(),
+  blocklist: blocklistSource.optional(),
 });
 export const diagnosticsSchema = statsMeta.extend({
+  blocklist: blocklistSource.optional(),
   pubkey: pubkeySchema,
   sources: z.array(source).nullish(),
   findings: z
@@ -328,6 +367,31 @@ const proposalEvent = z.object({
   change: z.enum(["replacement", "creation", "recreation"]).optional(),
   note: z.string(),
 });
+const groupOperation = z.enum(["replacement", "creation", "recreation", "unchanged", "none"]);
+const groupStatus = z.enum([
+  "ready_for_source_check",
+  "owner_review_required",
+  "source_refresh_required",
+  "constraints_unsatisfied",
+  "unsafe",
+  "unchanged",
+]);
+const eventGroup = z.object({
+  coordinate: z.object({ kind: count, pubkey: pubkeySchema, d_tag: z.string().optional() }),
+  roles: z.array(roleId),
+  requested_roles: z.array(roleId),
+  operation: groupOperation,
+  status: groupStatus,
+  structurally_valid: z.boolean(),
+  constraints_satisfied: z.boolean(),
+  requires_scoped_revalidation: z.boolean(),
+  deletion: deletionEvidence.optional(),
+  required_actions: z.array(z.string()).nullish(),
+  blocking_reasons: z.array(reason).nullish(),
+  minimum_created_at: positiveTimestamp.optional(),
+  event: proposalEvent.optional(),
+});
+
 const selection = z.object({
   selected: z
     .array(
@@ -358,6 +422,7 @@ const selection = z.object({
   coverage_definition: z.string(),
 });
 export const optimizationSchema = statsMeta.extend({
+  blocklist: blocklistSource.optional(),
   pubkey: pubkeySchema,
   preset: presetSchema,
   preset_version: z.string(),
@@ -380,13 +445,17 @@ export const optimizationSchema = statsMeta.extend({
       candidates_truncated: z.boolean().optional(),
     })
   ),
+  public_configuration: publicConfiguration.optional(),
   proposal: z.object({
+    application_contract: z.string().optional(),
+    scope_validated: z.boolean().optional(),
     note: z.string(),
     proposal_safe: z.boolean(),
     source_complete: z.boolean(),
     requires_refresh: z.boolean(),
     requires_review: z.boolean(),
     ready_to_sign: z.boolean(),
+    event_groups: z.array(eventGroup).nullish(),
     public_relays: proposalEvent.optional(),
     lists: z.array(proposalEvent).nullish(),
     source_origin: z.string().optional(),
@@ -400,7 +469,7 @@ export const optimizationSchema = statsMeta.extend({
   shared_configuration: z
     .array(z.object({ roles: strings, kind: count, note: z.string() }))
     .nullish(),
-}) satisfies z.ZodType<ApiJsonResponse<"/api/v1/relays/optimize", "post">>;
+});
 
 export const verificationSchema = z.object({
   signature_valid: z.boolean(),
@@ -418,15 +487,9 @@ export const verificationSchema = z.object({
     .array(
       z.object({
         relay_url: z.string(),
-        outcome: z.enum([
-          "retrieved",
-          "not_found",
-          "conflict",
-          "timeout",
-          "unavailable",
-          "rejected",
-          "not_queried",
-        ]),
+        // A relay outcome is diagnostic. New service outcomes must not hide
+        // valid results from other relays or the event-level verification.
+        outcome: z.string().min(1).max(80),
         retrieved_id: pubkeySchema.optional(),
         latest_id: pubkeySchema.optional(),
         latest_created_at: positiveTimestamp.optional(),

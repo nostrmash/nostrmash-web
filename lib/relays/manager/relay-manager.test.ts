@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   currentRelay,
+  fixtureAccounts,
+  fixtureLegacy,
+  fixtureDeletion,
   managerFixture,
+  matchesFixtureFilter,
   managerPubkey,
   nextRelay,
   readOnlyPubkey,
@@ -22,10 +26,22 @@ import {
   type SignedEvent,
 } from "@/lib/api/schemas/relay-manager";
 import { encodeNprofile, hexToNpub } from "@/lib/nostr/nip19";
-import { proposalFingerprint, refreshSources, signingTemplates, signTemplates } from "./apply";
-import { optimizationRequest } from "./constraints";
+import { accountConfigurationState, projectPublicSample } from "./account-state";
+import {
+  assertPublishableEndpoints,
+  groupSigningTemplates,
+  refreshSourceEvidence,
+  signedBlocklist,
+  proposalFingerprint,
+  refreshSources,
+  relayTargets,
+  signingTemplates,
+  signTemplates,
+  type SourceEvidence,
+} from "./apply";
+import { exactExclusionReview, optimizationRequest } from "./constraints";
 import { accountKey, normalizeRelayEndpoint, relayManagerHref, secureSocketUrl } from "./identity";
-import { compareEvents, publishToRelay, validateSignedEvent } from "./protocol";
+import { compareEvents, publishToRelay, readRelayDeletions, validateSignedEvent } from "./protocol";
 
 const request = {
   pubkey: managerPubkey,
@@ -55,6 +71,46 @@ afterEach(() => {
 });
 
 describe("public relay identity and constraints", () => {
+  it("revalidates an honored exclusion as an exact draft without masking other failures", async () => {
+    const plan = await ready();
+    plan.proposal.application_contract = "relay-config-v1";
+    plan.constraints_satisfied = false;
+    const excluded = { code: "excluded", text: "A current relay was excluded." };
+    plan.unsatisfied_constraints = [excluded];
+    const role = plan.roles.find(({ role }) => role === "public_inbox")!;
+    role.selection.constraints_satisfied = false;
+    role.selection.unsatisfied_constraints = [excluded];
+    const input = {
+      ...request,
+      constraints: { global: { excluded: [currentRelay] } },
+    };
+
+    expect(exactExclusionReview(input, plan)).toEqual({ public_inbox: [nextRelay] });
+    expect(
+      exactExclusionReview({ ...input, constraints: { excluded: [nextRelay] } }, plan)
+    ).toBeUndefined();
+    plan.unsatisfied_constraints.push({
+      code: "insufficient_redundancy",
+      text: "More relays required.",
+    });
+    expect(exactExclusionReview(input, plan)).toBeUndefined();
+  });
+
+  it("rejects a role pin that conflicts with a normalized global exclusion", () => {
+    expect(() =>
+      optimizationRequest(
+        managerPubkey,
+        ["public_inbox"],
+        "balanced",
+        {
+          global: { excluded: `${currentRelay}/` },
+          byRole: { public_inbox: { pinned: currentRelay } },
+        },
+        false,
+        false
+      )
+    ).toThrow(`Public inbox pins and excludes ${currentRelay}`);
+  });
   it("normalizes supported public representations and keeps relay hints out of account links", () => {
     expect(accountKey(managerPubkey.toUpperCase())).toBe(managerPubkey);
     expect(accountKey(`nostr:${hexToNpub(managerPubkey)}`)).toBe(managerPubkey);
@@ -351,6 +407,201 @@ class ControlledSocket {
   close() {}
 }
 
+function relayFixtures(
+  events: SignedEvent[] | ((socket: ControlledSocket) => SignedEvent[]),
+  mode?: (
+    socket: ControlledSocket,
+    targeted: boolean
+  ) => "end" | "timeout" | "ignore" | "closed" | undefined
+) {
+  vi.stubGlobal("WebSocket", ControlledSocket);
+  ControlledSocket.handler = (socket, [, subscription, ...filters]) => {
+    const behavior = mode?.(
+      socket,
+      filters.some((filter) => Boolean((filter as Record<string, unknown>)["#a"]))
+    );
+    for (const event of typeof events === "function" ? events(socket) : events)
+      if (
+        filters.some((filter) => matchesFixtureFilter(event, filter)) ||
+        (behavior === "ignore" && event.kind === 5)
+      )
+        socket.receive(["EVENT", subscription, event]);
+    if (behavior === "closed")
+      socket.receive(["CLOSED", subscription, "error: sample interrupted"]);
+    else if (behavior !== "timeout") socket.receive(["EOSE", subscription]);
+  };
+}
+
+function signedVariant(
+  kind: number,
+  tags: string[][],
+  time = sourceEvent.created_at,
+  content = ""
+): SignedEvent {
+  return signFixture({ pubkey: managerPubkey, kind, created_at: time, content, tags });
+}
+
+describe("source precedence and targeted deletions", () => {
+  async function sample(events: SignedEvent[]) {
+    relayFixtures(events);
+    return refreshSourceEvidence(await configuration(), request, signal());
+  }
+
+  it("uses the older signed survivor when only the indexed winner is individually deleted", async () => {
+    const older = signedVariant(10002, [["r", currentRelay]], sourceEvent.created_at - 1);
+    const remove = signedVariant(5, [["e", sourceEvent.id]], sourceEvent.created_at + 1);
+    const evidence = await sample([older, sourceEvent, remove]);
+    expect(evidence.sources.map(({ id }) => id)).toEqual([older.id]);
+    expect(evidence.candidates?.map(({ id }) => id)).toEqual([sourceEvent.id, older.id]);
+    expect(evidence.deletedKinds.has(10002)).toBe(false);
+    expect(evidence.deletions.map(({ id }) => id)).toEqual([remove.id]);
+  });
+
+  it("uses the lower ID for signed events with the same timestamp", async () => {
+    const other = signedVariant(10002, [["r", nextRelay]]);
+    const evidence = await sample([sourceEvent, other]);
+    expect(evidence.sources[0]?.id).toBe([sourceEvent.id, other.id].sort()[0]);
+  });
+
+  it("suppresses all covered versions and retains a publication after the coordinate cutoff", async () => {
+    const older = signedVariant(10002, [["r", currentRelay]], sourceEvent.created_at - 1);
+    const remove = signedVariant(5, [["a", `10002:${managerPubkey}:`]]);
+    const later = signedVariant(10002, [["r", nextRelay]], sourceEvent.created_at + 1);
+    expect((await sample([older, sourceEvent, remove])).deletedKinds.get(10002)).toEqual([remove]);
+    const evidence = await sample([later, older, sourceEvent, remove]);
+    expect(evidence.sources).toEqual([later]);
+    expect(evidence.deletedKinds.has(10002)).toBe(false);
+  });
+
+  it("finds an applicable deletion past 80 irrelevant historical deletions", async () => {
+    const history = Array.from({ length: 95 }, (_, index) =>
+      signedVariant(
+        5,
+        [["e", index.toString(16).padStart(64, "0")]],
+        sourceEvent.created_at + index
+      )
+    );
+    const removal = signedVariant(5, [["e", sourceEvent.id]]);
+    const evidence = await sample([...history, sourceEvent, removal]);
+    expect(evidence.deletedKinds.get(10002)).toEqual([removal]);
+    expect(evidence.deletions).toEqual([removal]);
+  });
+
+  it("retains a signed deletion that arrived before timeout and excludes a relay that ignored filters", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const removal = signedVariant(5, [["e", sourceEvent.id]]);
+    const unrelated = signedVariant(5, [["e", "b".repeat(64)]]);
+    relayFixtures([removal, unrelated], (_socket, targeted) => (targeted ? "timeout" : undefined));
+    const pending = readRelayDeletions(
+      "wss://nos.lol",
+      managerPubkey,
+      [`10002:${managerPubkey}:`],
+      [sourceEvent.id],
+      signal()
+    );
+    await vi.advanceTimersByTimeAsync(5001);
+    await expect(pending).resolves.toEqual({ complete: false, events: [removal] });
+    relayFixtures([removal, unrelated], (_socket, targeted) => (targeted ? "ignore" : undefined));
+    await expect(
+      readRelayDeletions(
+        "wss://nos.lol",
+        managerPubkey,
+        [`10002:${managerPubkey}:`],
+        [sourceEvent.id],
+        signal()
+      )
+    ).resolves.toEqual({ complete: false, events: [removal] });
+    const cfg = await configuration();
+    relayFixtures([sourceEvent, unrelated], (_socket, targeted) =>
+      targeted ? "ignore" : undefined
+    );
+    await expect(refreshSourceEvidence(cfg, request, signal())).rejects.toThrow(
+      "Fewer than two relay hosts"
+    );
+  });
+
+  it("uses positive evidence from an incomplete responder and rejects an unseen newer indexed version", async () => {
+    const newer = signedVariant(10002, [["r", nextRelay]], sourceEvent.created_at + 10);
+    const cfg = await configuration();
+    relayFixtures(
+      (socket) => (socket.url.includes("purplepag.es") ? [sourceEvent, newer] : [sourceEvent]),
+      (socket, targeted) =>
+        !targeted && socket.url.includes("purplepag.es") ? "closed" : undefined
+    );
+    const partial = await refreshSourceEvidence(cfg, request, signal());
+    expect(partial.completeHosts).toBe(2);
+    expect(partial.sources[0]?.id).toBe(newer.id);
+    cfg.sources[0]!.canonical_event_id = newer.id;
+    relayFixtures([sourceEvent]);
+    await expect(refreshSourceEvidence(cfg, request, signal())).rejects.toThrow(
+      "could not establish"
+    );
+  });
+
+  it("refuses a relevant proof set that exceeds the backend budget", async () => {
+    const kinds = [10002, 10006, 3, 10050, 10007, 10051, 10012, 10102];
+    const other = signedVariant(10002, [["r", currentRelay]], sourceEvent.created_at + 2);
+    const deletions = kinds.map((kind) => signedVariant(5, [["a", `${kind}:${managerPubkey}:`]]));
+    const cfg = await configuration();
+    cfg.account.modern_public = "missing";
+    relayFixtures([sourceEvent, other, ...deletions, signedVariant(5, [["e", other.id]])]);
+    await expect(
+      refreshSourceEvidence(
+        cfg,
+        {
+          ...request,
+          roles: ["public_inbox", "dm_inbox", "search", "keypackage", "favorite", "wiki"],
+        },
+        signal()
+      )
+    ).rejects.toThrow("evidence exceeds");
+  });
+
+  it("distinguishes existing, empty, missing, verified deleted and unresolved signed blocklists", async () => {
+    const cfg = await configuration();
+    const blocklist = signedVariant(10006, [["relay", " WSS://Nos.Lol:443/ "]]);
+    const empty = signedVariant(10006, [], sourceEvent.created_at + 1);
+    const evidence = async (events: SignedEvent[]) => {
+      relayFixtures([sourceEvent, ...events]);
+      return refreshSourceEvidence(cfg, request, signal());
+    };
+    cfg.blocklist = {
+      state: "present",
+      requires_refresh: false,
+      event_id: blocklist.id,
+      created_at: blocklist.created_at,
+    };
+    expect(signedBlocklist(await evidence([blocklist]))).toEqual(new Set(["wss://nos.lol/"]));
+    expect(signedBlocklist(await evidence([empty, blocklist])).size).toBe(0);
+    await expect(evidence([])).rejects.toThrow("current account blocklist");
+    cfg.blocklist = { state: "missing", requires_refresh: false };
+    expect((await evidence([])).deletedKinds.has(10006)).toBe(false);
+    cfg.blocklist = {
+      state: "deleted",
+      requires_refresh: false,
+      event_id: blocklist.id,
+      created_at: blocklist.created_at,
+    };
+    const remove = signedVariant(5, [["e", blocklist.id]]);
+    expect((await evidence([blocklist, remove])).deletedKinds.get(10006)).toEqual([remove]);
+    await expect(evidence([blocklist])).rejects.toThrow("current account blocklist");
+    cfg.blocklist = { state: "unreadable", requires_refresh: false };
+    await expect(evidence([])).rejects.toThrow("current account blocklist");
+    cfg.blocklist = { state: "incomplete", requires_refresh: false };
+    await expect(evidence([])).rejects.toThrow("current account blocklist");
+  });
+
+  it("checks canonical event endpoints and delivery destinations independently", () => {
+    const blocked = new Set(["wss://nos.lol/"]);
+    const event = signedVariant(10002, [["r", " WSS://NOS.LOL:443/ ", "read"]]);
+    expect(() => assertPublishableEndpoints(event, [currentRelay], blocked)).toThrow("signed list");
+    expect(() =>
+      assertPublishableEndpoints(sourceEvent, [" WSS://NOS.LOL:443/ "], blocked)
+    ).toThrow("publication destination");
+    expect(() => assertPublishableEndpoints(sourceEvent, [currentRelay], blocked)).not.toThrow();
+  });
+});
+
 describe("bounded relay I/O", () => {
   it("chooses a lower event id at equal timestamps", () => {
     const a = { ...sourceEvent, id: "a".repeat(64) };
@@ -374,12 +625,108 @@ describe("bounded relay I/O", () => {
       created_at: sourceEvent.created_at + 1,
       tags: [["e", sourceEvent.id]],
     });
-    ControlledSocket.handler = (socket, [, subscription]) => {
-      socket.receive(["EVENT", subscription, sourceEvent]);
-      socket.receive(["EVENT", subscription, deletion]);
-      socket.receive(["EOSE", subscription]);
-    };
+    relayFixtures([sourceEvent, deletion]);
     await expect(refreshSources(cfg, request, signal())).rejects.toThrow("returned a deletion");
+  });
+
+  it("does not sign an unsolicited NIP-42 challenge", async () => {
+    vi.stubGlobal("WebSocket", ControlledSocket);
+    const auth = vi.fn(async () => sourceEvent);
+    ControlledSocket.handler = (socket) => {
+      socket.receive(["AUTH", "unsolicited"]);
+      socket.receive(["OK", sourceEvent.id, true, ""]);
+    };
+    await expect(
+      publishToRelay(sourceEvent, "wss://nos.lol", signal(), auth)
+    ).resolves.toMatchObject({ outcome: "accepted" });
+    expect(auth).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes an authentication rejection and aborts a pending authentication signature", async () => {
+    vi.stubGlobal("WebSocket", ControlledSocket);
+    const authEvent = signedVariant(22242, [
+      ["challenge", "fixture"],
+      ["relay", "wss://nos.lol"],
+    ]);
+    let frameCount = 0;
+    ControlledSocket.handler = (socket, [operation]) => {
+      frameCount++;
+      if (operation === "AUTH")
+        socket.receive(["OK", authEvent.id, false, "restricted: auth rejected"]);
+      else {
+        socket.receive(["AUTH", "fixture"]);
+        socket.receive(["OK", sourceEvent.id, false, "auth-required: fixture"]);
+      }
+    };
+    const auth = vi.fn(async () => authEvent);
+    await expect(
+      publishToRelay(sourceEvent, "wss://nos.lol", signal(), auth)
+    ).resolves.toMatchObject({ outcome: "authentication_rejected" });
+    expect(frameCount).toBe(2);
+
+    const controller = new AbortController();
+    let finish!: (event: SignedEvent) => void;
+    let started!: () => void;
+    const pending = new Promise<SignedEvent>((resolve) => {
+      finish = resolve;
+    });
+    const requested = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const result = publishToRelay(sourceEvent, "wss://nos.lol", controller.signal, () => {
+      started();
+      return pending;
+    });
+    await requested;
+    const rejected = expect(result).rejects.toMatchObject({ name: "AbortError" });
+    controller.abort();
+    finish(authEvent);
+    await rejected;
+    expect(frameCount).toBe(3);
+  });
+
+  it("bounds changed and repeated challenges and checks send authorization again after authentication", async () => {
+    vi.stubGlobal("WebSocket", ControlledSocket);
+    const authentication = signedVariant(22242, [["challenge", "initial"]]);
+    let frames = 0;
+    let requests = 0;
+    const auth = vi.fn(async () => authentication);
+    ControlledSocket.handler = (socket, [operation]) => {
+      frames++;
+      if (operation === "AUTH") {
+        socket.receive(["OK", authentication.id, true, ""]);
+        return;
+      }
+      requests++;
+      socket.receive(["AUTH", "initial"]);
+      socket.receive(["OK", sourceEvent.id, false, "auth-required: retry"]);
+      if (requests === 1) socket.receive(["AUTH", "changed"]);
+    };
+    await expect(
+      publishToRelay(sourceEvent, "wss://nos.lol", signal(), auth)
+    ).resolves.toMatchObject({ outcome: "authentication_rejected" });
+    expect(auth).toHaveBeenCalledTimes(1);
+    expect(frames).toBe(1);
+
+    const allowed = vi
+      .fn()
+      .mockImplementationOnce(() => undefined)
+      .mockImplementationOnce(() => {
+        throw new Error("signer changed");
+      });
+    ControlledSocket.handler = (socket, [operation]) => {
+      frames++;
+      if (operation === "AUTH") socket.receive(["OK", authentication.id, true, ""]);
+      else {
+        socket.receive(["AUTH", "initial"]);
+        socket.receive(["OK", sourceEvent.id, false, "auth-required: retry"]);
+      }
+    };
+    await expect(
+      publishToRelay(sourceEvent, "wss://nos.lol", signal(), auth, allowed)
+    ).resolves.toMatchObject({ outcome: "unknown" });
+    expect(allowed).toHaveBeenCalledTimes(2);
+    expect(frames).toBe(3);
   });
 
   it("requires an exact OK and distinguishes rejection, authentication, timeout and partial results", async () => {
@@ -413,5 +760,110 @@ describe("bounded relay I/O", () => {
       "authentication_required",
       "timeout",
     ]);
+  });
+});
+
+describe("scoped application contract", () => {
+  const requestRoles = ["public_inbox", "public_outbox"];
+  const sample = (sources: SignedEvent[] = [], deletions: SignedEvent[] = []): SourceEvidence => ({
+    sources,
+    deletions,
+    completeHosts: 2,
+    deletedKinds: new Map(deletions.length ? [[10002, deletions]] : []),
+  });
+
+  it("binds first-time consent to a signed sample without a modern source or deletion", async () => {
+    const pubkey = fixtureAccounts.legacy;
+    const input = { pubkey, roles: requestRoles, allow_create: true };
+    const plan = optimizationSchema.parse(await optimize(input));
+    const legacy = fixtureLegacy(pubkey);
+    expect(() => groupSigningTemplates(plan, input, sample([legacy]), false, now)).toThrow(
+      "explicit consent"
+    );
+    expect(() =>
+      groupSigningTemplates(plan, input, sample([legacy], [fixtureDeletion(pubkey)]), true, now)
+    ).toThrow("signed source evidence");
+    const modern = signFixture({ ...sourceEvent, pubkey });
+    expect(() => groupSigningTemplates(plan, input, sample([legacy, modern]), true, now)).toThrow(
+      "signed source evidence"
+    );
+    expect(() =>
+      groupSigningTemplates(plan, input, { ...sample([legacy]), completeHosts: 1 }, true, now)
+    ).toThrow("Fresh relay evidence");
+    expect(groupSigningTemplates(plan, input, sample([legacy]), true, now)).toMatchObject([
+      { kind: 10002, pubkey, content: "" },
+    ]);
+  });
+
+  it("requires matching signed deletion proof and an admissible restoration timestamp", async () => {
+    const pubkey = fixtureAccounts.deleted;
+    const input = { pubkey, roles: requestRoles, allow_recreate: true };
+    const deletion = fixtureDeletion(pubkey);
+    const plan = optimizationSchema.parse(await optimize(input));
+    expect(() => groupSigningTemplates(plan, input, sample([], [deletion]), false, now)).toThrow(
+      "explicit consent"
+    );
+    expect(() => groupSigningTemplates(plan, input, sample(), true, now)).toThrow(
+      "signed source evidence"
+    );
+    expect(() =>
+      groupSigningTemplates(plan, input, sample([], [deletion]), true, deletion.created_at)
+    ).toThrow("source timestamp");
+    expect(
+      groupSigningTemplates(plan, input, sample([], [deletion]), true, now)[0]?.created_at
+    ).toBe(now);
+  });
+
+  it("rejects a blocked target and a group incorrectly taken from an aggregate", async () => {
+    const pubkey = fixtureAccounts.legacy;
+    const input = { pubkey, roles: requestRoles, allow_create: true };
+    const plan = optimizationSchema.parse(await optimize(input));
+    const blocked = signFixture({
+      ...sourceEvent,
+      pubkey,
+      kind: 10006,
+      tags: [["relay", nextRelay]],
+    });
+    expect(() => groupSigningTemplates(plan, input, sample([blocked]), true, now)).toThrow(
+      "blocklist"
+    );
+    expect(() =>
+      groupSigningTemplates(plan, { ...input, roles: ["public_inbox"] }, sample(), true, now)
+    ).toThrow("scope");
+    const failed = structuredClone(plan);
+    failed.proposal.event_groups![0]!.constraints_satisfied = false;
+    expect(() => groupSigningTemplates(failed, input, sample(), true, now)).toThrow("validate");
+  });
+
+  it("keeps paths distinct for publication without letting one host satisfy source quorum twice", async () => {
+    const cfg = await configuration();
+    const plan = await ready();
+    plan.proposal.public_relays!.tags = [
+      ["r", "wss://relay.example.com/one", "write"],
+      ["r", "wss://relay.example.com/two", "write"],
+      ["r", "wss://relay.example.com/two", "write"],
+    ];
+    const routes = relayTargets(cfg, plan, [
+      "wss://relay.example.com/one",
+      "wss://relay.example.com/two",
+    ]);
+    expect(routes.byKind[10002]).toEqual(
+      expect.arrayContaining(["wss://relay.example.com/one", "wss://relay.example.com/two"])
+    );
+    expect(routes.byKind[10002]).toHaveLength(5);
+    expect(
+      routes.sources.filter((url) => new URL(url).hostname === "relay.example.com")
+    ).toHaveLength(1);
+  });
+
+  it("uses a positive signed modern observation and keeps an indexed modern list when only a legacy event is returned", async () => {
+    const pubkey = fixtureAccounts.legacy;
+    const cfg = configurationSchema.parse(await fixture(`/api/v1/profiles/${pubkey}/relay-config`));
+    const config = { ...cfg, sources: cfg.sources ?? [] };
+    const modern = signFixture({ ...sourceEvent, pubkey, tags: [] });
+    expect(accountConfigurationState(config).status).toBe("Legacy public configuration");
+    const projected = projectPublicSample(config, sample([modern, fixtureLegacy(pubkey)]));
+    expect(accountConfigurationState(projected).status).toBe("Published list is empty");
+    expect(projectPublicSample(projected, sample([fixtureLegacy(pubkey)]))).toBe(projected);
   });
 });

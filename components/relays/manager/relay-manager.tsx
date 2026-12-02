@@ -12,23 +12,41 @@ import { Input } from "@/components/ui/input";
 import { Pill } from "@/components/ui/pill";
 import { SectionCard } from "@/components/ui/section-card";
 import { getRelayManagerProfile, relayManagerApi } from "@/lib/api/endpoints/relay-manager";
-import type { RelayPreset, RelayRole } from "@/lib/api/schemas/relay-manager";
+import {
+  optimizeRequestSchema,
+  type RelayConfig,
+  type RelayPreset,
+  type RelayRole,
+} from "@/lib/api/schemas/relay-manager";
 import { browserSigner, nip07Signer } from "@/lib/nostr/browser-signer";
 import { hexToNpub } from "@/lib/nostr/nip19";
-import { proposalEvents, relayTargets, roleCanOptimize } from "@/lib/relays/manager/apply";
+import { accountConfigurationState, projectPublicSample } from "@/lib/relays/manager/account-state";
+import {
+  proposalEvents,
+  refreshSourceEvidence,
+  relayTargets,
+  roleCanOptimize,
+} from "@/lib/relays/manager/apply";
+import { draftChanges, proposedDraft } from "@/lib/relays/manager/draft";
 import { endpoints, optimizationRequest, type Drafts } from "@/lib/relays/manager/constraints";
 import {
   accountKey,
   normalizeRelayEndpoint,
   relayManagerHref,
 } from "@/lib/relays/manager/identity";
-import { dateLabel, presets, roleLabel } from "@/lib/relays/manager/presentation";
+import {
+  configurationListLabel,
+  dateLabel,
+  presets,
+  roleLabel,
+} from "@/lib/relays/manager/presentation";
 
-import { ConstraintsForm, selectClass } from "./constraints-form";
+import { ConstraintsForm } from "./constraints-form";
 import { Recommendations, RoleRankings, type CandidateAction } from "./relay-candidates";
-import { Configuration, Findings } from "./relay-configuration";
+import { Configuration, CurrentConfiguration, Findings } from "./relay-configuration";
+import { RelayDraftEditor, type Editor } from "./relay-draft-editor";
 import { ProposalComparison } from "./relay-proposal";
-import { PublicationResults } from "./relay-publication";
+import { PublicationHistory, PublicationResults } from "./relay-publication";
 import { useRelayData } from "./use-relay-data";
 import { useRelayWorkflow, type ConnectedSigner } from "./use-relay-workflow";
 
@@ -156,6 +174,7 @@ export function RelayManager() {
   }
 
   function signerLost() {
+    workRef.current?.abort();
     setSigner(undefined);
     setSignerError(
       "The browser signer disconnected or switched accounts. Connect it again to manage this configuration."
@@ -165,64 +184,31 @@ export function RelayManager() {
   const owner = pubkey && signer?.pubkey === pubkey ? signer : undefined;
   return (
     <>
-      <div className={`${panel} ${pubkey ? "space-y-4" : "space-y-6"}`}>
-        {!pubkey ? (
+      {!pubkey ? (
+        <div className={`${panel} space-y-5`}>
           <div className="max-w-2xl space-y-2">
-            <h2 className={title}>Find the right relays for your account</h2>
+            <h2 className={title}>Manage your account’s relays</h2>
             <p className="text-ink-muted text-sm leading-relaxed">
-              Inspect public relay lists, compare role-specific suggestions, and review a
-              configuration before signing it with your browser extension.
+              Connect your signer to manage your own configuration, or inspect any public account.
             </p>
           </div>
-        ) : null}
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)]">
-          <AccountLookup key={pubkey} pubkey={pubkey} select={select} />
-          <div className="space-y-2">
-            <p className="text-ink-soft text-sm font-medium">Browser signer</p>
-            <div className="flex flex-wrap items-center gap-2">
-              {signer ? (
-                <>
-                  <Pill tone={owner ? "entity" : "neutral"}>
-                    {owner ? "Connected · can manage" : "Connected to another account"}
-                  </Pill>
-                  {!owner ? (
-                    <Button variant="secondary" size="sm" onClick={() => select(signer.pubkey)}>
-                      Inspect signer account
-                    </Button>
-                  ) : null}
-                  <Button variant="secondary" size="sm" onClick={disconnect}>
-                    Disconnect
-                  </Button>
-                </>
-              ) : (
-                <Button variant="secondary" disabled={signerBusy} onClick={connect}>
-                  {signerBusy ? "Connecting…" : "Connect a signer"}
-                </Button>
-              )}
-              {pubkey ? (
-                <Button variant="ghost" size="sm" onClick={() => select()}>
-                  Clear account
-                </Button>
-              ) : null}
-            </div>
-            {signerError ? (
-              <p role="alert" className="text-ink-muted text-sm">
-                {signerError}
-              </p>
-            ) : null}
-            {pubkey && !owner ? (
-              <p className="text-ink-muted text-xs">
-                Public inspection is read-only. You can preview changes.
-              </p>
-            ) : null}
+          <div className="grid items-end gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
+            <AccountLookup pubkey={pubkey} select={select} />
+            <Button
+              variant="secondary"
+              disabled={signerBusy}
+              onClick={signer ? () => select(signer.pubkey) : connect}
+            >
+              {signer ? "Inspect signer account" : signerBusy ? "Connecting…" : "Connect a signer"}
+            </Button>
           </div>
+          {signerError || rawAccount ? (
+            <p role="alert" className="text-ink-muted text-sm">
+              {signerError || "The shared link does not contain a valid public account key."}
+            </p>
+          ) : null}
         </div>
-        {rawAccount && !pubkey ? (
-          <p role="alert" className="text-ink-muted text-sm">
-            The shared link does not contain a valid public account key.
-          </p>
-        ) : null}
-      </div>
+      ) : null}
       {roles.error ? (
         <p className="text-ink-muted text-sm">
           {roles.error}{" "}
@@ -232,16 +218,29 @@ export function RelayManager() {
         </p>
       ) : null}
       {pubkey ? (
-        <AccountWorkspace
-          key={pubkey}
-          pubkey={pubkey}
-          owner={owner}
-          roles={roles.data?.roles ?? []}
-          workRef={workRef}
-          onSignerLost={signerLost}
-          relay={relay}
-          roleLoading={roles.loading}
-        />
+        <>
+          <AccountWorkspace
+            key={pubkey}
+            pubkey={pubkey}
+            owner={owner}
+            roles={roles.data?.roles ?? []}
+            workRef={workRef}
+            onSignerLost={signerLost}
+            connectSigner={connect}
+            signerBusy={signerBusy}
+            connectedPubkey={signer?.pubkey}
+            disconnectSigner={disconnect}
+            signerError={signerError}
+            inspectSigner={signer ? () => select(signer.pubkey) : undefined}
+            relay={relay}
+          />
+          <Disclosure title="Switch account">
+            <AccountLookup key={pubkey} pubkey={pubkey} select={select} />
+            <Button variant="ghost" size="sm" onClick={() => select()}>
+              Clear account
+            </Button>
+          </Disclosure>
+        </>
       ) : (
         <SectionCard
           title="Explore role rankings"
@@ -266,7 +265,12 @@ function AccountWorkspace({
   workRef,
   onSignerLost,
   relay,
-  roleLoading,
+  connectSigner,
+  signerBusy,
+  connectedPubkey,
+  disconnectSigner,
+  signerError,
+  inspectSigner,
 }: {
   pubkey: string;
   owner?: ConnectedSigner;
@@ -274,15 +278,24 @@ function AccountWorkspace({
   workRef: RefObject<AbortController | undefined>;
   onSignerLost: () => void;
   relay?: string;
-  roleLoading: boolean;
+  connectSigner: () => void;
+  signerBusy: boolean;
+  connectedPubkey?: string;
+  disconnectSigner: () => void;
+  signerError: string;
+  inspectSigner?: () => void;
 }) {
   const [revision, setRevision] = useState(0);
   const [recommendationRevision, setRecommendationRevision] = useState(0);
   const [preset, setPreset] = useState<RelayPreset>("balanced");
   const [selected, setSelected] = useState<string[]>();
   const [drafts, setDrafts] = useState<Drafts>({ global: {}, byRole: {} });
-  const [allowCreate, setCreate] = useState(false);
-  const [allowRecreate, setRecreate] = useState(false);
+  const [stage, setStage] = useState<"strategy" | "editor">();
+  const [authFor, setAuthFor] = useState<string>();
+  const [consentFor, setConsentFor] = useState<number>();
+  const workTitle = useRef<HTMLHeadingElement>(null);
+  const [editorSeed, setEditorSeed] = useState<Editor>();
+  const [loadEvidence, setLoadEvidence] = useState(false);
   const [candidateNotice, setCandidateNotice] = useState("");
   const loadConfig = useCallback(
     (signal: AbortSignal) => relayManagerApi.config(pubkey, signal),
@@ -301,20 +314,46 @@ function AccountWorkspace({
     [pubkey, preset]
   );
   const config = useRelayData(loadConfig, revision);
-  const profile = useRelayData(loadProfile);
-  const diagnostics = useRelayData(loadDiagnostics, revision);
-  const recommendations = useRelayData(loadRecommendations, recommendationRevision);
-  const available = roles.filter((role) => roleCanOptimize(role.role));
-  const selection =
-    selected ?? available.filter((role) => role.optimized_by_default).map((role) => role.role);
   const reload = () => {
     setRevision((value) => value + 1);
     setRecommendationRevision((value) => value + 1);
   };
   const workflow = useRelayWorkflow({ pubkey, owner, workRef, reload, onSignerLost });
+  const [sampleRequested, setSampleRequested] = useState(false);
+  const [sampleRevision, setSampleRevision] = useState(0);
+  const loadPublicSample = useCallback(
+    async (signal: AbortSignal) => {
+      if (!config.data) return;
+      const evidence = await refreshSourceEvidence(config.data, { pubkey }, signal, {
+        inspectPublic: true,
+      });
+      return { evidence, checkedAt: Date.now() };
+    },
+    [config.data, pubkey]
+  );
+  const indexedNeedsCheck =
+    config.data?.account.modern_public === "missing" ||
+    config.data?.public_configuration?.next_operation === "refresh" ||
+    config.data?.sources.some(({ kind, requires_refresh }) => kind === 10002 && requires_refresh);
+  const autoCheck = Boolean(owner && indexedNeedsCheck) || Boolean(workflow.published.length);
+  const publicSample = useRelayData(
+    config.data && (sampleRequested || autoCheck) ? loadPublicSample : undefined,
+    sampleRevision
+  );
+  const profile = useRelayData(loadProfile);
+  const diagnostics = useRelayData(loadDiagnostics, revision);
+  const recommendations = useRelayData(
+    loadEvidence ? loadRecommendations : undefined,
+    recommendationRevision
+  );
+  const available = roles.filter((role) => roleCanOptimize(role.role));
+  const selection =
+    selected ??
+    available
+      .filter((role) => role.role === "public_inbox" || role.role === "public_outbox")
+      .map((role) => role.role);
   const busy = Boolean(workflow.busy);
   const editingLocked = busy || Boolean(workflow.published.length);
-  const snapshot = config.data?.account;
   const identity = profile.data ?? { pubkey };
   const npub = hexToNpub(pubkey) ?? pubkey;
   const displayName = profile.data ? profileLabel(identity) : "Public account";
@@ -350,11 +389,20 @@ function AccountWorkspace({
         selection,
         preset,
         drafts,
-        Boolean(owner && allowCreate),
-        Boolean(owner && allowRecreate)
+        state?.scope === "creation" ||
+          Boolean(
+            data?.public_configuration &&
+            selection.some(
+              (role) =>
+                !role.startsWith("public_") &&
+                currentData?.account.roles.find((entry) => entry.role === role)?.availability ===
+                  "missing"
+            )
+          ),
+        state?.scope === "recreation" || selection.some(canRestore)
       );
       setCandidateNotice("");
-      void workflow.optimize(request);
+      void workflow.optimize(withObservedSources(request));
     } catch (error) {
       workflow.reportError(
         error instanceof Error ? error.message : "Review the optimization constraints."
@@ -362,38 +410,152 @@ function AccountWorkspace({
     }
   }
 
+  function withObservedSources(request: ReturnType<typeof optimizationRequest>) {
+    if (!observed || currentData === data) return request;
+    const { evidence } = observed;
+    return {
+      ...request,
+      source_events: data?.blocklist
+        ? (evidence.candidates ?? evidence.sources)
+        : data?.public_configuration
+          ? evidence.sources
+          : evidence.sources.filter(({ kind }) => kind !== 3),
+      ...(data?.public_configuration && evidence.deletions.length
+        ? { deletion_events: evidence.deletions }
+        : {}),
+    };
+  }
+
+  function previewDraft(editor: Editor) {
+    if (!data?.public_configuration || !currentData) return;
+    try {
+      const roles = draftChanges(editor.draft, currentData);
+      const request = optimizationRequest(
+        pubkey,
+        roles,
+        preset,
+        drafts,
+        state?.scope === "creation" ||
+          roles.some(
+            (role) =>
+              !role.startsWith("public_") &&
+              currentData.account.roles.find((entry) => entry.role === role)?.availability ===
+                "missing"
+          ),
+        state?.scope === "recreation"
+      );
+      const desired_relays = Object.fromEntries(roles.map((role) => [role, editor.draft[role]]));
+      const base = optimizeRequestSchema.parse(request);
+      const by_role = { ...base.constraints?.by_role };
+      for (const role of roles) {
+        by_role[role] = {
+          ...by_role[role],
+          ...(editor.pinned.length
+            ? {
+                pinned: [
+                  ...new Set([
+                    ...(by_role[role]?.pinned ?? base.constraints?.global?.pinned ?? []),
+                    ...editor.pinned.filter((url) => editor.draft[role].includes(url)),
+                  ]),
+                ],
+              }
+            : {}),
+          ...(editor.excluded.length
+            ? {
+                excluded: [...new Set([...(by_role[role]?.excluded ?? []), ...editor.excluded])],
+              }
+            : {}),
+        };
+      }
+      setEditorSeed(editor);
+      void workflow.optimize(
+        withObservedSources(
+          optimizeRequestSchema.parse({
+            ...base,
+            constraints: { ...base.constraints, by_role },
+            desired_relays,
+          })
+        )
+      );
+    } catch (error) {
+      workflow.reportError(
+        error instanceof Error ? error.message : "The draft could not be validated."
+      );
+    }
+  }
+
+  function canRestore(role: string) {
+    return Boolean(
+      currentData?.public_configuration &&
+      currentData.sources.some(
+        ({ kind, status }) =>
+          status === "deleted" &&
+          available.some((item) => item.role === role && item.kinds.includes(kind))
+      )
+    );
+  }
+
   const data = config.data;
-  const selectedKinds = available
-    .filter((role) => selection.includes(role.role))
-    .flatMap((role) => role.kinds);
-  const selectedConfig = snapshot?.roles.filter((role) => selection.includes(role.role));
-  const canPreviewCreation =
-    selectedConfig?.some((role) => role.availability === "missing") ||
-    (snapshot?.modern_public === "missing" && selectedKinds.includes(10002));
-  const canPreviewRecreation = data?.sources.some(
-    (source) => source.status === "deleted" && selectedKinds.includes(source.kind)
+  const observed =
+    (publicSample.data?.checkedAt ?? 0) >= (workflow.observed?.checkedAt ?? 0)
+      ? publicSample.data
+      : workflow.observed;
+  const previous = observed === publicSample.data ? workflow.observed : publicSample.data;
+  const currentData = [previous, observed].reduce<RelayConfig | undefined>(
+    (current, sample) =>
+      current && sample ? projectPublicSample(current, sample.evidence) : current,
+    data
   );
-  const endpointsCount = new Set(
-    snapshot?.roles.flatMap((role) =>
-      role.role !== "blocked" && role.role !== "blossom" && role.availability !== "client_side"
-        ? role.relays.map((relay) => relay.url)
-        : []
-    )
-  ).size;
-  const missingRoles = snapshot?.roles.filter(
-    (role) =>
-      available.some((item) => item.role === role.role && item.optimized_by_default) &&
-      role.availability === "missing"
-  );
-  const issues = diagnostics.data?.findings?.filter(
-    (finding) => finding.severity === "critical" || finding.severity === "warning"
-  );
+  const fromSample = currentData !== data;
+  const state = currentData ? accountConfigurationState(currentData) : undefined;
+  const needsSetup = Boolean(state && state.scope !== "replacement");
   const needsRefresh =
     data?.sources.some((source) => source.requires_refresh) ||
-    snapshot?.roles.some((role) => role.truncated);
+    data?.account.roles.some((role) => role.truncated);
   const proposal = workflow.proposal;
+  const groups = proposal?.plan.proposal.event_groups ?? [];
+  const requiresConsent = groups.some(
+    (group) => group.operation === "creation" || group.operation === "recreation"
+  );
+  const eligibleGroups = groups.filter(
+    (group) =>
+      (group.status === "unchanged" && group.operation === "unchanged") ||
+      (group.structurally_valid &&
+        group.constraints_satisfied &&
+        !group.blocking_reasons?.length &&
+        ["ready_for_source_check", "owner_review_required"].includes(group.status))
+  );
+  const canCheck = Boolean(
+    proposal &&
+    (groups.length
+      ? proposal.plan.constraints_satisfied &&
+        (eligibleGroups.length === groups.length ||
+          groups.some((group) => group.status === "source_refresh_required")) &&
+        groups.some((group) => group.operation !== "unchanged")
+      : !proposal.plan.proposal.requires_review &&
+        proposal.plan.constraints_satisfied &&
+        (proposalEvents(proposal.plan).length > 0 || proposal.plan.proposal.requires_refresh))
+  );
+  const discussedTargets =
+    proposal && data ? (workflow.review?.targets ?? relayTargets(data, proposal.plan)) : undefined;
+  const authFingerprint = discussedTargets ? JSON.stringify(discussedTargets) : undefined;
+  const authConsent = authFor !== undefined && authFor === authFingerprint;
+  const consent = consentFor !== undefined && consentFor === workflow.review?.expiresAt;
+
+  const hasOutcome = workflow.published.length > 0;
+  useEffect(() => {
+    if (proposal || stage || hasOutcome) workTitle.current?.focus();
+  }, [proposal, stage, hasOutcome]);
+
   const recommendationPlan =
     recommendations.data?.pubkey === pubkey ? recommendations.data : undefined;
+
+  function checkSignedLists() {
+    if (busy) return;
+    if (!hasOutcome) workflow.invalidate();
+    setSampleRequested(true);
+    setSampleRevision((value) => value + 1);
+  }
 
   return (
     <>
@@ -413,17 +575,28 @@ function AccountWorkspace({
               </Link>
             </div>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={busy || config.loading}
-            onClick={() => {
-              if (!workflow.published.length) workflow.invalidate();
-              reload();
-            }}
-          >
-            Refresh configuration
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy || config.loading}
+              onClick={() => {
+                if (!workflow.published.length) workflow.invalidate();
+                reload();
+              }}
+            >
+              Refresh configuration
+            </Button>
+            {connectedPubkey ? (
+              <Button variant="ghost" size="sm" onClick={disconnectSigner}>
+                Disconnect signer
+              </Button>
+            ) : (
+              <Button variant="secondary" size="sm" disabled={signerBusy} onClick={connectSigner}>
+                {signerBusy ? "Connecting…" : "Connect a signer"}
+              </Button>
+            )}
+          </div>
         </div>
         <div className="flex flex-wrap gap-2" aria-live="polite">
           {data ? (
@@ -435,8 +608,14 @@ function AccountWorkspace({
           ) : null}
           {!profile.loading && !profile.data ? <Pill>Profile metadata unavailable</Pill> : null}
           {needsRefresh ? <Pill>Stale or incomplete sources</Pill> : null}
+          {fromSample ? <Pill tone="freshness">Signed relay evidence · index pending</Pill> : null}
           {owner ? <Pill tone="entity">Signer owns this account</Pill> : <Pill>Read-only</Pill>}
         </div>
+        {signerError ? (
+          <p role="alert" className="text-ink-muted text-sm">
+            {signerError}
+          </p>
+        ) : null}
         {config.error ? (
           <p role="alert" className="text-ink-muted text-sm">
             {config.error}{" "}
@@ -446,335 +625,518 @@ function AccountWorkspace({
           </p>
         ) : null}
         {!data && config.loading ? <ManagerSkeleton /> : null}
-        {snapshot ? (
-          <dl className="border-edge grid grid-cols-2 gap-3 border-t pt-4 sm:grid-cols-4">
-            <div>
-              <dt className="text-ink-muted text-xs">Configured endpoints</dt>
-              <dd className="text-ink text-2xl font-semibold tabular-nums">{endpointsCount}</dd>
+        {state ? (
+          <div className="border-edge space-y-3 border-t pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-ink font-semibold">{state.status}</p>
+                <p className="text-ink-muted text-sm">{state.description}</p>
+                {"historicalWarning" in state && state.historicalWarning ? (
+                  <p className="text-ink-muted text-xs">{state.historicalWarning}</p>
+                ) : null}
+              </div>
+              {!stage && !hasOutcome ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    disabled={publicSample.loading && Boolean(indexedNeedsCheck)}
+                    onClick={() => setStage("strategy")}
+                  >
+                    {state.action}
+                  </Button>
+                  {state.scope !== "recreation" ? (
+                    <Button
+                      variant="secondary"
+                      disabled={publicSample.loading && Boolean(indexedNeedsCheck)}
+                      onClick={() => {
+                        setEditorSeed(undefined);
+                        setStage("editor");
+                      }}
+                    >
+                      {state.status === "Legacy public configuration"
+                        ? "Keep or edit legacy relays"
+                        : needsSetup
+                          ? "Set up manually"
+                          : "Edit configuration"}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
-            <div>
-              <dt className="text-ink-muted text-xs">Public relay list</dt>
-              <dd className="text-ink mt-1 text-sm font-medium">
-                {snapshot.modern_public === "empty"
-                  ? "Explicitly empty"
-                  : snapshot.modern_public === "present"
-                    ? "NIP-65 configured"
-                    : snapshot.legacy_public === "present"
-                      ? "Legacy fallback"
-                      : "Missing"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-ink-muted text-xs">Missing common roles</dt>
-              <dd className="text-ink text-2xl font-semibold tabular-nums">
-                {roleLoading ? "…" : (missingRoles?.length ?? 0)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-ink-muted text-xs">Diagnostic findings</dt>
-              <dd className="text-ink text-2xl font-semibold tabular-nums">
-                {diagnostics.data ? (issues?.length ?? 0) : "—"}
-              </dd>
-            </div>
-          </dl>
-        ) : null}
-        {snapshot?.roles.every((role) => role.availability === "missing") ? (
-          <p className="text-ink-muted text-sm">
-            The index has no relay lists for this account. The public key may be new or outside the
-            index.
-          </p>
+            {connectedPubkey && !owner ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-ink-muted text-xs">
+                  Connected to another account ·{" "}
+                  {truncateIdentifier(hexToNpub(connectedPubkey) ?? connectedPubkey, "npub")}
+                </p>
+                {inspectSigner ? (
+                  <Button variant="ghost" size="sm" onClick={inspectSigner}>
+                    Inspect signer account
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         ) : null}
       </header>
 
       {data ? (
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-          <section className={`${panel} space-y-5`} aria-labelledby="optimize-title">
-            <div className="space-y-2">
-              <h2 id="optimize-title" className={title}>
-                Optimize configuration
-              </h2>
-              <p className="text-ink-muted text-sm">
-                Preview a complementary set based on public neighborhood overlap, role capability,
-                and reliability.
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          <section className={`${panel} space-y-4`} aria-labelledby="current-title">
+            <h2 className={title} id="current-title">
+              Current configuration
+            </h2>
+            {publicSample.loading || observed || publicSample.error ? (
+              <p className="text-ink-muted text-xs" role="status">
+                {publicSample.loading
+                  ? "Checking signed public relay lists…"
+                  : publicSample.error
+                    ? publicSample.error
+                    : fromSample
+                      ? `Signed public evidence · ${observed?.evidence.completeHosts ?? 0} relay hosts completed the sample.`
+                      : (observed?.evidence.completeHosts ?? 0) >= 2
+                        ? "The sampled relays returned no additional signed public configuration."
+                        : "The relay sample could not complete. Try again to check the published lists."}
               </p>
-            </div>
-            <form onSubmit={optimize} noValidate>
-              <fieldset disabled={editingLocked} className="space-y-4 disabled:opacity-65">
-                <label className="text-ink-soft block max-w-sm space-y-1 text-sm">
-                  Optimization preset
-                  <select
-                    value={preset}
-                    className={selectClass}
-                    onChange={(event) => {
-                      setPreset(event.target.value as RelayPreset);
+            ) : null}
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy || config.loading || publicSample.loading}
+              onClick={checkSignedLists}
+            >
+              Check signed public lists
+            </Button>
+            <CurrentConfiguration config={currentData ?? data} />
+            <Disclosure
+              title="Other lists and relay evidence"
+              description="Favorites, blocked relays, custom sets, Blossom and source details"
+            >
+              <Configuration config={currentData ?? data} roles={roles} drafts={drafts} />
+            </Disclosure>
+          </section>
+
+          {stage || workflow.published.length ? (
+            <section className={`${panel} scroll-mt-24 space-y-4`} aria-labelledby="optimize-title">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="optimize-title" tabIndex={-1} ref={workTitle} className={title}>
+                  {workflow.published.length
+                    ? "Publication outcome"
+                    : proposal
+                      ? "Review changes"
+                      : stage === "editor"
+                        ? "Edit relay draft"
+                        : "Choose a strategy"}
+                </h2>
+                {!workflow.published.length ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
                       workflow.invalidate();
+                      setStage(undefined);
                     }}
                   >
-                    {Object.entries(presets).map(([key, value]) => (
-                      <option value={key} key={key}>
-                        {value.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <p className="text-ink-muted text-sm">{presets[preset].description}</p>
-                <Disclosure
-                  title="Roles to optimize"
-                  description={
-                    selection.map(roleLabel).join(", ") || "Choose role lists to include."
-                  }
+                    Back to configuration
+                  </Button>
+                ) : null}
+              </div>
+              {stage === "strategy" && !proposal && !workflow.published.length ? (
+                <form onSubmit={optimize} noValidate>
+                  <fieldset disabled={editingLocked} className="space-y-4 disabled:opacity-65">
+                    <legend className="sr-only">Optimization strategy</legend>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {Object.entries(presets).map(([key, value]) => (
+                        <label
+                          key={key}
+                          className="border-edge has-checked:border-accent-soft has-checked:bg-surface-raised flex cursor-pointer gap-2 rounded-xl border p-3"
+                        >
+                          <input
+                            type="radio"
+                            name="relay-strategy"
+                            className="accent-accent mt-1 size-4 shrink-0"
+                            checked={preset === key}
+                            onChange={() => setPreset(key as RelayPreset)}
+                          />
+                          <span className="space-y-1">
+                            <span className="text-ink block text-sm font-medium">
+                              {value.label}
+                            </span>
+                            <span className="text-ink-muted block text-xs">
+                              {value.description}
+                            </span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    <Disclosure
+                      title="Roles to optimize"
+                      description={
+                        selection.map(roleLabel).join(", ") || "Choose role lists to include."
+                      }
+                    >
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {available.map((role) => (
+                          <label
+                            className="text-ink-soft flex items-center gap-2 py-1.5 text-sm"
+                            key={role.role}
+                          >
+                            <input
+                              type="checkbox"
+                              className={checkbox}
+                              checked={selection.includes(role.role)}
+                              onChange={(event) => {
+                                setSelected(
+                                  event.target.checked
+                                    ? [...selection, role.role]
+                                    : selection.filter((item) => item !== role.role)
+                                );
+                                workflow.invalidate();
+                              }}
+                            />{" "}
+                            {roleLabel(role.role)}
+                            {canRestore(role.role) && !role.role.startsWith("public_") ? (
+                              <span className="text-ink-muted text-xs">
+                                (deleted · restoration)
+                              </span>
+                            ) : data.account.roles.find((entry) => entry.role === role.role)
+                                ?.availability === "missing" && !role.role.startsWith("public_") ? (
+                              <span className="text-ink-muted text-xs">(optional · no list)</span>
+                            ) : null}
+                          </label>
+                        ))}
+                      </div>
+                      <p className="text-ink-muted mt-2 text-xs">
+                        Inbox and outbox share one published list. Marmot can also use its outbox.
+                      </p>
+                    </Disclosure>
+                    <ConstraintsForm
+                      roles={available}
+                      preset={preset}
+                      drafts={drafts}
+                      onChange={updateDrafts}
+                    />
+
+                    <Button
+                      className="w-full sm:w-auto"
+                      type="submit"
+                      disabled={!selection.length || config.loading}
+                    >
+                      {needsSetup ? "Preview relay configuration" : "Get recommendations"}
+                    </Button>
+                  </fieldset>
+                </form>
+              ) : null}
+              {stage === "editor" && !proposal && !workflow.published.length ? (
+                <RelayDraftEditor
+                  config={currentData ?? data}
+                  seed={editorSeed}
+                  busy={busy}
+                  canValidate={Boolean(data.public_configuration)}
+                  onPreview={previewDraft}
+                />
+              ) : null}
+              {workflow.busy || workflow.notice || candidateNotice ? (
+                <p role="status" className="text-ink-soft text-sm">
+                  {workflow.busy || workflow.notice || candidateNotice}
+                </p>
+              ) : null}
+              {workflow.error ? (
+                <p role="alert" className="text-ink-soft border-edge rounded-xl border p-3 text-sm">
+                  {workflow.error}
+                </p>
+              ) : null}
+
+              {workflow.published.length ? (
+                <div className="border-edge space-y-3 border-t pt-4">
+                  <PublicationResults
+                    entries={workflow.published}
+                    config={data}
+                    canRetry={workflow.canRetry}
+                    additional={workflow.additionalDestinations(data)}
+                    retryBlocked={!workflow.canRetry}
+                    busy={busy}
+                    retry={() => void workflow.retryPublication()}
+                    addDestination={(id, url) => void workflow.retryPublication({ id, url })}
+                    verify={workflow.reverify}
+                    close={workflow.closePublication}
+                  />
+                </div>
+              ) : null}
+
+              {proposal && !workflow.published.length ? (
+                <section
+                  className="border-edge space-y-4 border-t pt-5"
+                  aria-labelledby="proposal-title"
                 >
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {available.map((role) => (
-                      <label
-                        className="text-ink-soft flex items-center gap-2 py-1.5 text-sm"
-                        key={role.role}
+                  <h3 id="proposal-title" className={title}>
+                    Proposed configuration
+                  </h3>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => {
+                        setEditorSeed({
+                          draft: proposedDraft(proposal.plan, currentData ?? data),
+                          pinned: [],
+                          excluded: [],
+                        });
+                        workflow.invalidate();
+                        setStage("editor");
+                      }}
+                    >
+                      Edit proposed relays
+                    </Button>
+                    <Button variant="ghost" size="sm" disabled={busy} onClick={workflow.invalidate}>
+                      Change {stage === "editor" ? "draft" : "strategy"}
+                    </Button>
+                  </div>
+                  {canCheck && owner ? (
+                    <a
+                      className="text-link inline-flex min-h-11 items-center text-sm underline sm:hidden"
+                      href="#relay-apply"
+                    >
+                      Go to application review
+                    </a>
+                  ) : null}
+                  <ProposalComparison
+                    config={currentData ?? data}
+                    plan={proposal.plan}
+                    sources={proposal.evidence?.sources}
+                    evidence={recommendationPlan}
+                    addCandidate={addCandidate}
+                  />
+                  {!groups.length && proposal.plan.proposal.requires_review ? (
+                    <div className="border-edge space-y-2 rounded-xl border p-3 text-sm">
+                      <p>
+                        The relay service currently supports replacements only. Check signed public
+                        lists to see whether this account already has a list you can update.
+                      </p>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={busy || publicSample.loading}
+                        onClick={checkSignedLists}
                       >
+                        Check signed sources for this proposal
+                      </Button>
+                    </div>
+                  ) : null}
+                  {eligibleGroups.length > 0 &&
+                  eligibleGroups.length < groups.length &&
+                  eligibleGroups.some((group) => group.status !== "unchanged") ? (
+                    <Button
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        workflow.narrow(eligibleGroups.flatMap((group) => group.requested_roles))
+                      }
+                    >
+                      Review eligible lists only
+                    </Button>
+                  ) : null}
+                  {discussedTargets && canCheck ? (
+                    <Disclosure
+                      title="Relays used to check and publish"
+                      description="Review the destinations before choosing whether to authenticate"
+                    >
+                      <div className="space-y-3 text-sm">
+                        <p className="font-medium">Check current sources</p>
+                        <p className="text-ink-muted text-xs">
+                          The source sample uses known discovery relays and eligible account relays.
+                          Publication prioritizes public outbox members and discovery relays.
+                        </p>
+                        <ul className="space-y-1 break-all">
+                          {discussedTargets.sources.map((url) => (
+                            <li key={url}>{url}</li>
+                          ))}
+                        </ul>
+                        {Object.entries(discussedTargets.byKind).map(([kind, urls]) => (
+                          <div key={kind}>
+                            <p className="font-medium">
+                              Publish {configurationListLabel(Number(kind)).toLowerCase()}
+                            </p>
+                            <ul className="space-y-1 break-all">
+                              {urls.map((url) => (
+                                <li key={url}>{url}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                        {owner ? (
+                          <label className="text-ink-soft flex items-start gap-2">
+                            <input
+                              type="checkbox"
+                              className={checkbox}
+                              disabled={busy}
+                              checked={authConsent}
+                              onChange={(event) =>
+                                setAuthFor(event.target.checked ? authFingerprint : undefined)
+                              }
+                            />
+                            Allow my signer to authenticate if a listed relay requires it. This
+                            shares my public key with that relay.
+                          </label>
+                        ) : null}
+                      </div>
+                    </Disclosure>
+                  ) : null}
+                  <div id="relay-apply" className="scroll-mt-24" />
+                  {workflow.review && requiresConsent ? (
+                    <div className="border-edge space-y-3 rounded-xl border p-3">
+                      <p className="text-ink-muted text-sm">
+                        Discovery checked {workflow.review.proposal.evidence?.completeHosts} relay
+                        hosts. Other relays may have additional copies.
+                      </p>
+                      <ul className="space-y-1 text-sm">
+                        {groups
+                          .filter(
+                            (group) =>
+                              group.operation === "creation" || group.operation === "recreation"
+                          )
+                          .map((group) => (
+                            <li key={group.coordinate.kind}>
+                              {group.operation === "recreation" ? "Restore" : "Create"}{" "}
+                              {configurationListLabel(group.coordinate.kind).toLowerCase()}
+                              {group.operation === "recreation"
+                                ? ` · ${group.coordinate.kind}:${truncateIdentifier(group.coordinate.pubkey, "pubkey")}:`
+                                : ""}
+                            </li>
+                          ))}
+                      </ul>
+                      <label className="text-ink-soft flex items-start gap-2 text-sm">
                         <input
                           type="checkbox"
                           className={checkbox}
-                          checked={selection.includes(role.role)}
-                          onChange={(event) => {
-                            setSelected(
-                              event.target.checked
-                                ? [...selection, role.role]
-                                : selection.filter((item) => item !== role.role)
-                            );
-                            workflow.invalidate();
-                          }}
-                        />{" "}
-                        {roleLabel(role.role)}
+                          disabled={busy}
+                          checked={consent}
+                          onChange={(event) =>
+                            setConsentFor(
+                              event.target.checked ? workflow.review?.expiresAt : undefined
+                            )
+                          }
+                        />
+                        I authorize the listed changes after this bounded relay check.
                       </label>
-                    ))}
-                  </div>
-                  <p className="text-ink-muted mt-2 text-xs">
-                    Inbox and outbox share kind 10002. KeyPackage discovery can use the same outbox.
-                  </p>
-                </Disclosure>
-                <ConstraintsForm
-                  roles={available}
-                  preset={preset}
-                  drafts={drafts}
-                  onChange={updateDrafts}
-                />
-                {owner && (canPreviewCreation || canPreviewRecreation) ? (
-                  <Disclosure title="Creation and recreation">
-                    <div className="space-y-3 text-sm">
-                      <p className="text-ink-muted">
-                        Request a separate preview for a first list or a deleted list. These
-                        operations stay on backend review hold.
-                      </p>
-                      {canPreviewCreation ? (
-                        <label className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            className={checkbox}
-                            checked={allowCreate}
-                            onChange={(event) => {
-                              setCreate(event.target.checked);
-                              workflow.invalidate();
-                            }}
-                          />{" "}
-                          Preview creating a missing list
-                        </label>
-                      ) : null}
-                      {canPreviewRecreation ? (
-                        <label className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            className={checkbox}
-                            checked={allowRecreate}
-                            onChange={(event) => {
-                              setRecreate(event.target.checked);
-                              workflow.invalidate();
-                            }}
-                          />{" "}
-                          Preview recreating a deleted list
-                        </label>
-                      ) : null}
                     </div>
-                  </Disclosure>
-                ) : null}
-                <Button
-                  className="w-full sm:w-auto"
-                  type="submit"
-                  disabled={!available.length || config.loading}
-                >
-                  Optimize configuration
-                </Button>
-              </fieldset>
-            </form>
-            {workflow.busy || workflow.notice || candidateNotice ? (
-              <p role="status" className="text-ink-soft text-sm">
-                {workflow.busy || workflow.notice || candidateNotice}
-              </p>
-            ) : null}
-            {workflow.error ? (
-              <p role="alert" className="text-ink-soft border-edge rounded-xl border p-3 text-sm">
-                {workflow.error}
-              </p>
-            ) : null}
-
-            {workflow.published.length ? (
-              <div className="border-edge space-y-3 border-t pt-4">
-                <h3 className={title}>Publication and verification</h3>
-                <PublicationResults
-                  entries={workflow.published}
-                  config={data}
-                  canRetry={Boolean(owner)}
-                  busy={busy}
-                  retry={workflow.retryPublication}
-                  verify={workflow.reverify}
-                  close={workflow.closePublication}
-                />
-              </div>
-            ) : null}
-
-            {proposal && !workflow.published.length ? (
-              <section
-                className="border-edge space-y-4 border-t pt-5"
-                aria-labelledby="proposal-title"
-              >
-                <h3 id="proposal-title" className={title}>
-                  Proposed configuration
-                </h3>
-                <ProposalComparison
-                  config={data}
-                  plan={proposal.plan}
-                  sources={proposal.sources}
-                  evidence={recommendationPlan}
-                  addCandidate={addCandidate}
-                />
-                {proposal.plan.proposal.requires_review ? (
-                  <p className="text-ink-muted text-sm">
-                    This operation requires backend review. Publication becomes available when the
-                    optimizer returns a complete, ready-to-sign replacement.
-                  </p>
-                ) : null}
-                {workflow.review ? (
-                  <div
-                    aria-labelledby="final-review"
-                    className="border-accent-soft space-y-3 rounded-xl border p-4"
-                  >
-                    <h4 id="final-review" className="font-semibold">
-                      Final review
-                    </h4>
-                    <p className="text-ink-muted text-sm">
-                      Account <span className="font-mono break-all">{npub}</span>
-                    </p>
-                    <p className="text-sm">
-                      Replace{" "}
-                      {proposalEvents(workflow.review.proposal.plan)
-                        .map((event) => `kind ${event.kind}`)
-                        .join(", ")}{" "}
-                      for{" "}
-                      {workflow.review.proposal.plan.roles
-                        .map((item) => roleLabel(item.role))
-                        .join(", ")}
-                      .
-                    </p>
-                    <p className="text-ink-muted text-sm">
-                      Changes and warnings are listed above. Only the listed signed events will be
-                      sent to these relays.
-                    </p>
-                    <ul className="space-y-1 font-mono text-xs">
-                      {workflow.review.targets.map((url) => (
-                        <li className="break-all" key={url}>
-                          {url}
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="text-ink-muted text-xs">
-                      A fresh relay sample checks recent changes and deletions. Other copies can
-                      exist elsewhere on the network.
-                    </p>
-                    <Button disabled={busy} onClick={workflow.confirm}>
-                      Sign and publish reviewed changes
-                    </Button>
-                  </div>
-                ) : owner &&
-                  proposal.plan.constraints_satisfied &&
-                  !proposal.plan.proposal.requires_review &&
-                  (proposalEvents(proposal.plan).length > 0 ||
-                    proposal.plan.proposal.requires_refresh) ? (
-                  <>
-                    <p className="text-ink-muted text-sm">
-                      Source sample ·{" "}
-                      {relayTargets(data).sources.join(", ") || "No eligible relay hosts"}
-                    </p>
-                    <Button disabled={busy || config.loading} onClick={workflow.prepare}>
-                      Refresh sources and review
-                    </Button>
-                  </>
-                ) : !owner && proposalEvents(proposal.plan).length ? (
-                  <p className="text-ink-muted text-sm">
-                    Connect this account’s signer to review the current signed sources.
-                  </p>
-                ) : null}
-              </section>
-            ) : null}
-          </section>
-
-          <aside
-            className={`${panel} space-y-5`}
-            aria-label="Current configuration and diagnostics"
-          >
-            <div className="space-y-3">
-              <h2 className={title}>Diagnostics</h2>
+                  ) : null}
+                  {owner && canCheck ? (
+                    <div className="bg-surface/95 border-edge sticky bottom-2 z-10 rounded-xl border p-2 sm:static sm:border-none sm:bg-transparent sm:p-0">
+                      <Button
+                        className="w-full sm:w-auto"
+                        disabled={
+                          busy ||
+                          config.loading ||
+                          Boolean(workflow.review && requiresConsent && !consent)
+                        }
+                        onClick={() => workflow.apply(data, { consent, allowAuth: authConsent })}
+                      >
+                        {workflow.review && requiresConsent
+                          ? "Authorize and apply configuration"
+                          : "Apply configuration"}
+                      </Button>
+                    </div>
+                  ) : !owner && canCheck ? (
+                    <div className="space-y-2">
+                      <p className="text-ink-muted text-sm">
+                        Applying changes requires the signer that controls this account.
+                      </p>
+                      <Button disabled={signerBusy} onClick={connectSigner}>
+                        Connect this account’s signer
+                      </Button>
+                    </div>
+                  ) : null}
+                </section>
+              ) : null}
+            </section>
+          ) : (
+            <section className={`${panel} space-y-3`} aria-label="Configuration diagnostics">
+              <h2 className={title}>Configuration checks</h2>
+              {workflow.busy || workflow.notice ? (
+                <p role="status" className="text-ink-soft text-sm">
+                  {workflow.busy || workflow.notice}
+                </p>
+              ) : null}
+              {workflow.error ? (
+                <p role="alert" className="text-ink-soft text-sm">
+                  {workflow.error}
+                </p>
+              ) : null}
               {diagnostics.loading && !diagnostics.data ? (
                 <p role="status" className="text-ink-muted text-sm">
                   Checking configuration…
                 </p>
               ) : null}
               {diagnostics.error ? (
-                <p className="text-ink-muted text-sm">
-                  {diagnostics.error}{" "}
-                  <Button size="sm" variant="secondary" onClick={reload}>
-                    Retry diagnostics
-                  </Button>
-                </p>
+                <p className="text-ink-muted text-sm">{diagnostics.error}</p>
               ) : null}
               {diagnostics.data?.pubkey === pubkey ? (
-                <Findings findings={diagnostics.data.findings ?? []} />
+                <Findings
+                  findings={(diagnostics.data.findings ?? []).filter(
+                    ({ code, role }) =>
+                      !(
+                        code === "missing_modern_config" &&
+                        currentData?.account.modern_public !== "missing"
+                      ) &&
+                      !(
+                        fromSample &&
+                        code === "projection_missing" &&
+                        currentData?.account.roles.some(
+                          (entry) =>
+                            entry.role === role &&
+                            entry.event_id &&
+                            !data.account.roles.some(
+                              (indexed) =>
+                                indexed.role === role && indexed.event_id === entry.event_id
+                            )
+                        )
+                      )
+                  )}
+                />
               ) : null}
-            </div>
-            <div className="border-edge space-y-3 border-t pt-5">
-              <h2 className={title}>Current configuration</h2>
-              <Configuration config={data} roles={roles} drafts={drafts} />
-            </div>
-          </aside>
+            </section>
+          )}
         </div>
       ) : null}
 
-      <SectionCard
-        title="Recommendations for this account"
-        description="Compare suggestions for each role and pin candidates for the next optimization."
-        id="recommendations"
+      <PublicationHistory pubkey={pubkey} busy={busy} recheck={workflow.recheckHistory} />
+
+      <Disclosure
+        title="Explore recommendations and rankings"
+        description="Compare public adoption, relay capability and account-specific evidence"
       >
-        {recommendations.loading ? (
-          <p role="status" className="text-ink-muted text-sm">
-            Loading recommendations…
-          </p>
-        ) : null}
-        {recommendations.error ? (
-          <p className="text-ink-muted text-sm">
-            {recommendations.error}{" "}
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setRecommendationRevision(recommendationRevision + 1)}
-            >
-              Retry recommendations
-            </Button>
-          </p>
-        ) : null}
-        {recommendationPlan ? (
-          <Recommendations plan={recommendationPlan} addCandidate={addCandidate} />
-        ) : null}
-      </SectionCard>
-      <SectionCard title="Explore role rankings" id="rankings">
-        <RoleRankings roles={roles} relay={relay} addCandidate={addCandidate} />
-      </SectionCard>
+        {!loadEvidence ? (
+          <Button size="sm" variant="secondary" onClick={() => setLoadEvidence(true)}>
+            Load relay evidence
+          </Button>
+        ) : (
+          <div className="space-y-4">
+            {recommendations.loading ? (
+              <p role="status" className="text-ink-muted text-sm">
+                Loading recommendations…
+              </p>
+            ) : null}
+            {recommendations.error ? (
+              <p className="text-ink-muted text-sm">
+                {recommendations.error}{" "}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setRecommendationRevision(recommendationRevision + 1)}
+                >
+                  Retry recommendations
+                </Button>
+              </p>
+            ) : null}
+            {recommendationPlan ? (
+              <Recommendations plan={recommendationPlan} addCandidate={addCandidate} />
+            ) : null}
+            <RoleRankings roles={roles} relay={relay} addCandidate={addCandidate} />
+          </div>
+        )}
+      </Disclosure>
     </>
   );
 }

@@ -15,19 +15,28 @@ type Context = { params: Promise<{ operation: string }> };
 const noStore = { "Cache-Control": "no-store", "CDN-Cache-Control": "no-store" };
 const maxBodyBytes = 64 * 1024;
 
-function errorResponse(status: number, code: string, retryAfter?: string) {
+function errorResponse(status: number, code: string, retryAfter?: string, upstreamRay?: string) {
   return Response.json(
     { error: { code } },
     {
       status,
-      headers: { ...noStore, ...(retryAfter ? { "Retry-After": retryAfter } : {}) },
+      headers: {
+        ...noStore,
+        ...(retryAfter ? { "Retry-After": retryAfter } : {}),
+        ...(upstreamRay ? { "X-Relay-Upstream-Ray": upstreamRay } : {}),
+      },
     }
   );
 }
 
 function upstreamError(error: unknown) {
   if (error instanceof ApiError && error.status >= 400 && error.status <= 599) {
-    return errorResponse(error.status, error.code ?? "upstream_error", error.retryAfter);
+    return errorResponse(
+      error.status,
+      error.code ?? "upstream_error",
+      error.retryAfter,
+      error.upstreamRay
+    );
   }
   return errorResponse(502, "upstream_error");
 }

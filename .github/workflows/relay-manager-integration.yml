@@ -1,0 +1,69 @@
+name: Relay Manager integration
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-manager-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  signed-relay-configuration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: web
+          persist-credentials: false
+      - name: Read pinned backend revision
+        id: backend
+        shell: bash
+        working-directory: web
+        run: |
+          sha=$(cat e2e/relay-manager-backend-ref.txt)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          repository: nostrmash/nostrmash
+          ref: ${{ steps.backend.outputs.sha }}
+          path: relay-backend
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: relay-backend/go.mod
+          cache-dependency-path: relay-backend/go.sum
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - run: pnpm test:e2e:install
+        working-directory: web
+      - name: Build and verify signed relay configuration
+        shell: bash
+        working-directory: web
+        env:
+          RELAY_MANAGER_BACKEND_REVISION: ${{ steps.backend.outputs.sha }}
+          RELAY_MANAGER_ARTIFACTS: "1"
+        run: |
+          ../relay-backend/scripts/relay_manager_integration.sh -- bash -s <<'BASH'
+          NOSTRMASH_API_BASE_URL="$PLAYWRIGHT_API_BASE_URL" NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000 pnpm build &&
+            pnpm exec playwright test e2e/relay-manager.spec.ts --grep "Go API integration" --workers=1
+          BASH
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: relay-manager-browser-evidence
+          path: web/test-results/
+          if-no-files-found: ignore

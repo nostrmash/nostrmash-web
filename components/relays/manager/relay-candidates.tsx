@@ -186,7 +186,7 @@ export function Recommendations({
         <Disclosure
           key={item.role}
           title={roleLabel(item.role)}
-          description={`${item.recommendations?.length ?? 0} suggestions${item.candidates_truncated ? " · limited candidate shortlist" : ""}`}
+          description={`${item.recommendations?.length ?? 0} ${item.recommendations?.length === 1 ? "suggestion" : "suggestions"}${item.candidates_truncated ? " · limited candidate shortlist" : ""}`}
         >
           {!item.recommendations?.length ? (
             <p className="text-ink-muted text-sm">No suggestions available for this role.</p>

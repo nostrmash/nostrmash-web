@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 const port = Number(process.env.PLAYWRIGHT_PORT ?? process.env.PORT ?? 3000);
 const baseURL = `http://127.0.0.1:${port}`;
+const testBackend = process.env.PLAYWRIGHT_API_BASE_URL;
 
 export default defineConfig({
   testDir: "e2e",
@@ -21,12 +22,16 @@ export default defineConfig({
     },
   ],
   webServer: [
-    {
-      command: "node e2e/mock-api.mjs",
-      url: "http://127.0.0.1:8080/healthz",
-      reuseExistingServer: !process.env.CI,
-      timeout: 30_000,
-    },
+    ...(testBackend
+      ? []
+      : [
+          {
+            command: "node e2e/mock-api.mjs",
+            url: "http://127.0.0.1:8080/healthz",
+            reuseExistingServer: !process.env.CI,
+            timeout: 30_000,
+          },
+        ]),
     {
       command: "pnpm start",
       url: baseURL,
@@ -35,7 +40,7 @@ export default defineConfig({
       env: {
         ...process.env,
         PORT: String(port),
-        NOSTRMASH_API_BASE_URL: "http://127.0.0.1:8080",
+        NOSTRMASH_API_BASE_URL: testBackend ?? "http://127.0.0.1:8080",
         NEXT_PUBLIC_SITE_URL: baseURL,
       },
     },

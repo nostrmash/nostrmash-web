@@ -36,7 +36,7 @@ export const dateLabel = (value: string | number) =>
   });
 
 export const availabilityLabel: Record<string, string> = {
-  missing: "Missing",
+  missing: "Missing from index",
   empty: "Explicitly empty",
   present: "Configured",
   client_side: "Encrypted · client only",
@@ -125,4 +125,25 @@ export function roleRelaysFromTags(role: string, kind: number, tags: string[][])
       })
     ),
   ];
+}
+
+export function configurationListLabel(kind: number) {
+  return (
+    (
+      {
+        10002: "Public inbox and outbox",
+        10050: "Direct-message relay list",
+        10007: "Search relay list",
+        10051: "Marmot KeyPackage relay list",
+        10012: "Favorite relay list",
+        10102: "Wiki relay list",
+      } as Record<number, string>
+    )[kind] ?? `Configuration list ${kind}`
+  );
+}
+
+export function relayReasonText(code: string, text: string) {
+  return code === "privacy_unverified"
+    ? "Recipient-only access is unverified for one or more DM relays in this comparison. Review the evidence before changing your DM list."
+    : text;
 }

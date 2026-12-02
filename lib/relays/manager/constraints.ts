@@ -1,7 +1,9 @@
 import {
   authPreference,
+  applicationContract,
   optimizeRequestSchema,
   type OptimizeRequest,
+  type RelayPlan,
   type RelayPreset,
 } from "@/lib/api/schemas/relay-manager";
 import { normalizeRelayEndpoint } from "./identity";
@@ -139,7 +141,62 @@ export function optimizationRequest(
     ...(allowRecreate ? { allow_recreate: true } : {}),
   });
   if (!parsed.success) throw new Error("Check the constraints and select supported relay roles.");
+  for (const role of roles) {
+    const conflicts = pinExclusionConflicts(drafts, role);
+    if (conflicts.length)
+      throw new Error(`${roleLabel(role)} pins and excludes ${conflicts.join(", ")}. Choose one.`);
+  }
   return parsed.data;
+}
+
+export function pinExclusionConflicts(drafts: Drafts, role: string) {
+  const normalize = (value: string | undefined) =>
+    endpoints(value).flatMap((raw) => normalizeRelayEndpoint(raw) ?? []);
+  const scoped = drafts.byRole[role];
+  const pinned = normalize(scoped?.pinned?.trim() ? scoped.pinned : drafts.global.pinned);
+  const excluded = new Set([...normalize(drafts.global.excluded), ...normalize(scoped?.excluded)]);
+  return [...new Set(pinned.filter((url) => excluded.has(url)))];
+}
+
+export function exactExclusionReview(input: OptimizeRequest, plan: RelayPlan) {
+  if (
+    input.desired_relays ||
+    plan.constraints_satisfied ||
+    plan.proposal.application_contract !== applicationContract ||
+    !plan.unsatisfied_constraints?.length ||
+    plan.unsatisfied_constraints.some(({ code }) => code !== "excluded")
+  )
+    return;
+  const desired: NonNullable<OptimizeRequest["desired_relays"]> = {};
+  const parsed = optimizeRequestSchema.safeParse(input);
+  if (!parsed.success || !parsed.data.roles?.length) return;
+  const { constraints, roles } = parsed.data;
+  let excludedCurrent = false;
+  for (const role of roles) {
+    const selection = plan.roles.find((entry) => entry.role === role)?.selection;
+    if (!selection?.selected) return;
+    const excluded = new Set(
+      [
+        ...(constraints?.excluded ?? []),
+        ...(constraints?.global?.excluded ?? []),
+        ...(constraints?.by_role?.[role]?.excluded ?? []),
+      ].map((url) => normalizeRelayEndpoint(url) ?? url)
+    );
+    const selected = selection.selected.map(({ url }) => url);
+    if (selected.some((url) => excluded.has(normalizeRelayEndpoint(url) ?? url))) return;
+    if (!selection.constraints_satisfied) {
+      if (
+        !excluded.size ||
+        selection.unsatisfied_constraints?.some(({ code }) => code !== "excluded")
+      )
+        return;
+      excludedCurrent = true;
+    }
+    desired[role] = selected;
+  }
+  // Re-run the exact selection through the service. Its final audit still
+  // checks limits, pins, blocklists and mandatory capabilities.
+  return excludedCurrent ? desired : undefined;
 }
 
 export function candidateState(

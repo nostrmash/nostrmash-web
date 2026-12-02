@@ -4,23 +4,43 @@ import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import { ApiError } from "@/lib/api/errors";
 import { relayManagerApi, relayManagerError } from "@/lib/api/endpoints/relay-manager";
+import { applicationContract } from "@/lib/api/schemas/relay-manager";
 import type {
   OptimizeRequest,
+  RelayConfig,
   RelayPlan,
   RelayVerification,
   SignedEvent,
 } from "@/lib/api/schemas/relay-manager";
 import { browserSigner, nip07Signer, type NostrSigner } from "@/lib/nostr/browser-signer";
 import {
+  assertPublishableEndpoints,
   assertSignerAccount,
+  isBlockedDestination,
+  deletesRelayEvent,
+  groupSigningTemplates,
   proposalEvents,
   proposalFingerprint,
-  refreshSources,
+  refreshSourceEvidence,
+  relayAllowed,
   relayTargets,
-  signingTemplates,
+  signedBlocklist,
   signTemplates,
+  type SourceEvidence,
 } from "@/lib/relays/manager/apply";
-import { publishToRelay, type PublicationReceipt } from "@/lib/relays/manager/protocol";
+import { assertExactDraft } from "@/lib/relays/manager/draft";
+import { exactExclusionReview } from "@/lib/relays/manager/constraints";
+import { storeReceipt, type HistoryEntry } from "@/lib/relays/manager/history";
+import { secureSocketUrl } from "@/lib/relays/manager/identity";
+import { roleRelaysFromTags } from "@/lib/relays/manager/presentation";
+import {
+  compareEvents,
+  publishToRelay,
+  retrieveRelayEvent,
+  wasTransmitted,
+  type PublicationReceipt,
+  type RelayAuthentication,
+} from "@/lib/relays/manager/protocol";
 
 export type ConnectedSigner = {
   pubkey: string;
@@ -28,18 +48,59 @@ export type ConnectedSigner = {
   extension: ReturnType<typeof browserSigner>;
 };
 
-type Proposal = { plan: RelayPlan; input: OptimizeRequest; sources?: SignedEvent[] };
-type Review = { proposal: Proposal; targets: string[]; signer: ConnectedSigner };
+type Proposal = { plan: RelayPlan; input: OptimizeRequest; evidence?: SourceEvidence };
+type Targets = ReturnType<typeof relayTargets>;
+type Destination = { id: string; url: string };
+type Review = {
+  proposal: Proposal;
+  targets: Targets;
+  signer: ConnectedSigner;
+  expiresAt: number;
+};
 export type Published = {
   event: SignedEvent;
+  operation: HistoryEntry["operation"];
   receipts: PublicationReceipt[];
   verification?: RelayVerification;
+  exactRelays?: string[];
   verificationError?: string;
+  sourceConflict?: boolean;
 };
 
 function failure(error: unknown) {
   if (error instanceof ApiError) return relayManagerError(error);
   return error instanceof Error ? error.message : "The relay workflow could not be completed.";
+}
+
+export function hasPublicationConflict(entry: Pick<Published, "verification" | "sourceConflict">) {
+  return Boolean(
+    entry.sourceConflict ||
+    entry.verification?.reason === "conflict" ||
+    entry.verification?.relays?.some(({ outcome }) => outcome === "conflict")
+  );
+}
+
+function persisted(entry: Published): HistoryEntry {
+  return {
+    id: entry.event.id,
+    kind: entry.event.kind,
+    created_at: entry.event.created_at,
+    operation: entry.operation,
+    receipts: entry.receipts,
+    exactRelays: entry.exactRelays,
+    ...(hasPublicationConflict(entry)
+      ? { verification: "conflict" as const }
+      : entry.verification
+        ? { verification: entry.verification.sample_verified ? "verified" : "incomplete" }
+        : {}),
+  };
+}
+
+function evidenceFingerprint(evidence: SourceEvidence) {
+  return JSON.stringify([
+    evidence.sources.map(({ id }) => id),
+    evidence.deletions.map(({ id }) => id),
+  ]);
 }
 
 export function useRelayWorkflow({
@@ -58,16 +119,22 @@ export function useRelayWorkflow({
   const [proposal, setProposal] = useState<Proposal>();
   const [review, setReview] = useState<Review>();
   const [published, setPublished] = useState<Published[]>([]);
+  const [observed, setObserved] = useState<{ evidence: SourceEvidence; checkedAt: number }>();
+  const [retryAuthority, setRetryAuthority] = useState<{
+    signer: ConnectedSigner;
+    evidence: SourceEvidence;
+  }>();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const ownedOperation = useRef<AbortController>(undefined);
+  const completed = useRef<{ review: Review; auth: boolean; extra: Destination[] }>(undefined);
 
   useLayoutEffect(
     () => () => {
       ownedOperation.current?.abort();
       if (workRef.current === ownedOperation.current) workRef.current = undefined;
-      // A signer disconnect or switch also invalidates any pending signature.
+      completed.current = undefined;
     },
     [owner, workRef]
   );
@@ -77,10 +144,6 @@ export function useRelayWorkflow({
     setProposal(undefined);
     setNotice("");
     setError("");
-  }
-
-  function reportError(message: string) {
-    setError(message);
   }
 
   async function run(label: string, action: (signal: AbortSignal) => Promise<void>) {
@@ -101,16 +164,44 @@ export function useRelayWorkflow({
     }
   }
 
-  async function optimize(input: OptimizeRequest) {
-    invalidate();
-    await run("Optimizing configuration…", async (signal) => {
+  async function requestPlan(body: OptimizeRequest, signal: AbortSignal) {
+    const request = async (input: OptimizeRequest) => {
+      if (new TextEncoder().encode(JSON.stringify(input)).length > 64 * 1024) {
+        throw new Error(
+          "The complete signed sources and constraints exceed the optimizer’s request limit."
+        );
+      }
       const plan = await relayManagerApi.optimize(input, signal);
       signal.throwIfAborted();
       if (plan.pubkey !== pubkey)
         throw new Error("The service returned a proposal for another account.");
-      setProposal({ plan, input });
-      setNotice("Optimization complete. Review the proposal below.");
+      if (plan.constraints_satisfied) assertExactDraft(plan, input);
+      return plan;
+    };
+    const initial = await request(body);
+    const desired = exactExclusionReview(body, initial);
+    return desired ? request({ ...body, desired_relays: desired }) : initial;
+  }
+
+  async function optimize(input: OptimizeRequest) {
+    invalidate();
+    await run("Preparing recommendations…", async (signal) => {
+      setProposal({ plan: await requestPlan(input, signal), input });
     });
+  }
+
+  function narrow(roles: NonNullable<OptimizeRequest["roles"]>) {
+    if (!proposal || !roles.length) return;
+    const { desired_relays, ...input } = proposal.input;
+    const requested = new Set(roles);
+    const desired =
+      desired_relays &&
+      Object.fromEntries(
+        Object.entries(desired_relays).filter(([role]) =>
+          requested.has(role as (typeof roles)[number])
+        )
+      );
+    void optimize({ ...input, roles, ...(desired ? { desired_relays: desired } : {}) });
   }
 
   async function checkOwner(connected: ConnectedSigner, signal: AbortSignal) {
@@ -126,135 +217,310 @@ export function useRelayWorkflow({
     }
   }
 
-  async function fresh(proposed: Proposal, signal: AbortSignal) {
+  function authenticate(
+    connected: ConnectedSigner,
+    approved: string[],
+    operation: AbortSignal
+  ): RelayAuthentication {
+    let queue = Promise.resolve();
+    return (relay, challenge, connection) => {
+      const signal = AbortSignal.any([operation, connection]);
+      const pending = queue.then(async () => {
+        signal.throwIfAborted();
+        if (!approved.includes(relay))
+          throw new Error("Relay authentication was outside the reviewed destinations.");
+        await checkOwner(connected, signal);
+        const [event] = await signTemplates(
+          connected.signer,
+          [
+            {
+              kind: 22242,
+              pubkey,
+              created_at: Math.floor(Date.now() / 1000),
+              content: "",
+              tags: [
+                ["relay", relay],
+                ["challenge", challenge],
+              ],
+            },
+          ],
+          signal
+        );
+        if (!event) throw new Error("The relay authentication signature was unavailable.");
+        await checkOwner(connected, signal);
+        return event;
+      });
+      queue = pending.then(
+        () => undefined,
+        () => undefined
+      );
+      return pending;
+    };
+  }
+
+  async function fresh(proposed: Proposal, signal: AbortSignal, auth?: RelayAuthentication) {
     const config = await relayManagerApi.config(pubkey, signal);
-    const sources = await refreshSources(config, proposed.input, signal);
-    const body = { ...proposed.input, source_events: sources };
-    if (new TextEncoder().encode(JSON.stringify(body)).length > 64 * 1024) {
-      throw new Error(
-        "The complete signed sources and constraints exceed the optimizer’s request limit."
-      );
-    }
-    const plan = await relayManagerApi.optimize(body, signal);
-    signal.throwIfAborted();
-    if (plan.pubkey !== pubkey)
-      throw new Error("The service returned a proposal for another account.");
-    return { sources, plan, input: proposed.input, config };
-  }
-
-  async function prepare() {
-    if (!proposal || !owner) return;
-    await run("Refreshing signed source events…", async (signal) => {
-      await checkOwner(owner, signal);
-      const updated = await fresh(proposal, signal);
-      setProposal(updated);
-      const targets = relayTargets(updated.config, updated.plan).publish;
-      if (
-        !proposalEvents(updated.plan).length &&
-        updated.plan.proposal.proposal_safe &&
-        updated.plan.constraints_satisfied
-      ) {
-        setNotice("The refreshed sources produced no publication-ready change.");
-        return;
-      }
-      signingTemplates(updated.plan, updated.input, updated.sources);
-      if (!targets.length) throw new Error("No suitable publication relay is available.");
-      setReview({ proposal: updated, targets, signer: owner });
-      setNotice(
-        proposalFingerprint(updated.plan) === proposalFingerprint(proposal.plan)
-          ? "Source refresh complete. Review the publication targets and confirm when ready."
-          : "The refreshed sources changed the proposal. Review the updated comparison before confirming."
-      );
+    const v2 = Boolean(
+      config.public_configuration ||
+      proposed.plan.proposal.application_contract === applicationContract
+    );
+    const evidence = await refreshSourceEvidence(config, proposed.input, signal, {
+      authenticate: auth,
     });
+    signal.throwIfAborted();
+    setObserved({ evidence, checkedAt: Date.now() });
+    if (
+      !v2 &&
+      (evidence.deletedKinds.size ||
+        config.sources.some(
+          ({ kind, status }) =>
+            status === "deleted" &&
+            proposalEvents(proposed.plan).some((event) => event.kind === kind)
+        ))
+    )
+      throw new Error(
+        "A signed deletion prevents this replacement. Refresh the account and review again."
+      );
+    const body = {
+      ...proposed.input,
+      deletion_events: undefined,
+      source_events: config.blocklist
+        ? (evidence.candidates ?? evidence.sources)
+        : v2
+          ? evidence.sources
+          : evidence.sources.filter(({ kind }) => kind !== 3),
+      ...(v2 && evidence.deletions.length ? { deletion_events: evidence.deletions } : {}),
+    };
+    const plan = await requestPlan(body, signal);
+    return {
+      proposal: { evidence, plan, input: proposed.input },
+      config,
+    };
   }
 
-  async function verify(entries: Published[], targets: string[], signal: AbortSignal) {
+  async function checkPublication(
+    entry: Published,
+    relays: string[],
+    signal: AbortSignal,
+    browserCopies: string[] = []
+  ): Promise<Published> {
+    if (!relays.length) return entry;
+    const { event } = entry;
+    let verification: RelayVerification | undefined;
+    let verificationError: string | undefined;
+    try {
+      const response = await relayManagerApi.verify({ event, relays }, signal);
+      if (!response.signature_valid || response.event_id !== event.id)
+        throw new Error("The verification response did not identify the signed event.");
+      verification = response;
+    } catch (error) {
+      signal.throwIfAborted();
+      verificationError = failure(error);
+    }
+
+    const exact = new Set([
+      ...(entry.exactRelays ?? []),
+      ...browserCopies,
+      ...(verification?.relays ?? []).flatMap(({ retrieved, relay_url }) => {
+        const url = secureSocketUrl(relay_url);
+        return retrieved && url && relays.includes(url) ? [url] : [];
+      }),
+    ]);
+    if (!verification?.sample_verified) {
+      const copies = await Promise.all(
+        relays
+          .filter((url) => !exact.has(url))
+          .map(async (url) =>
+            (await retrieveRelayEvent(url, pubkey, event.kind, event.id, signal)) ? url : undefined
+          )
+      );
+      for (const url of copies) if (url) exact.add(url);
+    }
+    signal.throwIfAborted();
+    const updated = {
+      ...entry,
+      verification,
+      verificationError,
+      exactRelays: [...exact],
+      sourceConflict: hasPublicationConflict(entry),
+    };
+    storeReceipt(pubkey, persisted(updated));
+    return updated;
+  }
+
+  async function verify(entries: Published[], signal: AbortSignal) {
     const checked = await Promise.all(
-      entries.map(async (entry): Promise<Published> => {
-        try {
-          const verification = await relayManagerApi.verify(
-            { event: entry.event, relays: targets },
-            signal
-          );
-          if (!verification.signature_valid || verification.event_id !== entry.event.id) {
-            throw new Error("The verification response did not identify the signed event.");
-          }
-          return { ...entry, verification, verificationError: undefined };
-        } catch (error) {
-          signal.throwIfAborted();
-          return { ...entry, verificationError: failure(error) };
-        }
-      })
+      entries.map((entry) =>
+        checkPublication(
+          entry,
+          entry.receipts.filter(wasTransmitted).map(({ url }) => url),
+          signal
+        )
+      )
     );
     signal.throwIfAborted();
     setPublished(checked);
     reload();
   }
 
-  async function publish(entries: Published[], targets: string[], signal: AbortSignal) {
-    const results = await Promise.all(
-      entries.map(async (entry): Promise<Published> => {
-        const existing = new Map(entry.receipts.map((result) => [result.url, result]));
-        const outstanding = targets.filter((url) => existing.get(url)?.outcome !== "accepted");
-        const receipts = await Promise.all(
-          outstanding.map(async (url) => {
-            const receipt = await publishToRelay(entry.event, url, signal);
+  async function publish(
+    entries: Published[],
+    connected: ConnectedSigner,
+    signal: AbortSignal,
+    auth?: RelayAuthentication,
+    authTargets?: string[],
+    only?: Destination
+  ) {
+    let results = entries;
+    // Process event groups independently and bound simultaneous sockets to one group's targets.
+    for (const entry of entries) {
+      if (
+        entry.receipts.every(({ outcome }) => outcome === "accepted") ||
+        (only && only.id !== entry.event.id)
+      )
+        continue;
+      await checkOwner(connected, signal);
+      let receipts = [...entry.receipts];
+      const send = async (target: PublicationReceipt) => {
+        if (target.outcome === "accepted" || (only && only.url !== target.url)) return;
+        signal.throwIfAborted();
+        const result = await publishToRelay(
+          entry.event,
+          target.url,
+          signal,
+          authTargets && !authTargets.includes(target.url) ? undefined : auth,
+          () => {
             signal.throwIfAborted();
-            setPublished((batch) =>
-              batch.map((item) =>
-                item.event.id === entry.event.id
-                  ? {
-                      ...item,
-                      receipts: item.receipts.map((previous) =>
-                        previous.url === receipt.url ? receipt : previous
-                      ),
-                    }
-                  : item
-              )
+            if (browserSigner() !== connected.extension) {
+              onSignerLost();
+              throw new Error("The browser signer disconnected. Connect it again to continue.");
+            }
+            receipts = receipts.map((value) =>
+              value.url === target.url ? { ...value, outcome: "unknown", transmitted: true } : value
             );
-            return receipt;
-          })
+            storeReceipt(pubkey, persisted({ ...entry, receipts }));
+          }
         );
-        for (const receipt of receipts) existing.set(receipt.url, receipt);
-        return { event: entry.event, receipts: [...existing.values()] };
-      })
-    );
+        signal.throwIfAborted();
+        if (result.transmitted === false && wasTransmitted(target)) result.transmitted = true;
+        receipts = receipts.map((value) => (value.url === result.url ? result : value));
+        const updated = { ...entry, receipts };
+        storeReceipt(pubkey, persisted(updated));
+        setPublished((batch) =>
+          batch.map((item) => (item.event.id === entry.event.id ? updated : item))
+        );
+      };
+      await Promise.all(receipts.map(send));
+      results = results.map((item) =>
+        item.event.id === entry.event.id ? { ...entry, receipts } : item
+      );
+    }
     signal.throwIfAborted();
     setPublished(results);
-    setBusy("Checking sampled propagation…");
-    await verify(results, targets, signal);
+    setBusy("Checking the published configuration…");
+    await verify(results, signal);
   }
 
-  async function confirm() {
-    if (!review || owner !== review.signer || published.length) return;
-    setReview(undefined);
-    await run("Rechecking source events before signing…", async (signal) => {
+  async function apply(config: RelayConfig, options: { consent: boolean; allowAuth: boolean }) {
+    if (!proposal || !owner || published.length) return;
+    const initial = review?.signer === owner ? review : undefined;
+    if (initial && initial.expiresAt < Date.now()) {
+      setReview(undefined);
+      setError("This review expired. Check the current sources and review the changes again.");
+      return;
+    }
+    const targets = initial?.targets ?? relayTargets(config, proposal.plan);
+    await run("Checking your current relay lists…", async (signal) => {
       await checkOwner(owner, signal);
-      const updated = await fresh(review.proposal, signal);
-      setProposal(updated);
-      const targets = relayTargets(updated.config, updated.plan).publish;
-      const same =
-        proposalFingerprint(updated.plan) === proposalFingerprint(review.proposal.plan) &&
-        JSON.stringify(targets) === JSON.stringify(review.targets);
-      const templates = signingTemplates(updated.plan, updated.input, updated.sources);
-      if (!same) {
-        if (targets.length) setReview({ proposal: updated, targets, signer: owner });
+      const auth = options.allowAuth
+        ? authenticate(owner, [...targets.sources, ...targets.publish], signal)
+        : undefined;
+      const updated = await fresh(proposal, signal, auth);
+      if (!updated.proposal.evidence) return;
+      const evidence = updated.proposal.evidence;
+      setProposal(updated.proposal);
+      const nextTargets = relayTargets(updated.config, updated.proposal.plan);
+      const changed =
+        proposalFingerprint(updated.proposal.plan) !== proposalFingerprint(proposal.plan) ||
+        JSON.stringify(nextTargets) !== JSON.stringify(targets) ||
+        Boolean(
+          initial?.proposal.evidence &&
+          evidenceFingerprint(initial.proposal.evidence) !== evidenceFingerprint(evidence)
+        );
+      const needsConsent = (updated.proposal.plan.proposal.event_groups ?? []).some(
+        (group) => group.operation === "creation" || group.operation === "recreation"
+      );
+      const exactReview = {
+        proposal: updated.proposal,
+        targets: nextTargets,
+        signer: owner,
+        expiresAt: Date.now() + 120_000,
+      };
+      if (changed || (needsConsent && (!initial || !options.consent))) {
+        setReview(exactReview);
         setNotice(
-          "The proposal or publication targets changed. Review the updated plan and confirm it again."
+          changed
+            ? "The latest relay evidence changed the proposal. Review the updated changes and apply again."
+            : "The relay sample is ready. Review and authorize the new list before signing."
         );
         return;
       }
-      setBusy("Waiting for the browser signer…");
+      setReview(undefined);
+      const templates = groupSigningTemplates(
+        updated.proposal.plan,
+        updated.proposal.input,
+        evidence,
+        options.consent && Boolean(initial)
+      );
+      if (!templates.length) {
+        setNotice("The selected lists are already up to date.");
+        return;
+      }
+      const blocked = signedBlocklist(evidence);
+      for (const event of templates) {
+        const routes = nextTargets.byKind[event.kind];
+        if (
+          !routes?.length ||
+          [...routes, ...nextTargets.sources].some((url) => isBlockedDestination(url, blocked))
+        )
+          throw new Error("No suitable approved publication relay is available for this list.");
+      }
+      setBusy("Waiting for your signer…");
       const events = await signTemplates(owner.signer, templates, signal);
-      // A human can leave the signer prompt open while another client writes.
-      setBusy("Checking sources again before publication…");
-      const afterSigning = await refreshSources(updated.config, updated.input, signal);
+      const entries: Published[] = events.map((event) => ({
+        event,
+        operation:
+          proposalEvents(updated.proposal.plan).find((item) => item.kind === event.kind)?.change ??
+          "replacement",
+        receipts: nextTargets.byKind[event.kind]!.map((url) => ({ url, outcome: "not_sent" })),
+      }));
+      setRetryAuthority(undefined);
+      setPublished(entries);
+      for (const entry of entries) storeReceipt(pubkey, persisted(entry));
+      setBusy("Checking for changes since signing…");
+      const latestConfig = await relayManagerApi.config(pubkey, signal);
+      const after = await refreshSourceEvidence(latestConfig, updated.proposal.input, signal, {
+        authenticate: auth,
+        knownEvents: events,
+      });
+      const latestBlocked = signedBlocklist(after);
+      for (const { event, receipts } of entries)
+        assertPublishableEndpoints(
+          event,
+          receipts.map(({ url }) => url),
+          latestBlocked
+        );
       if (
-        JSON.stringify(afterSigning.map((e) => e.id)) !==
-        JSON.stringify(updated.sources.map((e) => e.id))
+        JSON.stringify(relayTargets(latestConfig, updated.proposal.plan)) !==
+        JSON.stringify(nextTargets)
       ) {
         throw new Error(
-          "A source event changed while the signer was open. Refresh and review a new proposal."
+          "Publication targets changed while the signer was open. Review a fresh configuration."
+        );
+      }
+      if (evidenceFingerprint(after) !== evidenceFingerprint(evidence)) {
+        throw new Error(
+          "A relay list changed while the signer was open. Refresh and review a new proposal."
         );
       }
       await checkOwner(owner, signal);
@@ -263,82 +529,222 @@ export function useRelayWorkflow({
           "The signed review expired during the final source check. Review the proposal again."
         );
       }
-      const entries: Published[] = events.map((event) => ({
-        event,
-        receipts: targets.map((url) => ({ url, outcome: "unknown" })),
-      }));
-      // Keep the signed batch in memory before starting the first network send.
-      setPublished(entries);
-      setBusy("Publishing signed events…");
-      await publish(entries, targets, signal);
+      setRetryAuthority({ signer: owner, evidence });
+      completed.current = { review: exactReview, auth: options.allowAuth, extra: [] };
+      setBusy("Publishing your configuration…");
+      await publish(entries, owner, signal, auth);
     });
   }
 
-  function publicationTargets() {
-    return [...new Set(published.flatMap((entry) => entry.receipts.map((receipt) => receipt.url)))];
+  function eligibleAdditionalDestinations(config: RelayConfig, entry: Published) {
+    const evidence = retryAuthority?.evidence;
+    const publicList =
+      published.find(({ event }) => event.kind === 10002)?.event ??
+      evidence?.sources.find(({ kind }) => kind === 10002);
+    const blocked = evidence ? signedBlocklist(evidence) : new Set<string>();
+    return publicList
+      ? [
+          ...new Set(
+            roleRelaysFromTags("public_outbox", 10002, publicList.tags).flatMap((raw) => {
+              const url = secureSocketUrl(raw);
+              return url && relayAllowed(config, url) && !isBlockedDestination(url, blocked)
+                ? [url]
+                : [];
+            })
+          ),
+        ].filter(
+          (url) =>
+            !entry.receipts.some((receipt) => new URL(receipt.url).href === new URL(url).href)
+        )
+      : [];
   }
 
-  async function retryPublication() {
-    if (!owner || !proposal || !published.length) return;
-    const targets = publicationTargets();
-    if (!targets.length) return;
+  function additionalDestinations(config: RelayConfig) {
+    if (!owner || retryAuthority?.signer !== owner || published.some(hasPublicationConflict))
+      return {};
+    return Object.fromEntries(
+      published.map((entry) => [
+        entry.event.id,
+        entry.receipts.length < 8 && entry.receipts.some(({ outcome }) => outcome !== "accepted")
+          ? eligibleAdditionalDestinations(config, entry)
+          : [],
+      ])
+    );
+  }
+
+  async function retryPublication(addition?: Destination) {
+    const previous = completed.current;
+    if (!owner || !previous || previous.review.signer !== owner || !published.length) return;
     await run("Checking for conflicts before retrying…", async (signal) => {
       await checkOwner(owner, signal);
       const config = await relayManagerApi.config(pubkey, signal);
-      const latest = await refreshSources(config, proposal.input, signal);
-      const stillAllowed = relayTargets(config, proposal.plan).publish;
-      if (targets.some((url) => !stillAllowed.includes(url))) {
-        throw new Error("Publication targets changed. Refresh and review a new proposal.");
-      }
-      const conflicting = published.some(
-        ({ event, verification }) =>
-          verification?.relays?.some((row) => row.outcome === "conflict") ||
-          latest.some(
-            (current) =>
-              current.kind === event.kind &&
-              current.id !== event.id &&
-              !proposalEvents(proposal.plan).some(
-                (baseEvent) =>
-                  baseEvent.kind === event.kind && baseEvent.based_on_event_id === current.id
-              )
-          )
-      );
-      if (conflicting)
-        throw new Error(
-          "A conflicting replacement was detected. Review the current configuration before publishing again."
+      const { review: approved } = previous;
+      const extra = addition ? [...previous.extra, addition] : previous.extra;
+      const approvedAuth = [...approved.targets.sources, ...approved.targets.publish];
+      const auth = previous.auth ? authenticate(owner, approvedAuth, signal) : undefined;
+      let entries = published;
+      if (addition) {
+        const entry = published.find(({ event }) => event.id === addition.id);
+        if (!entry || !additionalDestinations(config)[entry.event.id]?.includes(addition.url))
+          throw new Error("That relay is no longer an eligible additional destination.");
+        entries = published.map((item) =>
+          item === entry
+            ? { ...item, receipts: [...item.receipts, { url: addition.url, outcome: "not_sent" }] }
+            : item
         );
+      }
+      try {
+        const latest = await refreshSourceEvidence(config, approved.proposal.input, signal, {
+          authenticate: auth,
+          knownEvents: [
+            ...(approved.proposal.evidence?.sources ?? []),
+            ...published.map(({ event }) => event),
+          ],
+        });
+        const blocklist = signedBlocklist(latest);
+        const check = relayTargets(config, approved.proposal.plan);
+        const conflicting = new Set<string>();
+        for (const entry of entries) {
+          const pending = entry.receipts.filter(({ outcome }) => outcome !== "accepted");
+          if (!pending.length) continue;
+          const allowed = [
+            ...(check.byKind[entry.event.kind] ?? []),
+            ...extra.filter(({ id }) => id === entry.event.id).map(({ url }) => url),
+          ];
+          assertPublishableEndpoints(
+            entry.event,
+            entry.receipts.map(({ url }) => url),
+            blocklist
+          );
+          if (pending.some(({ url }) => !allowed.includes(url)))
+            throw new Error("Publication targets changed. Review a fresh configuration.");
+          if (
+            hasPublicationConflict(entry) ||
+            latest.deletions.some((deletion) => deletesRelayEvent(entry.event, deletion)) ||
+            latest.sources.some(
+              (source) =>
+                source.kind === entry.event.kind &&
+                source.id !== entry.event.id &&
+                (compareEvents(source, entry.event) < 0 ||
+                  !approved.proposal.evidence?.sources.some(({ id }) => id === source.id))
+            )
+          )
+            conflicting.add(entry.event.id);
+        }
+        if (conflicting.size) {
+          const results = published.map((entry) =>
+            conflicting.has(entry.event.id) ? { ...entry, sourceConflict: true } : entry
+          );
+          setPublished(results);
+          for (const entry of results) storeReceipt(pubkey, persisted(entry));
+          throw new Error(
+            "A newer or deleted configuration was detected. Review the current configuration before retrying."
+          );
+        }
+        const approvedSources = approved.proposal.evidence?.sources ?? [];
+        const allowedIds = new Set(
+          [...approvedSources, ...published.map(({ event }) => event)].map(({ id }) => id)
+        );
+        if (
+          latest.sources.some(({ id, kind }) => kind !== 10006 && !allowedIds.has(id)) ||
+          approvedSources.some(
+            ({ kind }) => kind !== 10006 && !latest.sources.some((source) => source.kind === kind)
+          )
+        ) {
+          throw new Error(
+            "An account relay source changed since review. Review a fresh configuration."
+          );
+        }
+      } catch (error) {
+        signal.throwIfAborted();
+        setRetryAuthority(undefined);
+        completed.current = undefined;
+        throw error;
+      }
       await checkOwner(owner, signal);
+      if (addition) {
+        completed.current = { ...previous, extra };
+        setPublished(entries);
+        for (const entry of entries) storeReceipt(pubkey, persisted(entry));
+      }
       setBusy("Retrying the same signed events…");
-      await publish(published, targets, signal);
+      await publish(entries, owner, signal, auth, approvedAuth, addition);
     });
   }
 
   async function reverify() {
-    const targets = publicationTargets();
-    if (!published.length || !targets.length) return;
-    await run("Checking sampled propagation…", (signal) => verify(published, targets, signal));
+    if (published.length)
+      await run("Checking the published configuration…", (signal) => verify(published, signal));
+  }
+
+  async function recheckHistory(entry: HistoryEntry) {
+    await run("Looking for the exact published event…", async (signal) => {
+      const config = await relayManagerApi.config(pubkey, signal);
+      if (config.sources.some(({ kind, requires_refresh }) => kind === 10006 && requires_refresh))
+        throw new Error(
+          "The account blocklist is incomplete. Refresh your configuration before rechecking."
+        );
+      const targets = entry.receipts
+        .filter((receipt) => wasTransmitted(receipt) && relayAllowed(config, receipt.url))
+        .map(({ url }) => url);
+      const copies = await Promise.all(
+        targets.map((url) => retrieveRelayEvent(url, pubkey, entry.kind, entry.id, signal))
+      );
+      const event = copies.find(Boolean);
+      signal.throwIfAborted();
+      if (!event)
+        throw new Error(
+          "The sampled relays did not return this exact signed event. Previous acknowledgements remain in your history."
+        );
+      const readback = await checkPublication(
+        {
+          event,
+          receipts: entry.receipts,
+          operation: entry.operation,
+          exactRelays: entry.exactRelays,
+          sourceConflict: entry.verification === "conflict",
+        },
+        targets,
+        signal,
+        targets.filter((_, index) => Boolean(copies[index]))
+      );
+      reload();
+      setNotice(
+        hasPublicationConflict(readback)
+          ? "The exact event was found. A conflicting version has also been observed."
+          : readback.verification?.sample_verified
+            ? "The published event was verified in the sample."
+            : "The exact event was found. Latest-version agreement remains incomplete."
+      );
+    });
   }
 
   function closePublication() {
     setPublished([]);
+    setRetryAuthority(undefined);
+    completed.current = undefined;
     invalidate();
     reload();
   }
 
   return {
     proposal,
+    observed,
     review: review?.signer === owner ? review : undefined,
     published,
     busy,
     error,
     notice,
     optimize,
-    prepare,
-    confirm,
+    narrow,
+    apply,
     retryPublication,
+    additionalDestinations,
+    canRetry: Boolean(owner && retryAuthority?.signer === owner),
     reverify,
+    recheckHistory,
     closePublication,
     invalidate,
-    reportError,
+    reportError: setError,
   };
 }

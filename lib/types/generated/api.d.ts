@@ -1398,14 +1398,27 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["RelayRolesResponse"];
+          };
         };
         /** @description Relay intelligence is disabled. The body uses the standard error envelope with code feature_disabled. */
         404: {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
+        };
+        /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
         };
       };
     };
@@ -1446,7 +1459,7 @@ export interface paths {
       };
       requestBody?: never;
       responses: {
-        /** @description Precomputed public-safe adoption for one role. distinct_users counts a pubkey once for that role. Blocked-relay references are not adoption. A relay absent from NostrMash's ingest set can still rank. score is omitted when evidence is thin. fallbacks includes stats_not_ready until the worker's first aggregate refresh. An empty relays array is success. Admission state does not exclude a relay. */
+        /** @description Precomputed public-safe adoption for one role. distinct_users counts a pubkey once for that role. Blocked-relay references are not adoption. A relay absent from NostrMash's ingest set can still rank. score is null when evidence is thin. fallbacks includes stats_not_ready until the worker's first aggregate refresh. An empty relays array is success. Admission state does not exclude a relay. */
         200: {
           headers: {
             [name: string]: unknown;
@@ -1478,7 +1491,7 @@ export interface paths {
              *       ]
              *     }
              */
-            "application/json": unknown;
+            "application/json": components["schemas"]["RelayRankingsResponse"];
           };
         };
         400: components["responses"]["Error"];
@@ -1487,14 +1500,27 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
+        };
+        /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
         };
         /** @description Migration 000133 has not been applied. */
         503: {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
         };
       };
     };
@@ -1583,7 +1609,7 @@ export interface paths {
              *       }
              *     }
              */
-            "application/json": unknown;
+            "application/json": components["schemas"]["RelayCapabilitiesResponse"];
           };
         };
         400: components["responses"]["Error"];
@@ -1592,14 +1618,27 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
+        };
+        /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
         };
         /** @description Migration 000133 has not been applied. */
         503: {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
         };
       };
     };
@@ -1698,19 +1737,23 @@ export interface paths {
               role?: string;
               url?: string;
             }[];
-            /** @description Signed events supplied by the client for this request. They are not stored. */
-            source_events?: {
-              [key: string]: unknown;
-            }[];
-            /** @description Allow an unsigned list when this index has no source event. */
+            /** @description Signed configuration events for this request, including kind 3 migration evidence and deleted versions needed to establish an e-tag target. Supply up to four distinct versions per coordinate in any order. Request-local only. */
+            source_events?: components["schemas"]["RelaySignedNostrEvent"][];
+            /** @description Signed kind 5 events by the same author. A matching a tag covers the address up to its timestamp. An e tag covers its exact target ID. Submit sufficient relevant proofs within the 64 KiB total body limit. Evidence too large for the event limits returns source_evidence_limit. Request-local only. */
+            deletion_events?: components["schemas"]["RelaySignedNostrEvent"][];
+            /** @description Exact final endpoints by role. An empty array clears a role. When roles is supplied, its set must match the keys. Omitted roles keep their memberships. Use HTTP URLs only for Blossom and WebSocket URLs for Nostr roles. */
+            desired_relays?: {
+              [key: string]: string[];
+            };
+            /** @description Request a creation preview where no applicable modern source has been established. Owner consent must follow fresh client checks. */
             allow_create?: boolean;
-            /** @description Allow an unsigned list when the indexed source was deleted. */
+            /** @description Request a recreation preview for a known deleted coordinate. Owner consent and a new timestamp above the known floor are required. */
             allow_recreate?: boolean;
           };
         };
       };
       responses: {
-        /** @description algorithm, score_version, and optimizer_version identify the model. coverage is the share of cohort members with a stored declaration whose matching role includes the relay. Accounts with no stored declaration are unknown_weight, not unreachable. public_relays is one unsigned kind 10002 covering inbox and outbox. based_on_event_id is the source the client should compare before signing. Kind 3 is never proposed. */
+        /** @description algorithm, score_version, and optimizer_version identify the model. coverage is the share of cohort members with a stored declaration whose matching role includes the relay. Accounts with no stored declaration are unknown_weight, not unreachable. public_relays is one unsigned kind 10002 covering inbox and outbox. based_on_event_id is the source the client should compare before signing. Kind 3 is never proposed. Use event_groups for application eligibility. Rerun the exact selected roles with the original constraints before applying a subset. See the architecture documentation for required source checks and explicit owner consent before client-side signing. */
         200: {
           headers: {
             [name: string]: unknown;
@@ -1780,14 +1823,27 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
+        };
+        /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
         };
         /** @description Migration 000133 has not been applied, or this process is already running RELAY_INTEL_OPTIMIZE_CONCURRENCY optimizations. The overload body uses error code overloaded and sets Retry-After. That refusal is not a completed optimization and it is not the per-client 429 rate_limited response. */
         503: {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
         };
       };
     };
@@ -1842,14 +1898,13 @@ export interface paths {
            *     }
            */
           "application/json": {
-            /** @description A signed Nostr event */
-            event: Record<string, never>;
+            event: components["schemas"]["RelaySignedNostrEvent"];
             relays: string[];
           };
         };
       };
       responses: {
-        /** @description signature_valid false returns 200 and does not dial. Outcomes are retrieved, not_found, conflict, timeout, unavailable, rejected, and not_queried. reason is ok, insufficient_relay_sample, conflict, timeout, partial_propagation, or signature_invalid. */
+        /** @description signature_valid false returns 200 and does not dial. Outcomes are retrieved, not_found, conflict, timeout, unavailable, rejected, incomplete, and not_queried. reason is ok, insufficient_relay_sample, conflict, timeout, partial_propagation, incomplete, unsupported_kind, or signature_invalid. */
         200: {
           headers: {
             [name: string]: unknown;
@@ -1861,7 +1916,7 @@ export interface paths {
              *       "retrieved_count": 2,
              *       "exact_retrieved_count": 2,
              *       "latest_agreement_count": 2,
-             *       "agreement": true,
+             *       "latest_agreement": true,
              *       "partial": false,
              *       "sample_verified": true,
              *       "global_success": true,
@@ -1878,7 +1933,7 @@ export interface paths {
              *       ]
              *     }
              */
-            "application/json": unknown;
+            "application/json": components["schemas"]["RelayVerifyResponse"];
           };
         };
         400: components["responses"]["Error"];
@@ -1887,7 +1942,18 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
+        };
+        /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
         };
       };
     };
@@ -1952,7 +2018,7 @@ export interface paths {
              *       "note": "Kind 10013 contents are not decrypted. Private URLs in public events are returned here and excluded from rankings."
              *     }
              */
-            "application/json": unknown;
+            "application/json": components["schemas"]["RelayConfigResponse"];
           };
         };
         400: components["responses"]["Error"];
@@ -1961,14 +2027,27 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
+        };
+        /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
         };
         /** @description Migration 000133 has not been applied. */
         503: {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
         };
       };
     };
@@ -2004,7 +2083,9 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["RelayDiagnosticsResponse"];
+          };
         };
         400: components["responses"]["Error"];
         /** @description Relay intelligence is disabled. */
@@ -2012,14 +2093,27 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
+        };
+        /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
         };
         /** @description Migration 000133 has not been applied. */
         503: {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
         };
       };
     };
@@ -2058,7 +2152,9 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["RelayOptimizeResponse"];
+          };
         };
         400: components["responses"]["Error"];
         /** @description Relay intelligence is disabled. */
@@ -2066,14 +2162,27 @@ export interface paths {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
+        };
+        /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
         };
         /** @description Migration 000133 has not been applied. */
         503: {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
         };
       };
     };
@@ -7515,7 +7624,463 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    ErrorEnvelope: {
+      error: {
+        code: string;
+        message: string;
+        request_id: string;
+      };
+    };
+    RelayRankingsResponse: {
+      /** @enum {string} */
+      algorithm: "relay-intel-v1";
+      /** @enum {string} */
+      score_version: "relay-score-v1";
+      /** @enum {string} */
+      optimizer_version: "relay-opt-v3";
+      /** @enum {string} */
+      tie_break: "lower_event_id";
+      tie_break_note: string;
+      /** Format: date-time */
+      generated_at: string;
+      /** Format: date-time */
+      stats_computed_at?: string;
+      fallbacks?: string[];
+      role: string;
+      positive_adoption: boolean;
+      coverage_definition: string;
+      relays: components["schemas"]["RelayRankedEndpoint"][];
+      ranking: string;
+      candidate_pool: number;
+      note: string;
+    };
+    RelayConfigResponse: {
+      blocklist: components["schemas"]["RelayBlocklistSource"];
+      /** @enum {string} */
+      algorithm: "relay-intel-v1";
+      /** @enum {string} */
+      score_version: "relay-score-v1";
+      /** @enum {string} */
+      optimizer_version: "relay-opt-v3";
+      /** @enum {string} */
+      tie_break: "lower_event_id";
+      tie_break_note: string;
+      /** Format: date-time */
+      generated_at: string;
+      /** Format: date-time */
+      stats_computed_at?: string;
+      fallbacks?: string[];
+      account: components["schemas"]["RelayAccountConfig"];
+      sources?: components["schemas"]["RelayOptimizeSource"][] | null;
+      note: string;
+    };
+    RelayDiagnosticsResponse: {
+      blocklist: components["schemas"]["RelayBlocklistSource"];
+      /** @enum {string} */
+      algorithm: "relay-intel-v1";
+      /** @enum {string} */
+      score_version: "relay-score-v1";
+      /** @enum {string} */
+      optimizer_version: "relay-opt-v3";
+      /** @enum {string} */
+      tie_break: "lower_event_id";
+      tie_break_note: string;
+      /** Format: date-time */
+      generated_at: string;
+      /** Format: date-time */
+      stats_computed_at?: string;
+      fallbacks?: string[];
+      pubkey: string;
+      sources?: components["schemas"]["RelayOptimizeSource"][] | null;
+      findings: components["schemas"]["RelayDiagnosticFinding"][];
+      public_configuration: components["schemas"]["RelayPublicConfiguration"];
+    };
+    RelayCapabilitiesResponse: {
+      /** @enum {string} */
+      algorithm: "relay-intel-v1";
+      /** @enum {string} */
+      score_version: "relay-score-v1";
+      /** @enum {string} */
+      optimizer_version: "relay-opt-v3";
+      /** @enum {string} */
+      tie_break: "lower_event_id";
+      tie_break_note: string;
+      /** Format: date-time */
+      generated_at: string;
+      /** Format: date-time */
+      stats_computed_at?: string;
+      fallbacks?: string[];
+      relay_url: string;
+      url_key: string;
+      endpoint_type: string;
+      admission_state?: string;
+      capabilities: {
+        [key: string]: components["schemas"]["RelayCapabilityEvidence"];
+      };
+      privacy: components["schemas"]["RelayPrivacy"];
+      propagation: components["schemas"]["RelayPublicPropagation"];
+      note: string;
+    };
+    RelayRoleInfo: {
+      role: string;
+      kinds: number[];
+      endpoint_type: string;
+      default_min: number;
+      default_max: number;
+      positive_adoption: boolean;
+      client_side?: boolean;
+      optimized_by_default: boolean;
+      notes: string;
+    };
+    RelayAccountConfig: {
+      pubkey: string;
+      roles: components["schemas"]["RelayRoleConfig"][];
+      relay_sets: components["schemas"]["RelaySetConfig"][] | null;
+      modern_public: string;
+      legacy_public: string;
+      modern_event_id?: string;
+      /** Format: int64 */
+      modern_created_at?: number;
+      legacy_event_id?: string;
+      /** Format: int64 */
+      legacy_created_at?: number;
+      public_configuration: components["schemas"]["RelayPublicConfiguration"];
+      keypackage_discovery?: string;
+    };
+    RelayRoleConfig: {
+      role: string;
+      /** @enum {string} */
+      availability: "missing" | "empty" | "present" | "client_side";
+      source?: string;
+      event_id?: string;
+      /** Format: int64 */
+      created_at?: number;
+      d_tag?: string;
+      title?: string;
+      relays: components["schemas"]["RelayDeclaredEndpoint"][];
+      invalid_endpoint_count?: number;
+      truncated?: boolean;
+    };
+    RelayDeclaredEndpoint: {
+      url: string;
+      url_key: string;
+      endpoint_type: string;
+      marker?: string;
+      public_safe: boolean;
+      source_kind: number;
+      source_event_id: string;
+      /** Format: int64 */
+      created_at: number;
+      declaration_source: string;
+      d_tag?: string;
+    };
+    RelaySetConfig: {
+      d_tag: string;
+      title?: string;
+      availability: string;
+      event_id?: string;
+      /** Format: int64 */
+      created_at?: number;
+      relays: components["schemas"]["RelayDeclaredEndpoint"][];
+    };
+    RelayDiagnosticFinding: {
+      code: string;
+      /** @enum {string} */
+      severity: "critical" | "warning" | "suggestion" | "info";
+      role?: string;
+      relay_url?: string;
+      text: string;
+      /** Format: date-time */
+      observed_at?: string | null;
+    };
+    RelayRankedEndpoint: {
+      url: string;
+      url_key: string;
+      role: string;
+      endpoint_type: string;
+      score: number | null;
+      components: components["schemas"]["RelayScoreComponents"];
+      weights: components["schemas"]["RelayScoreWeights"];
+      confidence: number;
+      confidence_label: string;
+      eligible: boolean;
+      ineligible_reason?: string;
+      violations?: components["schemas"]["RelayConstraintViolation"][] | null;
+      reasons: components["schemas"]["RelayOptimizeReason"][] | null;
+      operator_key?: string;
+      domain?: string;
+      /** Format: int64 */
+      distinct_users: number;
+      /** Format: int64 */
+      endpoint_users?: number;
+      trust_weighted: number;
+      /** Format: int64 */
+      active_users: number;
+      /** Format: int64 */
+      modern_users: number;
+      /** Format: int64 */
+      legacy_users: number;
+      /** Format: int64 */
+      net_user_delta_7d: number;
+      cohort_coverage: number;
+      admission_state?: string;
+      capabilities?: {
+        [key: string]: components["schemas"]["RelayCapabilityEvidence"];
+      };
+      current: boolean;
+      pinned: boolean;
+      preferred?: boolean;
+      paid_access?: boolean;
+      custom?: boolean;
+    };
+    RelayScoreComponents: {
+      personalized: number;
+      reliability: number;
+      latency: number;
+      reach: number;
+      privacy: number;
+      functionality: number;
+    };
+    RelayScoreWeights: {
+      personalized: number;
+      reliability: number;
+      latency: number;
+      reach: number;
+      privacy: number;
+      functionality: number;
+    };
+    RelayConstraintViolation: {
+      code: string;
+      role?: string;
+      severity: string;
+      hard: boolean;
+      manual_retention: boolean;
+      blocks_signing: boolean;
+      text: string;
+    };
+    RelayCapabilityEvidence: {
+      name: string;
+      /** @enum {string} */
+      status:
+        "advertised" | "verified" | "observed" | "unsupported" | "unknown" | "stale" | "restricted";
+      confidence: number;
+      source: string;
+      /** Format: date-time */
+      observed_at?: string | null;
+      sample_count?: number;
+      recent_failures?: number;
+      recent_successes?: number;
+      recent_inconclusive?: number;
+      detail?: string;
+      evidence_version?: number;
+      freshness?: string;
+      retrieved?: boolean | null;
+      unauthenticated?: boolean | null;
+      authenticated?: boolean | null;
+    };
+    RelayPrivacy: {
+      assessment: string;
+      recipient_retrieval_verified: boolean | null;
+      gift_wrap_accepted: boolean | null;
+      exposure_confirmed: boolean;
+      exposure_unresolved: boolean;
+      /** Format: date-time */
+      private_observed_at?: string | null;
+      /** Format: date-time */
+      exposure_observed_at?: string | null;
+      recipient_auth_verified: boolean | null;
+      publication_auth_verified: boolean | null;
+      stale: boolean;
+      confidence?: number;
+      freshness?: string;
+      evidence_version?: number;
+      recipient_exact_verified: boolean | null;
+      recipient_tag_verified: boolean | null;
+      unauthenticated_exposure: boolean | null;
+      authenticated_observer_exposure: boolean | null;
+      comprehensive: boolean;
+      access_paths?: components["schemas"]["RelayPrivacyAccessPath"][] | null;
+    };
+    RelayPrivacyAccessPath: {
+      name: string;
+      status: string;
+      retrieved?: boolean | null;
+      unauthenticated?: boolean | null;
+      authenticated?: boolean | null;
+      /** Format: date-time */
+      observed_at?: string | null;
+      confidence?: number;
+      freshness?: string;
+    };
+    RelayPublicPropagation: {
+      /** Format: int64 */
+      EventsSeen7d: number;
+      /** Format: int64 */
+      FirstSeen7d: number;
+      Known: boolean;
+    };
+    RelayVerifyResponse: {
+      signature_valid: boolean;
+      signature_error?: string;
+      event_id?: string;
+      pubkey?: string;
+      kind?: number;
+      /** Format: int64 */
+      created_at?: number;
+      relays: components["schemas"]["RelayVerifyCheck"][];
+      retrieved_count: number;
+      exact_retrieved_count: number;
+      latest_agreement_count: number;
+      latest_agreement: boolean;
+      partial: boolean;
+      sample_verified: boolean;
+      sample_agreement: boolean;
+      global_success: boolean;
+      /** @enum {string} */
+      reason?:
+        | "ok"
+        | "insufficient_relay_sample"
+        | "conflict"
+        | "timeout"
+        | "partial_propagation"
+        | "signature_invalid"
+        | "unsupported_kind"
+        | "incomplete";
+      note: string;
+    };
+    RelayVerifyCheck: {
+      relay_url: string;
+      /** @enum {string} */
+      outcome:
+        | "retrieved"
+        | "not_found"
+        | "conflict"
+        | "timeout"
+        | "unavailable"
+        | "rejected"
+        | "not_queried"
+        | "incomplete"
+        | "retrieved_latest_unknown";
+      retrieved_id?: string;
+      latest_id?: string;
+      /** Format: int64 */
+      latest_created_at?: number;
+      retrieved: boolean;
+      latest_verified: boolean;
+      latest_agrees: boolean;
+      error?: string;
+    };
+    /** @description Known applicable deletion evidence. An absent field makes no claim about network-wide deletion history. */
+    RelayDeletionEvidence: {
+      /** Format: int64 */
+      coordinate_deleted_at?: number;
+      target_event_id?: string;
+      /** Format: int64 */
+      target_created_at?: number;
+      /** Format: int64 */
+      target_deleted_at?: number;
+    };
+    RelayEventCoordinate: {
+      kind: number;
+      pubkey: string;
+      d_tag?: string;
+    };
+    RelayPublicSource: {
+      /** @enum {string} */
+      state:
+        | "missing"
+        | "present"
+        | "empty"
+        | "deleted"
+        | "unreadable"
+        | "incomplete"
+        | "no_declaration";
+      event_id?: string;
+      /** Format: int64 */
+      created_at?: number;
+      deletion?: components["schemas"]["RelayDeletionEvidence"];
+    };
+    RelayBlocklistSource: {
+      /** @enum {string} */
+      state: "missing" | "present" | "empty" | "deleted" | "unreadable" | "incomplete";
+      event_id?: string;
+      /** Format: int64 */
+      created_at?: number;
+      deletion?: components["schemas"]["RelayDeletionEvidence"];
+      /** @description True when the applicable blocklist needs source reconciliation before signing. Independent client-side source checks always apply. */
+      requires_refresh: boolean;
+      /** @enum {string} */
+      reason_code?: "blocklist_source_stale" | "blocklist_source_incomplete";
+    };
+    RelayPublicConfiguration: {
+      modern: components["schemas"]["RelayPublicSource"];
+      legacy: components["schemas"]["RelayPublicSource"];
+      /** @enum {string} */
+      effective_source: "none" | "legacy" | "modern" | "unknown";
+      /** @enum {string} */
+      next_operation: "creation" | "recreation" | "replacement" | "refresh";
+      /**
+       * @description Recommended when legacy memberships are available without a live modern list. next_operation distinguishes creation from recreation.
+       * @enum {string}
+       */
+      migration: "recommended" | "not_needed" | "source_uncertain";
+    };
+    RelayEventGroup: {
+      coordinate: components["schemas"]["RelayEventCoordinate"];
+      roles: string[];
+      requested_roles: string[];
+      /** @enum {string} */
+      operation: "none" | "replacement" | "creation" | "recreation" | "unchanged";
+      /** @enum {string} */
+      status:
+        | "ready_for_source_check"
+        | "owner_review_required"
+        | "source_refresh_required"
+        | "constraints_unsatisfied"
+        | "unsafe"
+        | "unchanged";
+      /** @description The patched event or unchanged source passed structural checks. Constraints and source findings have separate gates. */
+      structurally_valid: boolean;
+      constraints_satisfied: boolean;
+      /** @description Submit the exact selected roles again if applying a strict subset of the event groups. */
+      requires_scoped_revalidation: boolean;
+      /**
+       * Format: int64
+       * @description Inclusive lower bound for the new event timestamp. Also account for newer evidence found by the client.
+       */
+      minimum_created_at?: number;
+      deletion?: components["schemas"]["RelayDeletionEvidence"];
+      required_actions: (
+        | "check_latest_source"
+        | "check_deletions"
+        | "signer_approval"
+        | "confirm_creation"
+        | "confirm_recreation"
+        | "refresh_configuration_sources"
+        | "review_shared_configuration"
+      )[];
+      blocking_reasons?: components["schemas"]["RelayOptimizeReason"][] | null;
+      event?: components["schemas"]["RelayOptimizeEvent"];
+    };
+    RelayRolesResponse: {
+      /** @enum {string} */
+      algorithm: "relay-intel-v1";
+      /** @enum {string} */
+      tie_break: "lower_event_id";
+      roles: components["schemas"]["RelayRoleInfo"][];
+    };
+    RelaySignedNostrEvent: {
+      id: string;
+      pubkey: string;
+      /** Format: int64 */
+      created_at: number;
+      kind: number;
+      tags: string[][];
+      content: string;
+      sig: string;
+    };
     RelayOptimizeResponse: {
+      blocklist: components["schemas"]["RelayBlocklistSource"];
       /** @enum {string} */
       algorithm: "relay-intel-v1";
       /** @enum {string} */
@@ -7531,6 +8096,7 @@ export interface components {
       stats_computed_at?: string | null;
       fallbacks?: string[] | null;
       pubkey: string;
+      public_configuration: components["schemas"]["RelayPublicConfiguration"];
       /** @enum {string} */
       preset: "balanced" | "creator" | "privacy" | "minimal" | "decentralization" | "custom";
       preset_version: string;
@@ -7554,6 +8120,10 @@ export interface components {
       d_tag?: string;
       projection_event_id?: string;
       canonical_event_id?: string;
+      /** Format: int64 */
+      canonical_created_at?: number;
+      deletion?: components["schemas"]["RelayDeletionEvidence"];
+      reason_code?: string;
       /** @enum {string} */
       status:
         | "current"
@@ -7586,11 +8156,7 @@ export interface components {
       fallback?: string;
       selection: components["schemas"]["RelayOptimizeSelection"];
       recommendations: components["schemas"]["RelayOptimizeRecommendation"][] | null;
-      ranking?:
-        | {
-            [key: string]: unknown;
-          }[]
-        | null;
+      ranking?: components["schemas"]["RelayRankedEndpoint"][] | null;
       candidate_limit?: number;
       candidates_truncated?: boolean;
     };
@@ -7650,7 +8216,13 @@ export interface components {
       source_created_at?: number;
       requires_refresh: boolean;
       requires_review: boolean;
+      /** @description Legacy conservative aggregate flag for ordinary replacements only. Source checks are still required. */
       ready_to_sign: boolean;
+      /** @enum {string} */
+      application_contract: "relay-config-v1";
+      /** @description At least one group can advance and every group in this exact request passes the backend gates. Client checks and consent are still required. */
+      scope_validated: boolean;
+      event_groups: components["schemas"]["RelayEventGroup"][];
       warnings?: components["schemas"]["RelayOptimizeReason"][] | null;
       blocking_reasons?: components["schemas"]["RelayOptimizeReason"][] | null;
     };
@@ -7766,13 +8338,7 @@ export interface components {
         [name: string]: unknown;
       };
       content: {
-        "application/json": {
-          error: {
-            code: string;
-            message: string;
-            request_id: string;
-          };
-        };
+        "application/json": components["schemas"]["ErrorEnvelope"];
       };
     };
   };
