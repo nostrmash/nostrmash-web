@@ -1,7 +1,15 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from "react";
 
 import Link from "@/components/app-link";
 import { ProfileAvatar } from "@/components/explorer/profile-avatar";
@@ -18,16 +26,26 @@ import {
   type RelayPreset,
   type RelayRole,
 } from "@/lib/api/schemas/relay-manager";
-import { browserSigner, nip07Signer } from "@/lib/nostr/browser-signer";
+import { browserSignerConnection, type SignerConnection } from "@/lib/nostr/browser-signer";
 import { hexToNpub } from "@/lib/nostr/nip19";
-import { accountConfigurationState, projectPublicSample } from "@/lib/relays/manager/account-state";
+import {
+  accountConfigurationState,
+  projectPublicSample,
+  unavailableRelayIndex,
+} from "@/lib/relays/manager/account-state";
 import {
   proposalEvents,
   refreshSourceEvidence,
   relayTargets,
   roleCanOptimize,
 } from "@/lib/relays/manager/apply";
-import { draftChanges, proposedDraft } from "@/lib/relays/manager/draft";
+import {
+  currentDraft,
+  draftChanges,
+  proposedDraft,
+  rebaseDraft,
+  type DraftRole,
+} from "@/lib/relays/manager/draft";
 import { endpoints, optimizationRequest, type Drafts } from "@/lib/relays/manager/constraints";
 import {
   accountKey,
@@ -40,6 +58,7 @@ import {
   presets,
   roleLabel,
 } from "@/lib/relays/manager/presentation";
+import type { HistoryEntry } from "@/lib/relays/manager/history";
 
 import { ConstraintsForm } from "./constraints-form";
 import { Recommendations, RoleRankings, type CandidateAction } from "./relay-candidates";
@@ -54,6 +73,7 @@ const panel = "min-w-0 rounded-2xl border border-edge bg-surface/55 p-4 sm:p-6";
 const title = "nm-title text-ink";
 const checkbox =
   "accent-accent focus-visible:ring-accent-soft size-4 shrink-0 focus-visible:ring-2";
+type SignerAttempt = { controller: AbortController; connection?: SignerConnection };
 
 export function ManagerSkeleton({ label = "Loading relay configuration…" }: { label?: string }) {
   return (
@@ -108,6 +128,61 @@ function AccountLookup({ pubkey, select }: { pubkey?: string; select: (pubkey?: 
   );
 }
 
+function RemoteSigner({
+  connect,
+  cancel,
+  busy,
+}: {
+  connect: (address: string) => void;
+  cancel: () => void;
+  busy: boolean;
+}) {
+  return (
+    <Disclosure title="Use a mobile or remote signer">
+      <form
+        className="space-y-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const address = new FormData(form).get("address");
+          form.reset();
+          if (typeof address === "string") connect(address);
+        }}
+      >
+        <p className="text-ink-muted text-sm">
+          Get a connection link from your signer app and paste it here.
+        </p>
+        <label className="block space-y-1 text-sm">
+          <span>Remote signer link</span>
+          <Input
+            name="address"
+            type="password"
+            className="max-sm:text-base"
+            enterKeyHint="go"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="bunker://…"
+            maxLength={8192}
+            required
+            disabled={busy}
+          />
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" className="scroll-mt-24" disabled={busy}>
+            Connect remote signer
+          </Button>
+          {busy ? (
+            <Button type="button" size="sm" variant="secondary" onClick={cancel}>
+              Cancel connection
+            </Button>
+          ) : null}
+        </div>
+      </form>
+    </Disclosure>
+  );
+}
+
 export function RelayManager() {
   const query = useSearchParams();
   const rawAccount = query.get("viewer");
@@ -117,16 +192,34 @@ export function RelayManager() {
   const [signer, setSigner] = useState<ConnectedSigner>();
   const [signerBusy, setSignerBusy] = useState(false);
   const [signerError, setSignerError] = useState("");
+  const [authorizationUrl, setAuthorizationUrl] = useState<string>();
   const [roleRevision, setRoleRevision] = useState(0);
   const roles = useRelayData(relayManagerApi.roles, roleRevision);
   const workRef = useRef<AbortController>(undefined);
-  const lookup = useRef<symbol>(undefined);
+  const authorizationLink = useRef<HTMLAnchorElement>(null);
+  const lookup = useRef<SignerAttempt>(undefined);
+  const connected = useRef<ConnectedSigner>(undefined);
 
   useEffect(() => {
     const abort = () => workRef.current?.abort();
     window.addEventListener("popstate", abort);
     return () => window.removeEventListener("popstate", abort);
   }, []);
+  useEffect(
+    () => () => {
+      const pending = lookup.current;
+      const active = connected.current;
+      lookup.current = undefined;
+      connected.current = undefined;
+      pending?.controller.abort();
+      pending?.connection?.close();
+      active?.close();
+    },
+    []
+  );
+  useEffect(() => {
+    if (authorizationUrl) authorizationLink.current?.focus();
+  }, [authorizationUrl]);
 
   function select(key?: string) {
     if (key === pubkey && rawAccount === (key ?? null)) return;
@@ -134,54 +227,124 @@ export function RelayManager() {
     window.history.pushState(null, "", relayManagerHref(key, relay));
   }
 
-  async function connect() {
+  async function openSigner(address?: string) {
+    if (lookup.current) return;
     setSignerError("");
-    const next = nip07Signer();
-    const extension = browserSigner();
-    if (!next || !extension) {
-      setSignerError(
-        "This browser has no NIP-07 signer that supports signing. You can still inspect public accounts."
-      );
-      return;
-    }
-    const attempt = Symbol();
+    setAuthorizationUrl(undefined);
+    const attempt: SignerAttempt = { controller: new AbortController() };
     lookup.current = attempt;
     setSignerBusy(true);
     try {
-      const key = await next.getPublicKey();
+      if (address) {
+        const { connectRemoteSigner, remoteSignerAddress } =
+          await import("@/lib/nostr/relay-manager-remote-signer");
+        if (!remoteSignerAddress(address)) {
+          setSignerError("Paste a valid bunker:// link from your signer app.");
+          return;
+        }
+        attempt.connection = await connectRemoteSigner(
+          address,
+          attempt.controller.signal,
+          (url) => {
+            if (
+              lookup.current === attempt ||
+              (attempt.connection && connected.current?.close === attempt.connection.close)
+            )
+              setAuthorizationUrl(url);
+          }
+        );
+      } else {
+        attempt.connection = browserSignerConnection();
+        if (!attempt.connection) {
+          setSignerError(
+            "No browser signer was found. Use a mobile or remote signer, or inspect a public account."
+          );
+          return;
+        }
+      }
+      const key = await attempt.connection.signer.getPublicKey();
       if (lookup.current !== attempt) return;
-      if (browserSigner() !== extension || !/^[0-9a-f]{64}$/i.test(key)) {
+      if (!attempt.connection.isConnected() || !/^[0-9a-f]{64}$/i.test(key)) {
         throw new Error("Invalid public key");
       }
       workRef.current?.abort();
       const current = key.toLowerCase();
-      setSigner({ pubkey: current, signer: next, extension });
+      connected.current?.close();
+      connected.current = { ...attempt.connection, pubkey: current };
+      setSigner(connected.current);
       if (!new URL(window.location.href).searchParams.get("viewer")) select(current);
     } catch {
       if (lookup.current === attempt)
-        setSignerError("The browser signer did not return a public key. Try connecting it again.");
+        setSignerError(
+          "The signer did not return a public key. Check your signer app and try again."
+        );
     } finally {
-      if (lookup.current === attempt) setSignerBusy(false);
+      if (connected.current?.close !== attempt.connection?.close) attempt.connection?.close();
+      if (lookup.current === attempt) {
+        lookup.current = undefined;
+        setSignerBusy(false);
+        setAuthorizationUrl(undefined);
+      }
     }
   }
 
-  function disconnect() {
+  const connect = () => void openSigner();
+
+  function cancelConnection() {
+    lookup.current?.controller.abort();
+    lookup.current?.connection?.close();
     lookup.current = undefined;
-    workRef.current?.abort();
     setSignerBusy(false);
+    setAuthorizationUrl(undefined);
+  }
+
+  function disconnect() {
+    cancelConnection();
+    workRef.current?.abort();
+    connected.current?.close();
+    connected.current = undefined;
     setSignerError("");
     setSigner(undefined);
   }
 
   function signerLost() {
     workRef.current?.abort();
+    connected.current?.close();
+    connected.current = undefined;
+    setAuthorizationUrl(undefined);
     setSigner(undefined);
     setSignerError(
-      "The browser signer disconnected or switched accounts. Connect it again to manage this configuration."
+      "The signer disconnected or switched accounts. Connect it again to manage this configuration."
     );
   }
 
   const owner = pubkey && signer?.pubkey === pubkey ? signer : undefined;
+  const remoteSigner = (
+    <>
+      {!signer ? (
+        <RemoteSigner
+          connect={(address) => void openSigner(address)}
+          cancel={cancelConnection}
+          busy={signerBusy}
+        />
+      ) : null}
+      {authorizationUrl ? (
+        <p role="status" className="text-ink-soft text-sm">
+          Your signer requested confirmation.{" "}
+          <a
+            className="text-link underline"
+            ref={authorizationLink}
+            href={authorizationUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setAuthorizationUrl(undefined)}
+          >
+            Open {new URL(authorizationUrl).host}
+          </a>
+        </p>
+      ) : null}
+    </>
+  );
   return (
     <>
       {!pubkey ? (
@@ -192,6 +355,7 @@ export function RelayManager() {
               Connect your signer to manage your own configuration, or inspect any public account.
             </p>
           </div>
+          {remoteSigner}
           <div className="grid items-end gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
             <AccountLookup pubkey={pubkey} select={select} />
             <Button
@@ -227,6 +391,7 @@ export function RelayManager() {
             workRef={workRef}
             onSignerLost={signerLost}
             connectSigner={connect}
+            remoteSigner={remoteSigner}
             signerBusy={signerBusy}
             connectedPubkey={signer?.pubkey}
             disconnectSigner={disconnect}
@@ -266,6 +431,7 @@ function AccountWorkspace({
   onSignerLost,
   relay,
   connectSigner,
+  remoteSigner,
   signerBusy,
   connectedPubkey,
   disconnectSigner,
@@ -279,6 +445,7 @@ function AccountWorkspace({
   onSignerLost: () => void;
   relay?: string;
   connectSigner: () => void;
+  remoteSigner: React.ReactNode;
   signerBusy: boolean;
   connectedPubkey?: string;
   disconnectSigner: () => void;
@@ -295,6 +462,7 @@ function AccountWorkspace({
   const [consentFor, setConsentFor] = useState<number>();
   const workTitle = useRef<HTMLHeadingElement>(null);
   const [editorSeed, setEditorSeed] = useState<Editor>();
+  const [editorRevision, setEditorRevision] = useState(0);
   const [loadEvidence, setLoadEvidence] = useState(false);
   const [candidateNotice, setCandidateNotice] = useState("");
   const loadConfig = useCallback(
@@ -314,6 +482,11 @@ function AccountWorkspace({
     [pubkey, preset]
   );
   const config = useRelayData(loadConfig, revision);
+  const unavailableIndex = useMemo(() => unavailableRelayIndex(pubkey), [pubkey]);
+  const data = config.data ?? (config.error || stage === "editor" ? unavailableIndex : undefined);
+  const canValidate = Boolean(
+    config.data?.public_configuration && !config.error && !config.loading
+  );
   const reload = () => {
     setRevision((value) => value + 1);
     setRecommendationRevision((value) => value + 1);
@@ -323,13 +496,13 @@ function AccountWorkspace({
   const [sampleRevision, setSampleRevision] = useState(0);
   const loadPublicSample = useCallback(
     async (signal: AbortSignal) => {
-      if (!config.data) return;
-      const evidence = await refreshSourceEvidence(config.data, { pubkey }, signal, {
+      if (!data) return;
+      const evidence = await refreshSourceEvidence(data, { pubkey }, signal, {
         inspectPublic: true,
       });
       return { evidence, checkedAt: Date.now() };
     },
-    [config.data, pubkey]
+    [data, pubkey]
   );
   const indexedNeedsCheck =
     config.data?.account.modern_public === "missing" ||
@@ -337,11 +510,14 @@ function AccountWorkspace({
     config.data?.sources.some(({ kind, requires_refresh }) => kind === 10002 && requires_refresh);
   const autoCheck = Boolean(owner && indexedNeedsCheck) || Boolean(workflow.published.length);
   const publicSample = useRelayData(
-    config.data && (sampleRequested || autoCheck) ? loadPublicSample : undefined,
+    data && (sampleRequested || autoCheck) ? loadPublicSample : undefined,
     sampleRevision
   );
   const profile = useRelayData(loadProfile);
-  const diagnostics = useRelayData(loadDiagnostics, revision);
+  const diagnostics = useRelayData(
+    config.data && !config.error ? loadDiagnostics : undefined,
+    revision
+  );
   const recommendations = useRelayData(
     loadEvidence ? loadRecommendations : undefined,
     recommendationRevision
@@ -427,9 +603,12 @@ function AccountWorkspace({
   }
 
   function previewDraft(editor: Editor) {
-    if (!data?.public_configuration || !currentData) return;
+    if (!canValidate || !currentData) return;
     try {
-      const roles = draftChanges(editor.draft, currentData);
+      const baseDraft = currentDraft(currentData);
+      const draft = rebaseDraft(editor.base, editor.draft, baseDraft);
+      for (const role of editor.restoreRoles ?? []) draft[role] = editor.draft[role];
+      const roles = draftChanges(draft, currentData);
       const request = optimizationRequest(
         pubkey,
         roles,
@@ -444,18 +623,21 @@ function AccountWorkspace({
           ),
         state?.scope === "recreation"
       );
-      const desired_relays = Object.fromEntries(roles.map((role) => [role, editor.draft[role]]));
+      const desired_relays = Object.fromEntries(roles.map((role) => [role, draft[role]]));
       const base = optimizeRequestSchema.parse(request);
       const by_role = { ...base.constraints?.by_role };
       for (const role of roles) {
         by_role[role] = {
+          ...(editor.restoreRoles?.includes(role)
+            ? { min: 0, max: Math.max(1, draft[role].length) }
+            : {}),
           ...by_role[role],
           ...(editor.pinned.length
             ? {
                 pinned: [
                   ...new Set([
                     ...(by_role[role]?.pinned ?? base.constraints?.global?.pinned ?? []),
-                    ...editor.pinned.filter((url) => editor.draft[role].includes(url)),
+                    ...editor.pinned.filter((url) => draft[role].includes(url)),
                   ]),
                 ],
               }
@@ -467,7 +649,7 @@ function AccountWorkspace({
             : {}),
         };
       }
-      setEditorSeed(editor);
+      setEditorSeed({ ...editor, draft, base: baseDraft });
       void workflow.optimize(
         withObservedSources(
           optimizeRequestSchema.parse({
@@ -495,7 +677,6 @@ function AccountWorkspace({
     );
   }
 
-  const data = config.data;
   const observed =
     (publicSample.data?.checkedAt ?? 0) >= (workflow.observed?.checkedAt ?? 0)
       ? publicSample.data
@@ -507,7 +688,10 @@ function AccountWorkspace({
     data
   );
   const fromSample = currentData !== data;
-  const state = currentData ? accountConfigurationState(currentData) : undefined;
+  const state =
+    currentData && (currentData !== unavailableIndex || !config.error)
+      ? accountConfigurationState(currentData)
+      : undefined;
   const needsSetup = Boolean(state && state.scope !== "replacement");
   const needsRefresh =
     data?.sources.some((source) => source.requires_refresh) ||
@@ -545,16 +729,40 @@ function AccountWorkspace({
   const hasOutcome = workflow.published.length > 0;
   useEffect(() => {
     if (proposal || stage || hasOutcome) workTitle.current?.focus();
-  }, [proposal, stage, hasOutcome]);
+  }, [proposal, stage, hasOutcome, editorRevision]);
 
   const recommendationPlan =
     recommendations.data?.pubkey === pubkey ? recommendations.data : undefined;
+
+  function restorePrevious(entry: HistoryEntry) {
+    if (!entry.previous || !currentData || busy || hasOutcome) return;
+    const base = currentDraft(currentData);
+    const restoreRoles = Object.keys(entry.previous.relays) as DraftRole[];
+    if (!restoreRoles.length) return;
+    workflow.invalidate();
+    setEditorSeed({
+      base,
+      draft: { ...base, ...entry.previous.relays },
+      pinned: [],
+      excluded: [],
+      restoreRoles,
+    });
+    setEditorRevision((value) => value + 1);
+    setStage("editor");
+  }
 
   function checkSignedLists() {
     if (busy) return;
     if (!hasOutcome) workflow.invalidate();
     setSampleRequested(true);
     setSampleRevision((value) => value + 1);
+  }
+
+  function finishPublication() {
+    setStage(undefined);
+    setSampleRequested(true);
+    setSampleRevision((value) => value + 1);
+    workflow.closePublication();
   }
 
   return (
@@ -599,11 +807,11 @@ function AccountWorkspace({
           </div>
         </div>
         <div className="flex flex-wrap gap-2" aria-live="polite">
-          {data ? (
+          {config.data ? (
             <Pill tone="freshness">
               {config.loading
                 ? "Refreshing · previous indexed snapshot"
-                : `${config.error ? "Last indexed snapshot" : "Index checked"} ${dateLabel(data.generated_at)}`}
+                : `${config.error ? "Last indexed snapshot" : "Index checked"} ${dateLabel(config.data.generated_at)}`}
             </Pill>
           ) : null}
           {!profile.loading && !profile.data ? <Pill>Profile metadata unavailable</Pill> : null}
@@ -616,13 +824,24 @@ function AccountWorkspace({
             {signerError}
           </p>
         ) : null}
+        {remoteSigner}
         {config.error ? (
-          <p role="alert" className="text-ink-muted text-sm">
-            {config.error}{" "}
-            <Button size="sm" variant="secondary" onClick={reload}>
-              Retry configuration
-            </Button>
-          </p>
+          <div className="space-y-2">
+            <p role="alert" className="text-ink-muted text-sm">
+              The relay index is unavailable. You can check signed public lists and edit a draft.
+              Validation and publication require a fresh connection to the service.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" onClick={reload} disabled={busy}>
+                Retry configuration
+              </Button>
+              {!stage && !hasOutcome ? (
+                <Button size="sm" variant="secondary" onClick={() => setStage("editor")}>
+                  {editorSeed ? "Resume relay draft" : "Edit relay draft"}
+                </Button>
+              ) : null}
+            </div>
+          </div>
         ) : null}
         {!data && config.loading ? <ManagerSkeleton /> : null}
         {state ? (
@@ -635,7 +854,7 @@ function AccountWorkspace({
                   <p className="text-ink-muted text-xs">{state.historicalWarning}</p>
                 ) : null}
               </div>
-              {!stage && !hasOutcome ? (
+              {!stage && !hasOutcome && !config.error ? (
                 <div className="flex flex-wrap gap-2">
                   <Button
                     disabled={publicSample.loading && Boolean(indexedNeedsCheck)}
@@ -647,16 +866,15 @@ function AccountWorkspace({
                     <Button
                       variant="secondary"
                       disabled={publicSample.loading && Boolean(indexedNeedsCheck)}
-                      onClick={() => {
-                        setEditorSeed(undefined);
-                        setStage("editor");
-                      }}
+                      onClick={() => setStage("editor")}
                     >
-                      {state.status === "Legacy public configuration"
-                        ? "Keep or edit legacy relays"
-                        : needsSetup
-                          ? "Set up manually"
-                          : "Edit configuration"}
+                      {editorSeed
+                        ? "Resume relay draft"
+                        : state.status === "Legacy public configuration"
+                          ? "Keep or edit legacy relays"
+                          : needsSetup
+                            ? "Set up manually"
+                            : "Edit configuration"}
                     </Button>
                   ) : null}
                 </div>
@@ -706,7 +924,13 @@ function AccountWorkspace({
             >
               Check signed public lists
             </Button>
-            <CurrentConfiguration config={currentData ?? data} />
+            {currentData === unavailableIndex ? (
+              <p className="text-ink-muted text-sm">
+                Check signed public lists to look up this account.
+              </p>
+            ) : (
+              <CurrentConfiguration config={currentData ?? data} />
+            )}
             <Disclosure
               title="Other lists and relay evidence"
               description="Favorites, blocked relays, custom sets, Blossom and source details"
@@ -745,6 +969,17 @@ function AccountWorkspace({
                 <form onSubmit={optimize} noValidate>
                   <fieldset disabled={editingLocked} className="space-y-4 disabled:opacity-65">
                     <legend className="sr-only">Optimization strategy</legend>
+                    <p className="text-ink-muted text-sm">
+                      Preview what will change before connecting a signer. The default strategy
+                      balances relay coverage and reliability.
+                    </p>
+                    <Button
+                      className="w-full sm:w-auto"
+                      type="submit"
+                      disabled={!selection.length || config.loading || Boolean(config.error)}
+                    >
+                      {needsSetup ? "Preview relay configuration" : "Get recommendations"}
+                    </Button>
                     <div className="grid gap-2 sm:grid-cols-2">
                       {Object.entries(presets).map(([key, value]) => (
                         <label
@@ -816,23 +1051,17 @@ function AccountWorkspace({
                       drafts={drafts}
                       onChange={updateDrafts}
                     />
-
-                    <Button
-                      className="w-full sm:w-auto"
-                      type="submit"
-                      disabled={!selection.length || config.loading}
-                    >
-                      {needsSetup ? "Preview relay configuration" : "Get recommendations"}
-                    </Button>
                   </fieldset>
                 </form>
               ) : null}
               {stage === "editor" && !proposal && !workflow.published.length ? (
                 <RelayDraftEditor
+                  key={editorRevision}
                   config={currentData ?? data}
                   seed={editorSeed}
                   busy={busy}
-                  canValidate={Boolean(data.public_configuration)}
+                  canValidate={canValidate}
+                  onEdit={setEditorSeed}
                   onPreview={previewDraft}
                 />
               ) : null}
@@ -859,7 +1088,7 @@ function AccountWorkspace({
                     retry={() => void workflow.retryPublication()}
                     addDestination={(id, url) => void workflow.retryPublication({ id, url })}
                     verify={workflow.reverify}
-                    close={workflow.closePublication}
+                    close={finishPublication}
                   />
                 </div>
               ) : null}
@@ -880,6 +1109,7 @@ function AccountWorkspace({
                       onClick={() => {
                         setEditorSeed({
                           draft: proposedDraft(proposal.plan, currentData ?? data),
+                          base: currentDraft(currentData ?? data),
                           pinned: [],
                           excluded: [],
                         });
@@ -1029,6 +1259,7 @@ function AccountWorkspace({
                         disabled={
                           busy ||
                           config.loading ||
+                          Boolean(config.error) ||
                           Boolean(workflow.review && requiresConsent && !consent)
                         }
                         onClick={() => workflow.apply(data, { consent, allowAuth: authConsent })}
@@ -1101,7 +1332,12 @@ function AccountWorkspace({
         </div>
       ) : null}
 
-      <PublicationHistory pubkey={pubkey} busy={busy} recheck={workflow.recheckHistory} />
+      <PublicationHistory
+        pubkey={pubkey}
+        busy={busy}
+        recheck={workflow.recheckHistory}
+        restore={state && !hasOutcome ? restorePrevious : undefined}
+      />
 
       <Disclosure
         title="Explore recommendations and rankings"

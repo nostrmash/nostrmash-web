@@ -12,7 +12,7 @@ import type {
   RelayVerification,
   SignedEvent,
 } from "@/lib/api/schemas/relay-manager";
-import { browserSigner, nip07Signer, type NostrSigner } from "@/lib/nostr/browser-signer";
+import type { SignerConnection } from "@/lib/nostr/browser-signer";
 import {
   assertPublishableEndpoints,
   assertSignerAccount,
@@ -30,7 +30,7 @@ import {
 } from "@/lib/relays/manager/apply";
 import { assertExactDraft } from "@/lib/relays/manager/draft";
 import { exactExclusionReview } from "@/lib/relays/manager/constraints";
-import { storeReceipt, type HistoryEntry } from "@/lib/relays/manager/history";
+import { previousMemberships, storeReceipt, type HistoryEntry } from "@/lib/relays/manager/history";
 import { secureSocketUrl } from "@/lib/relays/manager/identity";
 import { roleRelaysFromTags } from "@/lib/relays/manager/presentation";
 import {
@@ -42,11 +42,7 @@ import {
   type RelayAuthentication,
 } from "@/lib/relays/manager/protocol";
 
-export type ConnectedSigner = {
-  pubkey: string;
-  signer: NostrSigner;
-  extension: ReturnType<typeof browserSigner>;
-};
+export type ConnectedSigner = SignerConnection & { pubkey: string };
 
 type Proposal = { plan: RelayPlan; input: OptimizeRequest; evidence?: SourceEvidence };
 type Targets = ReturnType<typeof relayTargets>;
@@ -63,6 +59,8 @@ export type Published = {
   receipts: PublicationReceipt[];
   verification?: RelayVerification;
   exactRelays?: string[];
+  previous?: HistoryEntry["previous"];
+  sampled?: HistoryEntry["sampled"];
   verificationError?: string;
   sourceConflict?: boolean;
 };
@@ -88,6 +86,8 @@ function persisted(entry: Published): HistoryEntry {
     operation: entry.operation,
     receipts: entry.receipts,
     exactRelays: entry.exactRelays,
+    previous: entry.previous,
+    sampled: entry.sampled,
     ...(hasPublicationConflict(entry)
       ? { verification: "conflict" as const }
       : entry.verification
@@ -205,9 +205,9 @@ export function useRelayWorkflow({
   }
 
   async function checkOwner(connected: ConnectedSigner, signal: AbortSignal) {
-    if (!nip07Signer() || browserSigner() !== connected.extension) {
+    if (!connected.isConnected()) {
       onSignerLost();
-      throw new Error("The browser signer disconnected. Connect it again to continue.");
+      throw new Error("The signer disconnected. Connect it again to continue.");
     }
     try {
       await assertSignerAccount(connected.signer, pubkey, signal);
@@ -340,6 +340,12 @@ export function useRelayWorkflow({
     const updated = {
       ...entry,
       verification,
+      sampled: verification?.relays
+        ? {
+            at: Date.now(),
+            relays: verification.relays.filter(({ relay_url }) => relays.includes(relay_url)),
+          }
+        : entry.sampled,
       verificationError,
       exactRelays: [...exact],
       sourceConflict: hasPublicationConflict(entry),
@@ -391,9 +397,9 @@ export function useRelayWorkflow({
           authTargets && !authTargets.includes(target.url) ? undefined : auth,
           () => {
             signal.throwIfAborted();
-            if (browserSigner() !== connected.extension) {
+            if (!connected.isConnected()) {
               onSignerLost();
-              throw new Error("The browser signer disconnected. Connect it again to continue.");
+              throw new Error("The signer disconnected. Connect it again to continue.");
             }
             receipts = receipts.map((value) =>
               value.url === target.url ? { ...value, outcome: "unknown", transmitted: true } : value
@@ -466,6 +472,22 @@ export function useRelayWorkflow({
         return;
       }
       setReview(undefined);
+      const currentTime = Date.now();
+      const currentSecond = Math.floor(currentTime / 1000);
+      const waitForNextSecond = proposalEvents(updated.proposal.plan).some(
+        ({ kind }) =>
+          evidence.sources.some(
+            (source) => source.kind === kind && source.created_at === currentSecond
+          ) ||
+          evidence.deletedKinds.get(kind)?.some(({ created_at }) => created_at === currentSecond)
+      );
+      if (waitForNextSecond) {
+        setBusy("Waiting for a new relay-list timestamp…");
+        await new Promise<void>((resolve) =>
+          setTimeout(resolve, (currentSecond + 1) * 1000 - currentTime)
+        );
+        signal.throwIfAborted();
+      }
       const templates = groupSigningTemplates(
         updated.proposal.plan,
         updated.proposal.input,
@@ -487,13 +509,20 @@ export function useRelayWorkflow({
       }
       setBusy("Waiting for your signer…");
       const events = await signTemplates(owner.signer, templates, signal);
-      const entries: Published[] = events.map((event) => ({
-        event,
-        operation:
-          proposalEvents(updated.proposal.plan).find((item) => item.kind === event.kind)?.change ??
-          "replacement",
-        receipts: nextTargets.byKind[event.kind]!.map((url) => ({ url, outcome: "not_sent" })),
-      }));
+      const entries: Published[] = events.map((event) => {
+        const draft = proposalEvents(updated.proposal.plan).find(
+          (item) => item.kind === event.kind
+        );
+        const previous = evidence.sources.find(
+          ({ kind, id }) => kind === event.kind && id === draft?.based_on_event_id
+        );
+        return {
+          event,
+          operation: draft?.change ?? "replacement",
+          receipts: nextTargets.byKind[event.kind]!.map((url) => ({ url, outcome: "not_sent" })),
+          previous: previous && previousMemberships(previous),
+        };
+      });
       setRetryAuthority(undefined);
       setPublished(entries);
       for (const entry of entries) storeReceipt(pubkey, persisted(entry));
@@ -702,6 +731,8 @@ export function useRelayWorkflow({
           receipts: entry.receipts,
           operation: entry.operation,
           exactRelays: entry.exactRelays,
+          previous: entry.previous,
+          sampled: entry.sampled,
           sourceConflict: entry.verification === "conflict",
         },
         targets,

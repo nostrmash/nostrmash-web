@@ -12,7 +12,12 @@ import {
   type HistoryEntry,
 } from "@/lib/relays/manager/history";
 import { secureSocketUrl } from "@/lib/relays/manager/identity";
-import { configurationListLabel, dateLabel, words } from "@/lib/relays/manager/presentation";
+import {
+  configurationListLabel,
+  dateLabel,
+  roleLabel,
+  words,
+} from "@/lib/relays/manager/presentation";
 import { wasTransmitted } from "@/lib/relays/manager/protocol";
 import { hasPublicationConflict, type Published } from "./use-relay-workflow";
 
@@ -261,10 +266,12 @@ export function PublicationHistory({
   pubkey,
   busy,
   recheck,
+  restore,
 }: {
   pubkey: string;
   busy: boolean;
   recheck: (entry: HistoryEntry) => void;
+  restore?: (entry: HistoryEntry) => void;
 }) {
   const saved = useSyncExternalStore(
     subscribeHistory,
@@ -296,15 +303,71 @@ export function PublicationHistory({
               </p>
               <p className="text-ink-muted font-mono text-xs break-all">{entry.id}</p>
               {entry.receipts.length ? (
-                <Disclosure title="Saved acknowledgements" className="mt-2">
+                <Disclosure title="Saved relay outcomes" className="mt-2">
+                  {entry.sampled ? (
+                    <p className="text-ink-muted mb-2 text-xs">
+                      Read-back checked {dateLabel(entry.sampled.at / 1000)}
+                    </p>
+                  ) : null}
                   <ul className="space-y-1 text-xs">
-                    {entry.receipts.map(({ url, outcome, reason }) => (
-                      <li key={url} className="break-all">
-                        {url} · {outcomes[outcome]}
-                        {reason ? ` · ${reason}` : ""}
-                      </li>
-                    ))}
+                    {entry.receipts.map((receipt) => {
+                      const { url, outcome, reason } = receipt;
+                      const result = entry.sampled?.relays.find(
+                        ({ relay_url }) => relay_url === url
+                      );
+                      const retrieved = result?.retrieved || entry.exactRelays?.includes(url);
+                      return (
+                        <li key={url} className="break-all">
+                          <p>
+                            {url} · {outcomes[outcome]}
+                            {reason ? ` · ${reason}` : ""}
+                          </p>
+                          {wasTransmitted(receipt) ? (
+                            <p className="text-ink-muted">
+                              {retrieved ? "Exact event found" : "Exact retrieval unconfirmed"} ·{" "}
+                              {result?.outcome === "conflict"
+                                ? "Different latest version"
+                                : result?.latest_agrees
+                                  ? "Latest version agrees"
+                                  : "Latest agreement unconfirmed"}
+                            </p>
+                          ) : null}
+                          {result?.outcome === "conflict" && result.latest_id ? (
+                            <p className="text-ink-muted font-mono">{result.latest_id}</p>
+                          ) : null}
+                        </li>
+                      );
+                    })}
                   </ul>
+                </Disclosure>
+              ) : null}
+              {entry.previous && entry.receipts.some(wasTransmitted) ? (
+                <Disclosure
+                  title="Previous relay list"
+                  description={dateLabel(entry.previous.created_at)}
+                  className="mt-2"
+                >
+                  <dl className="space-y-2 text-xs">
+                    {Object.entries(entry.previous.relays).map(([role, urls]) => (
+                      <div key={role}>
+                        <dt className="font-medium">{roleLabel(role)}</dt>
+                        <dd className="text-ink-muted break-all">
+                          {urls.length ? urls.join(", ") : "Empty"}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {restore ? (
+                    <Button
+                      className="mt-3"
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => restore(entry)}
+                    >
+                      Review previous relay list
+                    </Button>
+                  ) : null}
                 </Disclosure>
               ) : null}
             </div>

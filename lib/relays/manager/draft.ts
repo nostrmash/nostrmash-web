@@ -7,6 +7,16 @@ import { roleLabel, roleRelaysFromTags } from "./presentation";
 export type DraftRole = (typeof primaryRoles)[number];
 export type RelayDraft = Record<DraftRole, string[]>;
 
+export function rebaseDraft(base: RelayDraft, edits: RelayDraft, current: RelayDraft): RelayDraft {
+  const result = { ...current };
+  for (const role of primaryRoles) {
+    const removed = new Set(base[role].filter((url) => !edits[role].includes(url)));
+    const added = edits[role].filter((url) => !base[role].includes(url));
+    result[role] = normalize([...current[role].filter((url) => !removed.has(url)), ...added]);
+  }
+  return result;
+}
+
 const normalize = (urls: string[]) =>
   [...new Set(urls.map((url) => normalizeRelayEndpoint(url) ?? url))].sort();
 

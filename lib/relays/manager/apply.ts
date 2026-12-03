@@ -762,7 +762,7 @@ export async function signTemplates(
       value = await signer.signEvent(structuredClone(template));
     } catch {
       signal.throwIfAborted();
-      throw new Error("The browser signer declined the signature request.");
+      throw new Error("The signer declined the signature request.");
     }
     await assertSignerAccount(signer, template.pubkey, signal);
     const event = await validateSignedEvent(value);

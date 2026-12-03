@@ -11,12 +11,12 @@ export async function readbackRelays(sends) {
         maxPayload: 64 * 1024,
       })
   );
-  for (const [index, server] of servers.entries()) {
-    server.on("connection", (socket) => {
+  for (const server of servers) {
+    server.on("connection", (socket, request) => {
+      const replica = Buffer.from(request.url.slice(1), "base64url").toString();
       socket.on("message", (wire) => {
         const [type, id, ...filters] = JSON.parse(String(wire));
         if (type !== "REQ") return;
-        const replica = [...new Set(sends.map(({ url }) => url))][index];
         const events = sends.filter(({ url }) => url === replica).map(({ event }) => event);
         for (const event of events) {
           if (
@@ -36,7 +36,18 @@ export async function readbackRelays(sends) {
   }
   await Promise.all(servers.map((server) => once(server, "listening")));
   return {
-    targets: servers.map((server) => `ws://127.0.0.1:${server.address().port}`),
+    targetsFor(event, requested) {
+      const accepted = new Set(
+        sends.filter((send) => send.event.id === event.id).map(({ url }) => url)
+      );
+      return requested
+        .filter((url) => accepted.has(url))
+        .slice(0, servers.length)
+        .map((url, index) => {
+          const path = Buffer.from(url).toString("base64url");
+          return `ws://127.0.0.1:${servers[index].address().port}/${path}`;
+        });
+    },
     async close() {
       await Promise.all(
         servers.map(

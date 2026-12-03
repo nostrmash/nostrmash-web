@@ -105,8 +105,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Install Playwright Chromium
-        run: pnpm test:e2e:install
+      - name: Install Playwright Chromium and WebKit
+        run: pnpm exec playwright install --with-deps chromium webkit
 
       - name: Build
         run: pnpm build
@@ -118,6 +118,12 @@ jobs:
         env:
           CI: "true"
           NOSTRMASH_API_BASE_URL: http://127.0.0.1:8080
+
+      - name: Relay Manager mobile browser checks
+        run: pnpm exec playwright test e2e/relay-manager.spec.ts --grep "mobile signer flow|first modern list on mobile|cannot apply an unreadable proposal on mobile"
+        env:
+          CI: "true"
+          PLAYWRIGHT_RELAY_MOBILE: "1"
 
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'

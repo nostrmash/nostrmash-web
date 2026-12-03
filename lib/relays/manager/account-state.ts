@@ -10,6 +10,27 @@ import { roleRelaysFromTags } from "./presentation";
 
 export const primaryRoles = ["public_inbox", "public_outbox", "dm_inbox", "search"] as const;
 
+// Used only for unsigned drafts and direct public relay discovery during an outage.
+export function unavailableRelayIndex(pubkey: string): RelayConfig {
+  return {
+    algorithm: "relay-intel-v1",
+    score_version: "relay-score-v1",
+    optimizer_version: "relay-opt-v3",
+    tie_break: "lower_event_id",
+    tie_break_note: "",
+    generated_at: new Date(0).toISOString(),
+    account: {
+      pubkey,
+      roles: [],
+      relay_sets: [],
+      modern_public: "missing",
+      legacy_public: "missing",
+    },
+    sources: [],
+    note: "Index unavailable",
+  };
+}
+
 export function accountConfigurationState({
   account,
   sources,

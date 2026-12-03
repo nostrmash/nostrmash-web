@@ -7,6 +7,7 @@ import { primaryRoles } from "@/lib/relays/manager/account-state";
 import {
   currentDraft,
   draftChanges,
+  rebaseDraft,
   type DraftRole,
   type RelayDraft,
 } from "@/lib/relays/manager/draft";
@@ -16,7 +17,13 @@ import { selectClass } from "./constraints-form";
 
 const destinations = [...primaryRoles, "both"] as const;
 type Destination = (typeof destinations)[number];
-type Editor = { draft: RelayDraft; pinned: string[]; excluded: string[] };
+type Editor = {
+  draft: RelayDraft;
+  base: RelayDraft;
+  pinned: string[];
+  excluded: string[];
+  restoreRoles?: DraftRole[];
+};
 
 const rolesFor = (role: Destination) =>
   role === "both" ? (["public_inbox", "public_outbox"] as const) : [role];
@@ -26,17 +33,20 @@ export function RelayDraftEditor({
   seed,
   busy,
   canValidate,
+  onEdit,
   onPreview,
 }: {
   config: RelayConfig;
   seed?: Editor;
   busy: boolean;
   canValidate: boolean;
+  onEdit: (editor: Editor) => void;
   onPreview: (editor: Editor) => void;
 }) {
-  const [history, setHistory] = useState<Editor[]>(() => [
-    seed ?? { draft: currentDraft(config), pinned: [], excluded: [] },
-  ]);
+  const [history, setHistory] = useState<Editor[]>(() => {
+    const base = currentDraft(config);
+    return [seed ?? { draft: base, base, pinned: [], excluded: [] }];
+  });
   const [input, setInput] = useState("");
   const [destination, setDestination] = useState<Destination>("public_outbox");
   const [error, setError] = useState("");
@@ -44,7 +54,9 @@ export function RelayDraftEditor({
   const { draft, pinned, excluded } = editor;
   const base = currentDraft(config);
   const urls = [...new Set([...Object.values(draft).flat(), ...excluded])].sort();
-  const changes = draftChanges(draft, config);
+  const preview = rebaseDraft(editor.base, draft, base);
+  for (const role of editor.restoreRoles ?? []) preview[role] = draft[role];
+  const changes = draftChanges(preview, config);
   const blocked = new Set(
     config.account.roles
       .find((role) => role.role === "blocked")
@@ -54,6 +66,7 @@ export function RelayDraftEditor({
   function edit(next: Editor) {
     setError("");
     setHistory((previous) => [...previous.slice(-19), next]);
+    onEdit(next);
   }
 
   function add(event: FormEvent<HTMLFormElement>) {
@@ -74,6 +87,7 @@ export function RelayDraftEditor({
     const next = { ...draft };
     for (const role of primaryRoles) next[role] = next[role].filter((value) => value !== url);
     edit({
+      ...editor,
       draft: next,
       pinned: pinned.filter((value) => value !== url),
       excluded: exclude ? [...excluded, url] : excluded.filter((value) => value !== url),
@@ -99,7 +113,9 @@ export function RelayDraftEditor({
   return (
     <div className="space-y-4">
       <p className="text-ink-muted text-sm">
-        Changes here are a draft. New relay capabilities may still need verification.
+        {editor.restoreRoles?.length
+          ? "Review the previous relay list against the current configuration. Restoring it requires a new signature."
+          : "Changes here are a draft. New relay capabilities may still need verification."}
       </p>
       <form className="border-edge space-y-3 rounded-xl border p-3" onSubmit={add}>
         <label className="block space-y-1 text-sm">
@@ -107,6 +123,8 @@ export function RelayDraftEditor({
           <Input
             value={input}
             placeholder="wss://relay.example.com"
+            inputMode="url"
+            autoCapitalize="none"
             maxLength={2048}
             spellCheck={false}
             onChange={(event) => setInput(event.target.value)}
@@ -206,7 +224,12 @@ export function RelayDraftEditor({
           size="sm"
           variant="secondary"
           disabled={busy || history.length < 2}
-          onClick={() => setHistory((previous) => previous.slice(0, -1))}
+          onClick={() => {
+            const previous = history.at(-2);
+            if (!previous) return;
+            setHistory(history.slice(0, -1));
+            onEdit(previous);
+          }}
         >
           Undo change
         </Button>
@@ -214,14 +237,15 @@ export function RelayDraftEditor({
           size="sm"
           variant="secondary"
           disabled={busy}
-          onClick={() => edit({ draft: base, pinned: [], excluded: [] })}
+          onClick={() => edit({ draft: base, base, pinned: [], excluded: [] })}
         >
           Reset to current configuration
         </Button>
       </div>
       {!canValidate ? (
         <p className="text-ink-muted text-sm">
-          Exact draft validation is unavailable on the connected relay service.
+          You can edit this draft while validation is unavailable. Refresh the configuration to
+          validate it before signing.
         </p>
       ) : null}
       <Button disabled={busy || !changes.length || !canValidate} onClick={() => onPreview(editor)}>

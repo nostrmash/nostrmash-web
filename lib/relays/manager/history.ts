@@ -1,11 +1,43 @@
 import { z } from "zod";
 
-import { pubkeySchema } from "@/lib/api/schemas/relay-manager";
+import { pubkeySchema, type SignedEvent } from "@/lib/api/schemas/relay-manager";
+import type { DraftRole } from "./draft";
 import { secureSocketUrl } from "./identity";
+import { roleRelaysFromTags } from "./presentation";
 import { publicationOutcomes } from "./protocol";
 
 const historyKey = (pubkey: string) => `nostrmash:relay-publication:${pubkey}`;
 const changed = "nostrmash-relay-publication";
+const publicSocket = z
+  .string()
+  .max(2048)
+  .refine((value) => Boolean(secureSocketUrl(value)));
+const previousSchema = z.object({
+  id: pubkeySchema,
+  created_at: z.number().int().positive(),
+  relays: z.partialRecord(
+    z.enum(["public_inbox", "public_outbox", "dm_inbox", "search"]),
+    z.array(publicSocket).max(32)
+  ),
+});
+
+export function previousMemberships(event: SignedEvent) {
+  const roles: DraftRole[] =
+    event.kind === 10002
+      ? ["public_inbox", "public_outbox"]
+      : event.kind === 10050
+        ? ["dm_inbox"]
+        : event.kind === 10007
+          ? ["search"]
+          : [];
+  if (!roles.length) return;
+  const relays = Object.fromEntries(
+    roles.map((role) => [role, roleRelaysFromTags(role, event.kind, event.tags)])
+  );
+  const result = previousSchema.safeParse({ id: event.id, created_at: event.created_at, relays });
+  if (result.success) return result.data;
+}
+
 const entrySchema = z.object({
   id: pubkeySchema,
   kind: z.number().int().min(0).max(65535),
@@ -14,18 +46,32 @@ const entrySchema = z.object({
   receipts: z
     .array(
       z.object({
-        url: z.string().refine((value) => Boolean(secureSocketUrl(value))),
+        url: publicSocket,
         outcome: z.enum(publicationOutcomes),
         transmitted: z.boolean().optional(),
         reason: z.string().max(256).optional(),
       })
     )
     .max(8),
-  exactRelays: z
-    .array(z.string().refine((value) => Boolean(secureSocketUrl(value))))
-    .max(8)
-    .optional(),
+  exactRelays: z.array(publicSocket).max(8).optional(),
   verification: z.enum(["verified", "conflict", "incomplete"]).optional(),
+  previous: previousSchema.optional(),
+  sampled: z
+    .object({
+      at: z.number().int().positive(),
+      relays: z
+        .array(
+          z.object({
+            relay_url: publicSocket,
+            retrieved: z.boolean(),
+            latest_agrees: z.boolean(),
+            latest_id: pubkeySchema.optional(),
+            outcome: z.string().max(80),
+          })
+        )
+        .max(8),
+    })
+    .optional(),
 });
 export type HistoryEntry = z.infer<typeof entrySchema>;
 
