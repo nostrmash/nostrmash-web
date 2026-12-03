@@ -226,6 +226,7 @@ async function readFilteredSources(
 ): Promise<{ complete: boolean; events: SignedEvent[] }> {
   let id = "";
   const raw: unknown[] = [];
+  const maximumEvents = filters.reduce((total, { limit }) => total + limit, 0);
   const auth = relayAuth(url, authenticate);
   const send = (socket: WebSocket) => {
     id = crypto.randomUUID();
@@ -240,7 +241,10 @@ async function readFilteredSources(
       const fail = () => finish({ complete: false, events: raw });
       if (auth.handle(frame, socket, connection, () => send(socket), fail)) return;
       if (!id || frame[1] !== id) return;
-      if (frame[0] === "EVENT") raw.push(frame[2]);
+      if (frame[0] === "EVENT") {
+        if (raw.length >= maximumEvents) return fail();
+        raw.push(frame[2]);
+      }
       if (frame[0] === "EOSE" && frame.length === 2) finish({ complete: true, events: raw });
       if (frame[0] === "CLOSED") {
         if (typeof frame[2] === "string" && frame[2].startsWith("auth-required:")) {

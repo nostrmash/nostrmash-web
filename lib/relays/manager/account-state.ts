@@ -129,12 +129,30 @@ export function projectPublicSample(config: RelayConfig, evidence: SourceEvidenc
   function observed(kind: number, indexed: typeof indexedModern) {
     const candidate = evidence.sources.find((event) => event.kind === kind);
     if (
+      candidate?.id === indexed.id &&
       candidate &&
-      candidate.id === indexed.id &&
       ["current", "present", "empty", "no_declaration"].includes(indexed.status) &&
       !indexed.requiresRefresh
-    )
-      return;
+    ) {
+      const roles =
+        kind === 10002
+          ? ["public_inbox", "public_outbox"]
+          : [observedListRoles[kind]].filter(Boolean);
+      if (
+        roles.every((role) => {
+          const signed = roleRelaysFromTags(role!, kind, candidate.tags)
+            .map((url) => normalizeRelayEndpoint(url) ?? url)
+            .sort();
+          const projected =
+            config.account.roles
+              .find((entry) => entry.role === role)
+              ?.relays.map(({ url }) => normalizeRelayEndpoint(url) ?? url)
+              .sort() ?? [];
+          return JSON.stringify(signed) === JSON.stringify(projected);
+        })
+      )
+        return;
+    }
     if (!candidate || !indexed.id || indexed.id === candidate.id) return candidate;
     const newer =
       indexed.createdAt &&
