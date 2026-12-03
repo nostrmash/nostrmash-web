@@ -6,6 +6,7 @@ import { proposalEvents } from "@/lib/relays/manager/apply";
 import { normalizeRelayEndpoint } from "@/lib/relays/manager/identity";
 import {
   configurationListLabel,
+  dateLabel,
   relayHost,
   relayReasonText,
   roleLabel,
@@ -31,6 +32,32 @@ const groupLabels = {
   constraints_unsatisfied: "Blocked by requirements",
   unsafe: "Blocked",
   unchanged: "Unchanged",
+};
+
+const evidenceLabels: Record<string, string> = {
+  cohort_overlap: "People in your sampled neighborhood declare this relay for this role.",
+  connection_failures: "Recent relay read probes failed often.",
+  read_observed: "A read subscription completed in a probe.",
+  write_retrieved: "A synthetic public event was accepted and read back.",
+  write_accepted_not_retrieved: "A synthetic public event was accepted. Retrieval is unconfirmed.",
+  read_only_evidence: "The service has read evidence only.",
+  excluded: "You excluded this relay for this role.",
+  payment_required: "This relay requires paid access.",
+  auth_rejected: "The authentication requirement conflicts with your preferences.",
+  blocked_by_account: "This relay is on the account’s blocklist.",
+};
+
+const probeLabels: Record<string, [string, string][]> = {
+  public_inbox: [["read_subscription", "Read subscription"]],
+  public_outbox: [
+    ["write_accept", "Public event accepted"],
+    ["write_retrieve", "Public event read back"],
+  ],
+  dm_inbox: [
+    ["giftwrap_accept", "Gift wrap accepted"],
+    ["giftwrap_recipient_retrieval", "Gift wrap read by recipient"],
+  ],
+  search: [["search", "Search result retrieved"]],
 };
 
 export function ProposalComparison({
@@ -83,7 +110,7 @@ export function ProposalComparison({
       <p className="text-ink-muted text-sm">
         {noChange
           ? "Your selected relay lists are already up to date."
-          : "Review the draft below. Your current relay lists stay in place until publication."}
+          : "Review which relays will change. Publishing updates only the lists shown here."}
       </p>
       {groups.length ? (
         <ul className="border-edge divide-edge divide-y rounded-xl border px-3 text-sm">
@@ -143,25 +170,28 @@ export function ProposalComparison({
             ? 10002
             : relayKinds[role.role];
         const source = sources?.find((event) => event.kind === kind);
-        const current = source
-          ? roleRelaysFromTags(role.role, source.kind, source.tags).map(
-              (url) => normalizeRelayEndpoint(url) ?? url
-            )
-          : role.role.startsWith("public_") && config.account.modern_public === "empty"
-            ? []
-            : (entry?.relays ?? []).map((relay) => relay.url);
+        const current = [
+          ...new Set(
+            source
+              ? roleRelaysFromTags(role.role, source.kind, source.tags).map(
+                  (url) => normalizeRelayEndpoint(url) ?? url
+                )
+              : role.role.startsWith("public_") && config.account.modern_public === "empty"
+                ? []
+                : (entry?.relays ?? []).map(({ url }) => normalizeRelayEndpoint(url) ?? url)
+          ),
+        ];
         const next = selected?.map(({ url }) => url) ?? [];
+        const changes = {
+          added: next.filter((url) => !current.includes(url)),
+          removed: current.filter((url) => !next.includes(url)),
+          kept: next.filter((url) => current.includes(url)),
+        };
         const rows = selected
           ? [
-              ...next
-                .filter((url) => !current.includes(url))
-                .map((url) => ({ url, change: "Add" })),
-              ...current
-                .filter((url) => !next.includes(url))
-                .map((url) => ({ url, change: "Remove" })),
-              ...next
-                .filter((url) => current.includes(url))
-                .map((url) => ({ url, change: "Keep" })),
+              ...changes.added.map((url) => ({ url, change: "Add" as const })),
+              ...changes.removed.map((url) => ({ url, change: "Remove" as const })),
+              ...changes.kept.map((url) => ({ url, change: "Keep" as const })),
             ]
           : [];
         const compact = rows.filter(({ change }) => change !== "Keep").slice(0, 4);
@@ -172,11 +202,74 @@ export function ProposalComparison({
         const privacyIncomplete =
           role.role === "dm_inbox" &&
           role.selection.unsatisfied_constraints?.some(({ code }) => code === "privacy_unverified");
-        const reasonFor = (url: string) =>
-          recommendations.find((item) => item.suggested === url || item.current === url)?.text;
+        const rankedByUrl = new Map(ranked.map((relay) => [relay.url, relay]));
+        const selectedByUrl = new Map((selected ?? []).map((relay) => [relay.url, relay]));
+        const probeChecks = probeLabels[role.role] ?? [];
+        const freshPositive = (urls: string[], key: string) =>
+          urls.filter((url) => {
+            const observation = rankedByUrl.get(url)?.capabilities?.[key];
+            if (!observation?.observed_at || !["verified", "observed"].includes(observation.status))
+              return false;
+            const age = Date.parse(plan.generated_at) - Date.parse(observation.observed_at);
+            return age >= 0 && age <= 7 * 24 * 60 * 60 * 1000;
+          }).length;
+        function evidenceFor({ url, change }: (typeof rows)[number]) {
+          const item = recommendations.find((item) =>
+            change === "Add" ? item.suggested === url : item.current === url
+          );
+          const relay = rankedByUrl.get(url);
+          const pick = selectedByUrl.get(url);
+          const reasons = (item?.reason_codes ?? []).flatMap((code) => {
+            const text =
+              evidenceLabels[code] ?? relay?.reasons?.find((reason) => reason.code === code)?.text;
+            return text ? [text] : [];
+          });
+          const observed = Object.values(relay?.capabilities ?? {})
+            .flatMap(({ observed_at }) => (observed_at ? [observed_at] : []))
+            .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+          const confidence = item?.confidence_label ?? relay?.confidence_label;
+          const coverageText = !coverage
+            ? undefined
+            : change === "Remove" && relay && relay.cohort_coverage > 0
+              ? `Declared by ${share(relay.cohort_coverage)} of measured neighborhood weight. Some of those accounts may also declare other relays.`
+              : change === "Add" && pick && pick.unique_coverage > 0
+                ? `Covers ${share(pick.unique_coverage)} of measured neighborhood weight uniquely among proposed relays.`
+                : undefined;
+          return (
+            <div className="text-ink-muted mt-1 space-y-1 text-xs">
+              {reasons.length ? (
+                <p>{reasons.slice(0, 2).join(" ")}</p>
+              ) : (
+                <p>
+                  {change === "Remove"
+                    ? "This relay is outside the proposed set. Its individual impact is unknown."
+                    : (item?.text ?? "No relay-specific evidence is available for this change.")}
+                </p>
+              )}
+              {coverageText ? <p>{coverageText}</p> : null}
+              {confidence || observed ? (
+                <p>
+                  {[
+                    confidence && `${confidence} confidence`,
+                    observed && `Latest recorded capability ${dateLabel(observed)}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              ) : null}
+              {item?.limitations?.length ? <p>{item.limitations.join(" ")}</p> : null}
+            </div>
+          );
+        }
         return (
           <section key={role.role} className="border-edge space-y-2 rounded-xl border p-3">
             <h4 className="text-ink text-sm font-semibold">{roleLabel(role.role)}</h4>
+            {selected ? (
+              <p className="text-ink-soft text-sm">
+                {current.length} → {next.length} relays · {changes.added.length} added ·{" "}
+                {changes.removed.length} removed
+              </p>
+            ) : null}
             {privacyIncomplete ? (
               <p className="text-ink-soft text-xs font-medium">
                 {relayReasonText("privacy_unverified", "")}
@@ -185,24 +278,25 @@ export function ProposalComparison({
             {coverage ? (
               <p className="text-ink-muted text-xs">
                 Declared neighborhood overlap {share(role.selection.current_coverage)} →{" "}
-                {share(role.selection.proposed_coverage)}
+                {share(role.selection.proposed_coverage)}. This estimates declared usage.
               </p>
             ) : null}
             {compact.length ? (
               <ul className="space-y-2">
-                {compact.map(({ url, change }) => (
-                  <li key={`${url}-${change}`} className="text-sm">
-                    <div className="flex items-baseline gap-2">
-                      <Pill tone={change === "Add" ? "entity" : "neutral"}>{change}</Pill>
-                      <span className="break-all" title={url}>
-                        {relayHost(url)}
-                      </span>
-                    </div>
-                    {reasonFor(url) ? (
-                      <p className="text-ink-muted mt-1 text-xs">{reasonFor(url)}</p>
-                    ) : null}
-                  </li>
-                ))}
+                {compact.map((row) => {
+                  const { url, change } = row;
+                  return (
+                    <li key={`${url}-${change}`} className="text-sm">
+                      <div className="flex items-baseline gap-2">
+                        <Pill tone={change === "Add" ? "entity" : "neutral"}>{change}</Pill>
+                        <span className="break-all" title={url}>
+                          {relayHost(url)}
+                        </span>
+                      </div>
+                      {evidenceFor(row)}
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <p className="text-ink-muted text-xs">
@@ -214,44 +308,77 @@ export function ProposalComparison({
             {rows.length ? (
               <Disclosure
                 title="All changes and reasons"
-                description={`${rows.filter(({ change }) => change === "Add").length} added · ${rows.filter(({ change }) => change === "Remove").length} removed · ${rows.filter(({ change }) => change === "Keep").length} retained`}
+                description={`${changes.added.length} added · ${changes.removed.length} removed · ${changes.kept.length} retained`}
               >
                 <ul className="divide-edge divide-y text-sm">
-                  {rows.map(({ url, change }) => (
-                    <li key={`${url}-${change}`} className="space-y-2 py-2">
-                      <p className="break-all">
-                        <strong>{change}</strong> {url}
-                      </p>
-                      {reasonFor(url) ? (
-                        <p className="text-ink-muted text-xs">{reasonFor(url)}</p>
-                      ) : null}
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          size="sm"
-                          variant="chip"
-                          onClick={() => addCandidate(role.role, url, "pinned")}
-                        >
-                          Pin for next run
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="chip"
-                          onClick={() => addCandidate(role.role, url, "excluded")}
-                        >
-                          Exclude for next run
-                        </Button>
-                      </div>
-                    </li>
-                  ))}
+                  {rows.map((row) => {
+                    const { url, change } = row;
+                    return (
+                      <li key={`${url}-${change}`} className="space-y-2 py-2">
+                        <p className="break-all">
+                          <strong>{change}</strong> {url}
+                        </p>
+                        {evidenceFor(row)}
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            size="sm"
+                            variant="chip"
+                            onClick={() => addCandidate(role.role, url, "pinned")}
+                          >
+                            Pin for next run
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="chip"
+                            onClick={() => addCandidate(role.role, url, "excluded")}
+                          >
+                            Exclude for next run
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               </Disclosure>
             ) : null}
             <Disclosure title="Scoring and evidence">
+              {selected && probeChecks.length ? (
+                <div className="space-y-1 text-xs">
+                  <p className="text-ink-soft font-medium">
+                    Relays with a positive probe in the last seven days
+                  </p>
+                  <ul className="text-ink-muted space-y-1">
+                    {probeChecks.map(([key, label]) => (
+                      <li key={key}>
+                        {label} · {freshPositive(current, key)}/{current.length} current →{" "}
+                        {freshPositive(next, key)}/{next.length} proposed
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-ink-muted">
+                    These checks use probe events and subscriptions. Your delivery depends on the
+                    relays your clients and contacts use.
+                  </p>
+                </div>
+              ) : null}
               {coverage ? (
                 <p className="text-ink-muted text-xs">
                   {role.selection.coverage_definition} Event delivery is outside this measurement.
                 </p>
               ) : null}
+              {plan.stats_computed_at ? (
+                <p className="text-ink-muted text-xs">
+                  Public declaration statistics computed {dateLabel(plan.stats_computed_at)}
+                </p>
+              ) : null}
+              <p className="text-ink-muted text-xs">
+                {plan.cohort.used === "personalized"
+                  ? `${plan.cohort.size} accounts in the sampled neighborhood`
+                  : "Global adoption estimates used because account-specific evidence was limited"}
+                {role.selection.unknown_weight > 0
+                  ? ` · ${share(role.selection.unknown_weight / (role.selection.known_weight + role.selection.unknown_weight))} of sample weight lacked declarations`
+                  : ""}
+              </p>
               <p className="text-ink-muted text-xs">
                 {role.selection.operator_count} operator groups · Largest share{" "}
                 {share(role.selection.max_operator_share)}
@@ -261,12 +388,7 @@ export function ProposalComparison({
                 ...(role.selection.qualifications ?? []),
               ].map(({ code, text }, index) => (
                 <p key={`${code}-${index}`} className="text-ink-muted mt-2 text-xs">
-                  {relayReasonText(code, text)} ({code})
-                </p>
-              ))}
-              {recommendations.map((item, index) => (
-                <p key={index} className="text-ink-muted mt-2 text-xs">
-                  {item.text} {item.reason_codes?.join(", ")} {item.limitations?.join(" ")}
+                  {relayReasonText(code, text)}
                 </p>
               ))}
               {ranked

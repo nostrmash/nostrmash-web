@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Post-deploy smoke checks against the live site.
- * Usage: node scripts/prod-validate.mjs [baseUrl] [--relay-posts-only] [--require-relay-manager-v2]
+ * Usage: node scripts/prod-validate.mjs [baseUrl] [--relay-posts-only | --relay-flow-only] [--require-relay-manager-v2]
  *
  * Optional validation credentials are sent only to the frontend origin.
  * Include the edge and upstream correlation IDs when reporting failures.
@@ -10,7 +10,9 @@ import { createHash } from "node:crypto";
 
 const args = process.argv.slice(2);
 const relayPostsOnly = args.includes("--relay-posts-only");
-const requireRelayManagerV2 = args.includes("--require-relay-manager-v2");
+const relayFlowOnly = args.includes("--relay-flow-only");
+const requireRelayManagerV2 = relayFlowOnly || args.includes("--require-relay-manager-v2");
+const relayAccount = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
 const baseUrl = (
   args.find((arg) => !arg.startsWith("--")) ||
   process.env.PROD_VALIDATE_BASE_URL ||
@@ -18,7 +20,7 @@ const baseUrl = (
 ).replace(/\/$/, "");
 
 const VALIDATE_TOKEN = process.env.PROD_VALIDATE_TOKEN ?? "";
-const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = relayFlowOnly ? 1 : 5;
 const RETRYABLE = new Set([403, 429, 502, 503, 504]);
 
 const failures = [];
@@ -66,13 +68,15 @@ async function fetchWithRetry(url, init = {}) {
 }
 
 async function check(name, fn) {
+  const started = performance.now();
+  const elapsed = () => `${Math.round(performance.now() - started)}ms`;
   try {
     await fn();
-    console.log(`PASS  ${name}`);
+    console.log(`PASS  ${name} (${elapsed()})`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     failures.push(`${name}: ${message}`);
-    console.error(`FAIL  ${name}: ${message}`);
+    console.error(`FAIL  ${name} (${elapsed()}): ${message}`);
   }
 }
 
@@ -106,7 +110,7 @@ async function fetchText(path, expectedType) {
   return { response, text: await response.text(), contentType };
 }
 
-const checkSite = relayPostsOnly ? async () => {} : check;
+const checkSite = relayPostsOnly || relayFlowOnly ? async () => {} : check;
 
 await checkSite("robots.txt", async () => {
   const { text } = await fetchText("/robots.txt", "text/plain");
@@ -132,8 +136,21 @@ await checkSite("backend API reachable from datacenter clients", async () => {
   }
 });
 
+if (requireRelayManagerV2) {
+  await check("Relay Manager account lookup on the deployed Worker", async () => {
+    const response = await fetchWithRetry(
+      `${baseUrl}/api/relay-manager/config?pubkey=${relayAccount}`
+    );
+    if (!response.ok) throw new Error(await describeFailure(response));
+    const { account } = await response.json();
+    if (account?.pubkey !== relayAccount || !Array.isArray(account.roles)) {
+      throw new Error("Account lookup returned an unexpected configuration");
+    }
+  });
+}
+
 await check("Relay Manager verifier POST on the deployed Worker", async () => {
-  const pubkey = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+  const pubkey = relayAccount;
   const created_at = Math.floor(Date.now() / 1000);
   const kind = 10002;
   const tags = [];
@@ -161,7 +178,7 @@ await check("Relay Manager verifier POST on the deployed Worker", async () => {
 });
 
 await check("Relay Manager optimizer POST on the deployed Worker", async () => {
-  const pubkey = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+  const pubkey = relayAccount;
   const response = await fetchWithRetry(`${baseUrl}/api/relay-manager/optimize`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -186,7 +203,7 @@ if (requireRelayManagerV2) {
   });
 
   await check("Relay Manager v2 exact draft and scoped application contract", async () => {
-    const pubkey = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+    const pubkey = relayAccount;
     const response = await fetchWithRetry(`${baseUrl}/api/relay-manager/optimize`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
