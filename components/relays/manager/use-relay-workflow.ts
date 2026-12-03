@@ -20,21 +20,28 @@ import {
   deletesRelayEvent,
   groupSigningTemplates,
   hasUnreviewedDeletion,
+  kindsFor,
   proposalEvents,
-  reviewIdentity,
-  sameRelayTargets,
+  proposalFingerprint,
   refreshSourceEvidence,
   relayAllowed,
   relayTargets,
+  sameRelayTargets,
   signedBlocklist,
   signTemplates,
   type SourceEvidence,
 } from "@/lib/relays/manager/apply";
 import { assertExactDraft } from "@/lib/relays/manager/draft";
 import { exactExclusionReview } from "@/lib/relays/manager/constraints";
-import { previousMemberships, storeReceipt, type HistoryEntry } from "@/lib/relays/manager/history";
+import {
+  previousMemberships,
+  receiptSources,
+  storeReceipt,
+  type HistoryEntry,
+} from "@/lib/relays/manager/history";
 import { secureSocketUrl } from "@/lib/relays/manager/identity";
 import { roleRelaysFromTags } from "@/lib/relays/manager/presentation";
+import { withCheckedSources } from "@/lib/relays/manager/setup";
 import {
   compareEvents,
   publishToRelay,
@@ -46,7 +53,13 @@ import {
 
 export type ConnectedSigner = SignerConnection & { pubkey: string };
 
-type Proposal = { plan: RelayPlan; input: OptimizeRequest; evidence?: SourceEvidence };
+export type Proposal = {
+  plan: RelayPlan;
+  input: OptimizeRequest;
+  evidence?: SourceEvidence;
+  config: RelayConfig;
+  checkedAt: number;
+};
 type Targets = ReturnType<typeof relayTargets>;
 type Destination = { id: string; url: string };
 type Review = {
@@ -54,9 +67,8 @@ type Review = {
   targets: Targets;
   signer: ConnectedSigner;
   expiresAt: number;
-  changes: string[];
-  previous: RelayPlan;
 };
+type PreviousReview = { proposal: Proposal; targets: Targets };
 export type Published = {
   event: SignedEvent;
   operation: HistoryEntry["operation"];
@@ -107,29 +119,30 @@ function evidenceFingerprint(evidence: SourceEvidence) {
   ]);
 }
 
-const activityLabels = {
-  idle: "",
-  recommending: "Preparing recommendations…",
-  validating: "Checking your draft…",
-  checking: "Checking your current relay lists…",
-  timestamp: "Waiting for a new relay-list timestamp…",
-  signing: "Waiting for your signer…",
-  signed: "Signed. Checking again before publishing…",
-  publishing: "Publishing your configuration…",
-  verifying: "Checking the published configuration…",
-  retrying: "Checking for conflicts before retrying…",
-  recovering: "Looking for the exact published event…",
-} as const;
+function legacyContext(input: OptimizeRequest, evidence?: SourceEvidence) {
+  return input.roles?.some((role) => role.startsWith("public_"))
+    ? evidence?.sources.filter(({ kind }) => kind === 3)
+    : undefined;
+}
 
-type Activity = keyof typeof activityLabels;
-
-const changeDescriptions = {
-  source: "The source version or deletion evidence changed.",
-  patch: "The exact lists to be signed changed. Review the changes below.",
-  destinations: "The recommended relay memberships changed.",
-  blocklist: "The account’s blocklist evidence changed.",
-  requirements: "The requirements or the type of update changed.",
-} as const;
+export async function requestRelayPlan(body: OptimizeRequest, signal: AbortSignal) {
+  const request = async (input: OptimizeRequest) => {
+    if (new TextEncoder().encode(JSON.stringify(input)).length > 64 * 1024) {
+      throw new Error(
+        "The complete signed sources and constraints exceed the optimizer’s request limit."
+      );
+    }
+    const plan = await relayManagerApi.optimize(input, signal);
+    signal.throwIfAborted();
+    if (plan.pubkey !== body.pubkey)
+      throw new Error("The service returned a proposal for another account.");
+    if (plan.constraints_satisfied) assertExactDraft(plan, input);
+    return plan;
+  };
+  const initial = await request(body);
+  const desired = exactExclusionReview(body, initial);
+  return desired ? request({ ...body, desired_relays: desired }) : initial;
+}
 
 export function useRelayWorkflow({
   pubkey,
@@ -146,15 +159,14 @@ export function useRelayWorkflow({
 }) {
   const [proposal, setProposal] = useState<Proposal>();
   const [review, setReview] = useState<Review>();
+  const [previousReview, setPreviousReview] = useState<PreviousReview>();
   const [published, setPublished] = useState<Published[]>([]);
-  const [publicationSettled, setPublicationSettled] = useState(false);
   const [observed, setObserved] = useState<{ evidence: SourceEvidence; checkedAt: number }>();
   const [retryAuthority, setRetryAuthority] = useState<{
     signer: ConnectedSigner;
     evidence: SourceEvidence;
   }>();
-  const [activity, setActivity] = useState<Activity>("idle");
-  const busy = activityLabels[activity];
+  const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const ownedOperation = useRef<AbortController>(undefined);
@@ -171,20 +183,18 @@ export function useRelayWorkflow({
 
   function invalidate() {
     setReview(undefined);
+    setPreviousReview(undefined);
     setProposal(undefined);
     setNotice("");
     setError("");
   }
 
-  async function run(
-    next: Exclude<Activity, "idle">,
-    action: (signal: AbortSignal) => Promise<void>
-  ) {
+  async function run(label: string, action: (signal: AbortSignal) => Promise<void>) {
     if (workRef.current && !workRef.current.signal.aborted) return;
     const controller = new AbortController();
     ownedOperation.current = controller;
     workRef.current = controller;
-    setActivity(next);
+    setBusy(label);
     setError("");
     setNotice("");
     try {
@@ -192,40 +202,46 @@ export function useRelayWorkflow({
     } catch (error) {
       if (!controller.signal.aborted) setError(failure(error));
     } finally {
-      if (ownedOperation.current === controller) setActivity("idle");
+      if (ownedOperation.current === controller) setBusy("");
       if (workRef.current === controller) workRef.current = undefined;
     }
   }
 
-  async function requestPlan(body: OptimizeRequest, signal: AbortSignal) {
-    const request = async (input: OptimizeRequest) => {
-      if (new TextEncoder().encode(JSON.stringify(input)).length > 64 * 1024) {
-        throw new Error(
-          "The complete signed sources and constraints exceed the optimizer’s request limit."
-        );
-      }
-      const plan = await relayManagerApi.optimize(input, signal);
-      signal.throwIfAborted();
-      if (plan.pubkey !== pubkey)
-        throw new Error("The service returned a proposal for another account.");
-      if (plan.constraints_satisfied) assertExactDraft(plan, input);
-      return plan;
-    };
-    const initial = await request(body);
-    const desired = exactExclusionReview(body, initial);
-    return desired ? request({ ...body, desired_relays: desired }) : initial;
+  function showProposal(next: Proposal) {
+    invalidate();
+    setProposal(next);
   }
 
-  async function optimize(input: OptimizeRequest, keepPrevious = false) {
-    await run(
-      input.desired_relays || keepPrevious ? "validating" : "recommending",
-      async (signal) => {
-        if (!keepPrevious) invalidate();
-        const plan = await requestPlan(input, signal);
-        setReview(undefined);
-        setProposal({ plan, input });
-      }
-    );
+  async function optimize(
+    input: OptimizeRequest,
+    context: Pick<Proposal, "config" | "evidence">,
+    checkSources = false
+  ) {
+    await run("Preparing recommendations…", async (signal) => {
+      setPreviousReview(undefined);
+      setReview(undefined);
+      const { config } = context;
+      const evidence = checkSources
+        ? await refreshSourceEvidence(config, input, signal, {
+            receiptSources: receiptSources(pubkey),
+            knownEvents: legacyContext(input, context.evidence),
+          })
+        : context.evidence;
+      const requested = checkSources
+        ? withCheckedSources(
+            {
+              ...input,
+              ...([...kindsFor(input.roles ?? [])].some((kind) => evidence?.deletedKinds.has(kind))
+                ? { allow_recreate: true }
+                : {}),
+            },
+            config,
+            evidence
+          )
+        : input;
+      const plan = await requestRelayPlan(requested, signal);
+      setProposal({ plan, input: requested, config, evidence, checkedAt: Date.now() });
+    });
   }
 
   function narrow(roles: NonNullable<OptimizeRequest["roles"]>) {
@@ -239,7 +255,7 @@ export function useRelayWorkflow({
           requested.has(role as (typeof roles)[number])
         )
       );
-    void optimize({ ...input, roles, ...(desired ? { desired_relays: desired } : {}) }, true);
+    void optimize({ ...input, roles, ...(desired ? { desired_relays: desired } : {}) }, proposal);
   }
 
   async function checkOwner(connected: ConnectedSigner, signal: AbortSignal) {
@@ -296,7 +312,12 @@ export function useRelayWorkflow({
     };
   }
 
-  async function fresh(proposed: Proposal, signal: AbortSignal, auth?: RelayAuthentication) {
+  async function fresh(
+    proposed: Proposal,
+    signal: AbortSignal,
+    sources: ReturnType<typeof receiptSources>,
+    auth?: RelayAuthentication
+  ) {
     const config = await relayManagerApi.config(pubkey, signal);
     const v2 = Boolean(
       config.public_configuration ||
@@ -304,6 +325,8 @@ export function useRelayWorkflow({
     );
     const evidence = await refreshSourceEvidence(config, proposed.input, signal, {
       authenticate: auth,
+      receiptSources: sources,
+      knownEvents: legacyContext(proposed.input, proposed.evidence),
     });
     signal.throwIfAborted();
     setObserved({ evidence, checkedAt: Date.now() });
@@ -329,9 +352,9 @@ export function useRelayWorkflow({
           : evidence.sources.filter(({ kind }) => kind !== 3),
       ...(v2 && evidence.deletions.length ? { deletion_events: evidence.deletions } : {}),
     };
-    const plan = await requestPlan(body, signal);
+    const plan = await requestRelayPlan(body, signal);
     return {
-      proposal: { evidence, plan, input: proposed.input },
+      proposal: { evidence, plan, input: proposed.input, config, checkedAt: Date.now() },
       config,
     };
   }
@@ -461,57 +484,42 @@ export function useRelayWorkflow({
     }
     signal.throwIfAborted();
     setPublished(results);
-    setActivity("verifying");
+    setBusy("Checking the published configuration…");
     await verify(results, signal);
   }
 
-  async function apply(config: RelayConfig, options: { consent: boolean; allowAuth: boolean }) {
+  async function apply(
+    config: RelayConfig,
+    options: { consent: boolean; allowAuth: boolean; checkOnly?: boolean }
+  ) {
     if (!proposal || !owner || published.length) return;
     const initial = review?.signer === owner ? review : undefined;
-    if (initial && initial.expiresAt < Date.now()) {
-      setReview(undefined);
-      setError("This review expired. Check the current sources and review the changes again.");
-      return;
-    }
+    const expiresAt = initial?.expiresAt ?? proposal.checkedAt + 120_000;
+    const expired = expiresAt < Date.now();
     const targets = initial?.targets ?? relayTargets(config, proposal.plan);
-    let signed = false;
-    await run("checking", async (signal) => {
+    await run("Checking your current relay lists…", async (signal) => {
       await checkOwner(owner, signal);
       const auth = options.allowAuth
         ? authenticate(owner, [...targets.sources, ...targets.publish], signal)
         : undefined;
-      const updated = await fresh(proposal, signal, auth);
+      const saved = receiptSources(pubkey);
+      const updated = await fresh(proposal, signal, saved, auth);
       if (!updated.proposal.evidence) return;
       const evidence = updated.proposal.evidence;
+      setProposal(updated.proposal);
       const nextTargets = relayTargets(updated.config, updated.proposal.plan);
-      const before = reviewIdentity(proposal.plan);
-      const latestIdentity = reviewIdentity(updated.proposal.plan);
-      const changes = (Object.keys(before) as (keyof typeof before)[])
-        .filter((key) => before[key] !== latestIdentity[key])
-        .map((key): string => changeDescriptions[key]);
-      if (!sameRelayTargets(nextTargets, targets)) {
-        const beforeRoutes = Object.values(targets.byKind).flat();
-        const afterRoutes = Object.values(nextTargets.byKind).flat();
-        const added = [...new Set(afterRoutes.filter((url) => !beforeRoutes.includes(url)))];
-        const removed = [...new Set(beforeRoutes.filter((url) => !afterRoutes.includes(url)))];
-        changes.push(
-          "The relays used to check or publish changed." +
-            (added.length ? ` Added ${added.join(", ")}.` : "") +
-            (removed.length ? ` Removed ${removed.join(", ")}.` : "")
+      const changed =
+        proposalFingerprint(updated.proposal.plan) !== proposalFingerprint(proposal.plan) ||
+        !sameRelayTargets(nextTargets, targets) ||
+        hasUnreviewedDeletion(
+          proposal.plan,
+          evidence,
+          proposal.evidence?.deletions ?? proposal.input.deletion_events
+        ) ||
+        Boolean(
+          initial?.proposal.evidence &&
+          evidenceFingerprint(initial.proposal.evidence) !== evidenceFingerprint(evidence)
         );
-      }
-      const previousEvidence = proposal.evidence;
-      if (
-        previousEvidence &&
-        evidenceFingerprint(previousEvidence) !== evidenceFingerprint(evidence)
-      ) {
-        if (!changes.includes(changeDescriptions.source)) changes.push(changeDescriptions.source);
-      } else if (
-        !previousEvidence &&
-        hasUnreviewedDeletion(proposal.plan, evidence, proposal.input.deletion_events)
-      ) {
-        changes.push("The relay check found signed deletions that need review.");
-      }
       const needsConsent = (updated.proposal.plan.proposal.event_groups ?? []).some(
         (group) => group.operation === "creation" || group.operation === "recreation"
       );
@@ -520,19 +528,20 @@ export function useRelayWorkflow({
         targets: nextTargets,
         signer: owner,
         expiresAt: Date.now() + 120_000,
-        changes,
-        previous: proposal.plan,
       };
-      if (changes.length || (needsConsent && (!initial || !options.consent))) {
-        setProposal(updated.proposal);
+      if (changed || expired || options.checkOnly || (needsConsent && !options.consent)) {
+        if (changed) setPreviousReview({ proposal, targets });
         setReview(exactReview);
         setNotice(
-          changes.length
-            ? "The latest relay evidence changed the proposal. Review the updated changes and apply again."
-            : "The relay sample is ready. Review and authorize the new list before signing."
+          changed
+            ? "The final check changed this proposal. Review the differences before signing."
+            : expired
+              ? "This review expired. The lists have been checked again and are ready for a fresh decision."
+              : "The relay check is complete. Review the current changes before signing."
         );
         return;
       }
+      setReview(undefined);
       const currentTime = Date.now();
       const currentSecond = Math.floor(currentTime / 1000);
       const waitForNextSecond = proposalEvents(updated.proposal.plan).some(
@@ -543,7 +552,7 @@ export function useRelayWorkflow({
           evidence.deletedKinds.get(kind)?.some(({ created_at }) => created_at === currentSecond)
       );
       if (waitForNextSecond) {
-        setActivity("timestamp");
+        setBusy("Waiting for a new relay-list timestamp…");
         await new Promise<void>((resolve) =>
           setTimeout(resolve, (currentSecond + 1) * 1000 - currentTime)
         );
@@ -553,7 +562,7 @@ export function useRelayWorkflow({
         updated.proposal.plan,
         updated.proposal.input,
         evidence,
-        options.consent && Boolean(initial)
+        options.consent
       );
       if (!templates.length) {
         setNotice("The selected lists are already up to date.");
@@ -568,8 +577,12 @@ export function useRelayWorkflow({
         )
           throw new Error("No suitable approved publication relay is available for this list.");
       }
-      setActivity("signing");
-      const events = await signTemplates(owner.signer, templates, signal);
+      setBusy("Waiting for your signer…");
+      const events = await signTemplates(owner.signer, templates, signal, (index, total) => {
+        setBusy(
+          total > 1 ? `Waiting for signature ${index + 1} of ${total}…` : "Waiting for your signer…"
+        );
+      });
       const entries: Published[] = events.map((event) => {
         const draft = proposalEvents(updated.proposal.plan).find(
           (item) => item.kind === event.kind
@@ -585,14 +598,14 @@ export function useRelayWorkflow({
         };
       });
       setRetryAuthority(undefined);
-      signed = true;
       setPublished(entries);
       for (const entry of entries) storeReceipt(pubkey, persisted(entry));
-      setActivity("signed");
+      setBusy("Checking for changes since signing…");
       const latestConfig = await relayManagerApi.config(pubkey, signal);
       const after = await refreshSourceEvidence(latestConfig, updated.proposal.input, signal, {
         authenticate: auth,
-        knownEvents: events,
+        knownEvents: [...events, ...(legacyContext(updated.proposal.input, evidence) ?? [])],
+        receiptSources: saved,
       });
       const latestBlocked = signedBlocklist(after);
       for (const { event, receipts } of entries)
@@ -619,10 +632,9 @@ export function useRelayWorkflow({
       }
       setRetryAuthority({ signer: owner, evidence });
       completed.current = { review: exactReview, auth: options.allowAuth, extra: [] };
-      setActivity("publishing");
+      setBusy("Publishing your configuration…");
       await publish(entries, owner, signal, auth);
     });
-    if (signed) setPublicationSettled(true);
   }
 
   function eligibleAdditionalDestinations(config: RelayConfig, entry: Published) {
@@ -664,7 +676,7 @@ export function useRelayWorkflow({
   async function retryPublication(addition?: Destination) {
     const previous = completed.current;
     if (!owner || !previous || previous.review.signer !== owner || !published.length) return;
-    await run("retrying", async (signal) => {
+    await run("Checking for conflicts before retrying…", async (signal) => {
       await checkOwner(owner, signal);
       const config = await relayManagerApi.config(pubkey, signal);
       const { review: approved } = previous;
@@ -756,17 +768,18 @@ export function useRelayWorkflow({
         setPublished(entries);
         for (const entry of entries) storeReceipt(pubkey, persisted(entry));
       }
-      setActivity("publishing");
+      setBusy("Retrying the same signed events…");
       await publish(entries, owner, signal, auth, approvedAuth, addition);
     });
   }
 
   async function reverify() {
-    if (published.length) await run("verifying", (signal) => verify(published, signal));
+    if (published.length)
+      await run("Checking the published configuration…", (signal) => verify(published, signal));
   }
 
   async function recheckHistory(entry: HistoryEntry) {
-    await run("recovering", async (signal) => {
+    await run("Looking for the exact published event…", async (signal) => {
       const config = await relayManagerApi.config(pubkey, signal);
       if (config.sources.some(({ kind, requires_refresh }) => kind === 10006 && requires_refresh))
         throw new Error(
@@ -811,7 +824,6 @@ export function useRelayWorkflow({
 
   function closePublication() {
     setPublished([]);
-    setPublicationSettled(false);
     setRetryAuthority(undefined);
     completed.current = undefined;
     invalidate();
@@ -822,13 +834,13 @@ export function useRelayWorkflow({
     proposal,
     observed,
     review: review?.signer === owner ? review : undefined,
+    previousReview,
     published,
-    publicationSettled,
-    activity,
     busy,
     error,
     notice,
     optimize,
+    showProposal,
     narrow,
     apply,
     retryPublication,
@@ -838,10 +850,6 @@ export function useRelayWorkflow({
     recheckHistory,
     closePublication,
     invalidate,
-    cancel: () => {
-      ownedOperation.current?.abort();
-      setNotice("Cancelled. Nothing was published.");
-    },
     reportError: setError,
   };
 }

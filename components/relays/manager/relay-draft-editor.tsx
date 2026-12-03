@@ -6,6 +6,7 @@ import type { RelayConfig } from "@/lib/api/schemas/relay-manager";
 import { primaryRoles } from "@/lib/relays/manager/account-state";
 import {
   currentDraft,
+  draftChanges,
   rebaseDraft,
   type DraftRole,
   type RelayDraft,
@@ -34,12 +35,14 @@ export function RelayDraftEditor({
   busy,
   canValidate,
   onEdit,
+  onPreview,
 }: {
   config: RelayConfig;
   seed?: Editor;
   busy: boolean;
   canValidate: boolean;
   onEdit: (editor: Editor) => void;
+  onPreview: (editor: Editor) => void;
 }) {
   const [history, setHistory] = useState<Editor[]>(() => {
     const base = currentDraft(config);
@@ -232,6 +235,13 @@ export function RelayDraftEditor({
           Reset to current configuration
         </Button>
       </div>
+      <Button
+        className="w-full sm:w-auto"
+        disabled={busy || !canValidate || !draftChanges(draft, config).length}
+        onClick={() => onPreview(editor)}
+      >
+        Validate draft
+      </Button>
       {!canValidate ? (
         <p className="text-ink-muted text-sm">
           You can edit this draft while validation is unavailable. Refresh the configuration to

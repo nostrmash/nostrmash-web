@@ -34,6 +34,7 @@ const accountCases = /** @type {const} */ ([
   "remote-signer",
   "long-review-desktop",
   "long-review-mobile",
+  "dual-role",
 ]);
 const accounts = Object.fromEntries(
   accountCases.map((state, index) => {
