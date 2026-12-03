@@ -740,7 +740,13 @@ export function AccountWorkspace({
             </p>
           </div>
           <p className="text-ink-muted text-sm">{suggestionReason(preview.plan, guided.kind)}</p>
-          <ChangeAddresses compare event={guided.event} config={current} evidence={evidence} />
+          <ChangeAddresses
+            compare
+            event={guided.event}
+            config={current}
+            evidence={evidence}
+            plan={preview.plan}
+          />
           <p className="text-ink-muted text-xs">
             Including a change saves it for review. Signing comes later.
           </p>

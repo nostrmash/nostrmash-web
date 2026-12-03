@@ -24,15 +24,15 @@ export const setupAreas: Area[] = [
     kind: 10050,
     label: "Messages",
     roles: ["dm_inbox"],
-    title: "Improve where messages reach you",
+    title: "Review message relay changes",
     benefit: "This gives compatible apps updated addresses for delivering private messages.",
   },
   {
     kind: 10007,
     label: "Search",
     roles: ["search"],
-    title: "Give apps a relay for search",
-    benefit: "Compatible apps can use these relays when looking up posts or people.",
+    title: "Review search relay changes",
+    benefit: "Compatible apps use a Search list when looking up posts or people.",
   },
 ];
 
@@ -186,6 +186,16 @@ export function recommendationLimit(kind: number) {
 export function suggestionReason(plan: RelayPlan, kind: number) {
   const roles = setupAreas.find((area) => area.kind === kind)?.roles ?? [];
   const matches = plan.roles.filter(({ role }) => roles.includes(role));
+  if (
+    kind === 10007 &&
+    matches.some(({ recommendations }) =>
+      recommendations?.some(
+        ({ action, reason_codes }) =>
+          (action === "add" || action === "replace") && !reason_codes?.includes("search_verified")
+      )
+    )
+  )
+    return "At least one proposed relay lacks a verified Search result. Try it before relying on it.";
   if (matches.some(({ selection }) => selection.proposed_coverage > selection.current_coverage))
     return "The suggested relays overlap with more of the public relay lists the service checked.";
   if (kind === 10050)

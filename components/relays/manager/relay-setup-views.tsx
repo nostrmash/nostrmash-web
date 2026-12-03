@@ -174,8 +174,8 @@ export function ProposalEvidence({
                 <div key={relay.url} className="border-edge space-y-1 border-t pt-2 text-xs">
                   <p className="font-mono break-all">{relay.url}</p>
                   <p className="text-ink-muted">
-                    {relay.score == null ? "Score unavailable" : `Score ${share(relay.score)}`} · $
-                    {share(relay.confidence)} confidence
+                    {relay.score == null ? "Score unavailable" : `Score ${share(relay.score)}`} ·{" "}
+                    {relay.confidence_label} model confidence
                   </p>
                   {Object.entries(relay.capabilities ?? {}).map(([capability, observation]) => (
                     <p key={capability} className="text-ink-muted break-words">
@@ -242,11 +242,13 @@ export function ChangeAddresses({
   event,
   config,
   evidence,
+  plan,
   compare = false,
 }: {
   event: ProposedRelayEvent;
   config: RelayConfig;
   evidence?: SourceEvidence;
+  plan?: RelayPlan;
   compare?: boolean;
 }) {
   const rows = membershipChanges(event, config, evidence);
@@ -289,6 +291,27 @@ export function ChangeAddresses({
                 <Addresses urls={row.removed} />
               </div>
             ) : null}
+            {plan?.roles
+              .find(({ role }) => role === row.role)
+              ?.recommendations?.filter(
+                ({ action, current, suggested }) =>
+                  (action === "add" && suggested && row.added.includes(suggested)) ||
+                  (action === "remove" && current && row.removed.includes(current)) ||
+                  (action === "replace" &&
+                    current &&
+                    suggested &&
+                    row.removed.includes(current) &&
+                    row.added.includes(suggested))
+              )
+              .map(({ action, current, suggested, text, limitations }) => (
+                <p
+                  key={`${action}:${current ?? ""}:${suggested ?? ""}`}
+                  className="text-ink-muted text-xs break-words"
+                >
+                  <span className="font-mono">{current ?? suggested}</span> {text}{" "}
+                  {limitations?.join(" ")}
+                </p>
+              ))}
           </div>
         ))
       ) : (

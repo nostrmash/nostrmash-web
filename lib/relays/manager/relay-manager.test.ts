@@ -43,6 +43,7 @@ import {
 import { exactExclusionReview, optimizationRequest } from "./constraints";
 import { accountKey, normalizeRelayEndpoint, relayManagerHref, secureSocketUrl } from "./identity";
 import { compareEvents, publishToRelay, readRelayDeletions, validateSignedEvent } from "./protocol";
+import { suggestionReason } from "./setup";
 
 const request = {
   pubkey: managerPubkey,
@@ -69,6 +70,37 @@ async function configuration(): Promise<RelayConfig> {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+describe("guided recommendation evidence", () => {
+  it("puts unverified Search evidence ahead of increased declaration overlap", async () => {
+    const plan = await ready();
+    const template = plan.roles[0]!;
+    plan.roles = [
+      {
+        ...template,
+        role: "search",
+        selection: { ...template.selection, current_coverage: 0, proposed_coverage: 0.63 },
+        recommendations: [
+          {
+            action: "add",
+            role: "search",
+            suggested: nextRelay,
+            reason_codes: ["search_advertised"],
+            text: "Selected under the minimum size.",
+            confidence: 0.62,
+            confidence_label: "medium",
+            attention_required: false,
+          },
+        ],
+      },
+    ];
+    expect(suggestionReason(plan, 10007)).toContain("lacks a verified Search result");
+    plan.roles[0]!.recommendations![0]!.reason_codes = ["search_verified"];
+    expect(suggestionReason(plan, 10007)).toContain("overlap with more");
+    plan.roles[0]!.recommendations![0]!.reason_codes = null;
+    expect(suggestionReason(plan, 10007)).toContain("lacks a verified Search result");
+  });
 });
 
 describe("public relay identity and constraints", () => {
