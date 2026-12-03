@@ -395,58 +395,131 @@ export function proposalEvents(plan: RelayPlan): ProposedRelayEvent[] {
   return [...(public_relays ? [public_relays] : []), ...(lists ?? [])];
 }
 
-export function proposalFingerprint(plan: RelayPlan) {
-  // Graph scores and timestamps can change between requests. Bind approval to
-  // the exact event patch, material role changes and actionable warnings.
-  return JSON.stringify({
-    pubkey: plan.pubkey,
-    events: proposalEvents(plan).map((e) => [
-      e.pubkey,
-      e.kind,
-      e.based_on_event_id,
-      e.based_on_created_at,
-      e.change,
-      e.tags,
-      e.content,
-      e.proposal_safe,
+const sorted = (values: readonly string[] | null | undefined) => [...(values ?? [])].sort();
+const reasonCodes = (reasons: { code: string }[] | null | undefined) =>
+  sorted(reasons?.map(({ code }) => code));
+
+export function reviewIdentity(plan: RelayPlan) {
+  const { proposal, blocklist } = plan;
+  const groups = [...(proposal.event_groups ?? [])].sort(
+    (left, right) => left.coordinate.kind - right.coordinate.kind
+  );
+  return {
+    source: JSON.stringify([
+      plan.pubkey,
+      [...proposalEvents(plan)]
+        .sort((left, right) => left.kind - right.kind)
+        .map((event) => [event.kind, event.based_on_event_id, event.based_on_created_at]),
+      groups.map((group) => [group.coordinate.kind, group.deletion, group.minimum_created_at]),
     ]),
-    flags: [
+    patch: JSON.stringify(
+      [...proposalEvents(plan)]
+        .sort((left, right) => left.kind - right.kind)
+        // Tag order is part of the exact payload sent to the signer.
+        .map((event) => [event.pubkey, event.kind, event.content, event.tags ?? [], event.change])
+    ),
+    destinations: JSON.stringify(
+      plan.roles
+        .map(({ role, selection }) => [role, sorted(selection.selected?.map(({ url }) => url))])
+        .sort(([left], [right]) => String(left).localeCompare(String(right)))
+    ),
+    blocklist: JSON.stringify(
+      blocklist && [
+        blocklist.state,
+        blocklist.event_id,
+        blocklist.created_at,
+        blocklist.deletion,
+        blocklist.requires_refresh,
+      ]
+    ),
+    requirements: JSON.stringify([
       plan.constraints_satisfied,
-      plan.proposal.proposal_safe,
-      plan.proposal.source_complete,
-      plan.proposal.requires_refresh,
-      plan.proposal.requires_review,
-      plan.proposal.ready_to_sign,
-    ],
-    warnings: [
-      plan.proposal.warnings,
-      plan.proposal.blocking_reasons,
-      plan.unsatisfied_constraints,
-    ],
-    contract: [plan.proposal.application_contract, plan.proposal.scope_validated, plan.blocklist],
-    groups: plan.proposal.event_groups?.map((group) => [
-      group.coordinate,
-      group.roles,
-      group.requested_roles,
-      group.operation,
-      group.status,
-      group.structurally_valid,
-      group.constraints_satisfied,
-      group.requires_scoped_revalidation,
-      group.required_actions,
-      group.blocking_reasons,
-      group.minimum_created_at,
-      group.deletion,
+      reasonCodes(plan.unsatisfied_constraints),
+      proposal.application_contract,
+      proposal.scope_validated,
+      reasonCodes(proposal.blocking_reasons),
+      proposalEvents(plan)
+        .filter(({ proposal_safe }) => !proposal_safe)
+        .map(({ kind }) => kind)
+        .sort(),
+      groups.map((group) => [
+        group.coordinate,
+        sorted(group.roles),
+        sorted(group.requested_roles),
+        group.operation,
+        group.status === "source_refresh_required" && group.event
+          ? "ready_for_source_check"
+          : group.status,
+        group.structurally_valid,
+        group.constraints_satisfied,
+        group.requires_scoped_revalidation,
+        sorted(
+          group.required_actions?.filter(
+            (action) => action !== "check_latest_source" && action !== "check_deletions"
+          )
+        ),
+        reasonCodes(group.blocking_reasons),
+      ]),
+      sorted(
+        plan.shared_configuration?.map(({ roles, kind }) => JSON.stringify([kind, sorted(roles)]))
+      ),
+      sorted(
+        plan.roles.map(({ role, selection }) =>
+          JSON.stringify([
+            role,
+            selection.constraints_satisfied,
+            selection.independently_satisfied,
+            reasonCodes(selection.unsatisfied_constraints),
+          ])
+        )
+      ),
+      // Legacy responses have no scoped event group decisions.
+      groups.length ? null : [proposal.proposal_safe, proposal.requires_review],
     ]),
-    shared: plan.shared_configuration,
-    roles: plan.roles.map((role) => [
-      role.role,
-      role.selection.selected?.map((relay) => relay.url),
-      role.recommendations
-        ?.filter((r) => r.attention_required)
-        .map((r) => [r.action, r.current, r.suggested, r.reason_codes]),
-    ]),
-  });
+  };
+}
+
+export function proposalFingerprint(plan: RelayPlan) {
+  return JSON.stringify(reviewIdentity(plan));
+}
+
+export function hasUnreviewedDeletion(
+  plan: RelayPlan,
+  evidence: SourceEvidence,
+  reviewed: SignedEvent[] | undefined
+) {
+  const known = [
+    ...(plan.sources ?? []),
+    ...(plan.proposal.event_groups ?? []).map(({ coordinate, deletion }) => ({
+      kind: coordinate.kind,
+      deletion,
+    })),
+    { kind: 10002, deletion: plan.public_configuration?.modern.deletion },
+    { kind: 3, deletion: plan.public_configuration?.legacy.deletion },
+    { kind: 10006, deletion: plan.blocklist?.deletion },
+  ];
+  return evidence.deletions.some(
+    (proof) =>
+      !reviewed?.some(({ id }) => id === proof.id) &&
+      !known.some(
+        ({ kind, deletion }) =>
+          deletion &&
+          ((deletion.coordinate_deleted_at === proof.created_at &&
+            deletesCoordinate(kind, plan.pubkey, proof)) ||
+            (deletion.target_deleted_at === proof.created_at &&
+              eventIdDeletion(deletion.target_event_id, proof)))
+      )
+  );
+}
+
+export function sameRelayTargets(left: ReturnType<typeof relayTargets>, right: typeof left) {
+  const fingerprint = (target: typeof left) =>
+    JSON.stringify([
+      sorted(target.sources),
+      sorted(target.publish),
+      Object.entries(target.byKind).map(([kind, urls]) => [kind, sorted(urls)]),
+    ]);
+  return fingerprint(left) === fingerprint(right);
 }
 
 export function signingTemplates(

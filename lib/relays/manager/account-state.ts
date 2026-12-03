@@ -46,7 +46,7 @@ export function accountConfigurationState({
     return {
       status: "Deleted public list",
       description:
-        "The index found a deletion for your public relay list. Restoring it requires a separate review.",
+        "NostrMash found a deletion for this public relay list. Check the deletion and review a new list if you want to restore it.",
       action: "Review restoration",
       scope: "recreation",
     } as const;
@@ -68,14 +68,16 @@ export function accountConfigurationState({
   )
     return {
       status: "Public list needs a refresh",
-      description: "The indexed public relay list may be out of date or incomplete.",
+      description:
+        "We couldn’t confirm the latest relay list. Check signed public lists before applying changes.",
       action: "Preview recommendations",
       scope: "replacement",
     } as const;
   if (modernState === "empty")
     return {
       status: "Published list is empty",
-      description: "Your published relay list is empty.",
+      description:
+        "This account published an empty public relay list. The empty list takes precedence over any older relay settings.",
       action: "Optimize my relays",
       scope: "replacement",
       historicalWarning,
@@ -83,7 +85,7 @@ export function accountConfigurationState({
   if (modernState === "present")
     return {
       status: "Modern public list",
-      description: "Your account publishes a modern inbox and outbox relay list.",
+      description: "Apps use your public relay list to find your posts and send you public events.",
       action: "Optimize my relays",
       scope: "replacement",
       historicalWarning,
@@ -107,14 +109,14 @@ export function accountConfigurationState({
     ? ({
         status: "Legacy public configuration",
         description:
-          "Your account uses a legacy relay configuration. Set up modern inbox and outbox relays.",
-        action: "Upgrade my relay configuration",
+          "Your account uses an older relay-list format. Upgrading helps modern Nostr apps find your posts and send you public events. Your existing follows will remain unchanged.",
+        action: "Upgrade my relays",
         scope: "creation",
       } as const)
     : ({
         status: "Public list undiscovered",
         description:
-          "No public relay list has been found. Check signed public lists before setting up. Your Nostr client may have local relays.",
+          "We couldn’t find a published relay list for this account. Your Nostr apps may still be using locally configured relays.",
         action: "Set up my relays",
         scope: "creation",
       } as const);

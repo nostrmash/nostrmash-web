@@ -114,16 +114,27 @@ jobs:
           NOSTRMASH_API_BASE_URL: http://127.0.0.1:8080
 
       - name: Smoke e2e
-        run: pnpm test:e2e
+        run: pnpm test:e2e --output=test-results/desktop
         env:
           CI: "true"
+          RELAY_MANAGER_ARTIFACTS: "1"
           NOSTRMASH_API_BASE_URL: http://127.0.0.1:8080
 
       - name: Relay Manager mobile browser checks
-        run: pnpm exec playwright test e2e/relay-manager.spec.ts --grep "mobile signer flow|first modern list on mobile|cannot apply an unreadable proposal on mobile"
+        run: pnpm exec playwright test e2e/relay-manager.spec.ts --grep "mobile signer flow|first modern list on mobile|cannot apply an unreadable proposal on mobile|unchanged long review.*390px|dual-role relays.*390px" --output=test-results/mobile
         env:
           CI: "true"
           PLAYWRIGHT_RELAY_MOBILE: "1"
+          RELAY_MANAGER_ARTIFACTS: "1"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: relay-manager-desktop-and-mobile
+          path: |
+            test-results/desktop/relay-manager-*/**
+            test-results/mobile/relay-manager-*/**
+          if-no-files-found: ignore
 
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'

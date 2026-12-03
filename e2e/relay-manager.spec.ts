@@ -55,7 +55,11 @@ async function connectFixtureSigner(
 
 async function inspect(page: Page, pubkey: string) {
   const input = page.getByRole("textbox", { name: /inspect .*account/i });
-  if (!(await input.isVisible())) await page.getByText("Switch account", { exact: true }).click();
+  if (!(await input.isVisible())) {
+    const lookup = page.getByText("Inspect a public account", { exact: true });
+    if (await lookup.isVisible()) await lookup.click();
+    else await page.getByText("Switch account", { exact: true }).click();
+  }
   await input.fill(pubkey);
   await page.getByRole("button", { name: "Inspect account", exact: true }).click();
 }
@@ -97,7 +101,7 @@ test.beforeEach(async ({ page, browserName, baseURL, request }) => {
 test("keeps signed list inspection and an unsigned draft available during an index outage", async ({
   page,
 }) => {
-  const pubkey = fixtureAccounts.manual;
+  const pubkey = fixtureAccounts["index-outage"];
   const source = fixtureSource(pubkey)!;
   await controlledRelays(page, [source]);
   let outage = true;
@@ -114,7 +118,11 @@ test("keeps signed list inspection and an unsigned draft available during an ind
   await expect(page.getByRole("button", { name: "Validate draft" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Apply configuration" })).toHaveCount(0);
   await page.getByRole("button", { name: "Check signed public lists" }).click();
-  await expect(page.getByText("Signed relay evidence · index pending")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Showing signed lists found directly on relays. The NostrMash index may still show an older copy."
+    )
+  ).toBeVisible();
   outage = false;
   await page.getByRole("button", { name: "Retry configuration" }).click();
   const pending = page.waitForRequest(
@@ -130,7 +138,7 @@ test("keeps signed list inspection and an unsigned draft available during an ind
 test("mobile signer flow connects over NIP-46 and signs only a reviewed configuration", async ({
   page,
 }) => {
-  const pubkey = fixtureAccounts.manual;
+  const pubkey = fixtureAccounts["remote-signer"];
   const source = fixtureSource(pubkey)!;
   const relay = "wss://remote-signer.example";
   const key = generateSecretKey();
@@ -182,9 +190,8 @@ test("mobile signer flow connects over NIP-46 and signs only a reviewed configur
     .getByLabel("Remote signer link")
     .fill(`bunker://${signerKey}?relay=${encodeURIComponent(relay)}&secret=fixture-secret`);
   await page.getByRole("button", { name: "Connect remote signer" }).click();
-  await expect(page.getByText("Signer owns this account")).toBeVisible();
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Optimize my relays" }).click();
-  await page.getByRole("button", { name: "Get recommendations" }).click();
   await expect(page.getByRole("heading", { name: "Review changes" })).toBeFocused();
   expect(signed).toHaveLength(0);
   await page.getByRole("button", { name: "Apply configuration", exact: true }).click();
@@ -195,10 +202,7 @@ test("mobile signer flow connects over NIP-46 and signs only a reviewed configur
   await expect(page.getByText("Sample verified", { exact: true })).toBeVisible();
   expect(signed.map(({ kind, pubkey }) => ({ kind, pubkey }))).toEqual([{ kind: 10002, pubkey }]);
   expect(relays.accepted.length).toBeGreaterThanOrEqual(2);
-  await expect(page.getByRole("button", { name: "Check signed public lists" })).toHaveCSS(
-    "opacity",
-    "1"
-  );
+  await expect(page.getByRole("button", { name: "Back to my relays" })).toBeInViewport();
   const report = await new AxeBuilder({ page })
     .include("#main-content")
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
@@ -246,19 +250,20 @@ test.describe("Relay Manager", () => {
     await inspect(page, managerPubkey);
     await expect(page).toHaveURL(new RegExp(`viewer=${managerPubkey}`));
     await expect(page.getByRole("heading", { name: "Avery Relay" })).toBeVisible();
-    await expect(page.getByText("Your public inbox has one relay.")).toBeVisible();
-    await page.getByRole("button", { name: "Optimize my relays" }).click();
-    const roles = page.getByText("Roles to optimize", { exact: true });
+    await expect(
+      page.getByText("This role has few alternatives if a relay becomes unavailable.")
+    ).toBeVisible();
+    const roles = page.getByText("Choose a goal or add optional roles", { exact: true });
     await roles.click();
     await page.getByRole("checkbox", { name: "Public outbox" }).uncheck();
     await roles.click();
-    await page.getByRole("button", { name: "Get recommendations" }).click();
+    await page.getByRole("button", { name: "Preview recommendations" }).click();
     await expect(page.getByRole("heading", { name: "Review changes" })).toBeVisible();
     await expect(page.getByText("Add", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("Remove", { exact: true }).first()).toBeVisible();
     expect(signed).toHaveLength(0);
-    await page.getByRole("button", { name: "Connect a signer" }).click();
-    await expect(page.getByText("Signer owns this account")).toBeVisible();
+    await page.getByRole("button", { name: "Connect my Nostr account" }).click();
+    await expect(page.getByText("Connected", { exact: true })).toBeVisible();
     expect(signed).toHaveLength(0);
     if (process.env.RELAY_MANAGER_ARTIFACTS) {
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
@@ -287,8 +292,8 @@ test.describe("Relay Manager", () => {
     expect(signed).toHaveLength(1);
     expect(sends).toHaveLength(4);
     expect(new Set(sends.map(({ event }) => event.id)).size).toBe(1);
-    await page.getByRole("button", { name: "Finish and refresh account" }).click();
-    const current = page.getByRole("region", { name: "Current configuration" });
+    await page.getByRole("button", { name: "Back to my relays" }).click();
+    const current = page.getByRole("region", { name: "Your relays" });
     await expect(current.getByText(nextRelay, { exact: true }).first()).toBeVisible();
     await page.getByText("Publication history", { exact: true }).click();
     await expect(page.getByRole("button", { name: "Recheck event" })).toBeVisible();
@@ -301,8 +306,8 @@ test.describe("Relay Manager", () => {
     await expect(page.getByText(/Exact event found · Latest version agrees/).first()).toBeVisible();
     await page.getByText("Previous relay list", { exact: true }).click();
     await page.getByRole("button", { name: "Review previous relay list" }).click();
-    await expect(page.getByRole("heading", { name: "Edit relay draft" })).toBeFocused();
-    await expect(page.getByRole("group", { name: `Roles for ${currentRelay}` })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Edit your relays" })).toBeFocused();
+    await expect(page.getByRole("checkbox", { name: `Inbox for ${currentRelay}` })).toBeVisible();
     expect(signed).toHaveLength(1);
     expect(sends).toHaveLength(4);
     await page.getByRole("button", { name: "Clear publication history" }).click();
@@ -315,6 +320,7 @@ test.describe("Relay Manager", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     const signed = await connectFixtureSigner(page);
     await page.goto("/relays/manager");
+    await page.getByText("Inspect a public account", { exact: true }).click();
     await page.getByRole("textbox", { name: "Inspect an account" }).fill("not-a-public-key");
     await page.getByRole("button", { name: "Inspect account", exact: true }).click();
     await expect(
@@ -323,13 +329,15 @@ test.describe("Relay Manager", () => {
     await inspect(page, `nostr:${readOnlyPubkey}`);
     await expect(page.getByRole("heading", { name: "Public Observer" })).toBeVisible();
     await expect(page.getByText("Read-only", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Optimize my relays" }).click();
-    await page.getByRole("radio", { name: /^Privacy/ }).check();
+    await page.getByText("Choose a goal or add optional roles", { exact: true }).click();
+    await page.getByLabel("Relay goal").selectOption("privacy");
     await expect(page.getByText(/DM privacy depends on verified relay behavior/)).toBeVisible();
-    await page.getByRole("button", { name: "Get recommendations" }).click();
-    await expect(page.getByText("Unsafe or incomplete proposal")).toBeVisible();
-    await page.getByRole("button", { name: "Connect a signer" }).click();
-    await expect(page.getByText(/Connected to another account/)).toBeVisible();
+    await page.getByRole("button", { name: "Preview recommendations" }).click();
+    await expect(
+      page.getByText("We need a current relay list before these changes can be applied.")
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Connect my Nostr account" }).click();
+    await expect(page.getByText(/Your signer controls a different account/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Apply configuration" })).toHaveCount(0);
     const horizontalOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth
@@ -349,7 +357,7 @@ test.describe("Relay Manager", () => {
       });
     }
     await inspect(page, "d".repeat(64));
-    await expect(page.getByText(/Connected to another account/)).toBeVisible();
+    await expect(page.getByText(/Your signer controls a different account/)).toBeVisible();
     await expect(page.getByRole("heading", { name: "Review changes" })).toHaveCount(0);
     expect(signed).toHaveLength(0);
   });
@@ -382,9 +390,8 @@ test.describe("Relay Manager", () => {
       await route.fulfill({ response });
     });
     await page.goto(`/relays/manager?viewer=${managerPubkey}`);
-    await page.getByRole("button", { name: "Connect a signer" }).click();
+    await page.getByRole("button", { name: "Connect my Nostr account" }).click();
     await page.getByRole("button", { name: "Optimize my relays" }).click();
-    await page.getByRole("button", { name: "Get recommendations" }).click();
     await expect(page.getByRole("heading", { name: "Review changes" })).toBeVisible();
     latest = signFixture({
       ...sourceEvent,
@@ -392,11 +399,7 @@ test.describe("Relay Manager", () => {
       tags: [...sourceEvent.tags, ["updated", currentRelay]],
     });
     await page.getByRole("button", { name: "Apply configuration" }).click();
-    await expect(
-      page.getByText(
-        "The latest relay evidence changed the proposal. Review the updated changes and apply again."
-      )
-    ).toBeVisible();
+    await expect(page.getByText("The relay check changed your review")).toBeVisible();
     expect(signed).toHaveLength(0);
   });
 });
@@ -469,7 +472,6 @@ async function controlledRelays(
 
 async function setupReview(page: Page, action: string) {
   await page.getByRole("button", { name: action, exact: true }).click();
-  await page.getByRole("button", { name: "Preview relay configuration" }).click();
   await expect(page.getByRole("heading", { name: "Review changes" })).toBeVisible();
 }
 
@@ -477,7 +479,7 @@ async function authorizeCreation(page: Page) {
   await page.getByRole("button", { name: "Apply configuration", exact: true }).click();
   const confirm = page.getByRole("button", { name: "Authorize and apply configuration" });
   await expect(confirm).toBeDisabled();
-  await page.getByRole("checkbox", { name: /I authorize the listed changes/ }).check();
+  await page.getByRole("checkbox", { name: /I authorize creating or restoring/ }).check();
   await confirm.click();
 }
 
@@ -491,20 +493,19 @@ test("upgrades legacy read/write memberships without signing or publishing the f
   await page.goto(`/relays/manager?viewer=${pubkey}`);
   await expect(
     page.getByText(
-      "Your account uses a legacy relay configuration. Set up modern inbox and outbox relays."
+      "Your account uses an older relay-list format. Upgrading helps modern Nostr apps find your posts and send you public events. Your existing follows will remain unchanged."
     )
   ).toBeVisible();
-  const current = page.getByRole("region", { name: "Current configuration" });
-  await expect(current.getByText("Inbox", { exact: true })).toBeVisible();
-  await expect(current.getByText("Inbox and Outbox", { exact: true })).toHaveCount(1);
+  const current = page.getByRole("region", { name: "Your relays" });
+  await expect(current.getByRole("table", { name: "Relay memberships" })).toBeVisible();
   if (process.env.RELAY_MANAGER_ARTIFACTS) {
     await page.screenshot({
       path: info.outputPath("legacy-current-desktop.png"),
       animations: "disabled",
     });
   }
-  await setupReview(page, "Upgrade my relay configuration");
-  await page.getByRole("button", { name: "Connect this account’s signer" }).click();
+  await page.getByRole("button", { name: "Connect my Nostr account" }).click();
+  await setupReview(page, "Upgrade my relays");
   await authorizeCreation(page);
   await expect(page.getByText("Sample verified", { exact: true })).toBeVisible();
   expect(signed.map(({ kind }) => kind)).toEqual([10002]);
@@ -528,13 +529,10 @@ test("creates a first modern list on mobile through an explicitly authorized rel
   const pubkey = fixtureAccounts.first;
   const signed = await connectFixtureSigner(page, { signerPubkey: pubkey });
   const relays = await controlledRelays(page, []);
-  await page.goto(`/relays/manager?viewer=${pubkey}`);
-  await expect(
-    page.getByText(
-      /No public relay list has been found\. Check signed public lists before setting up/
-    )
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Connect a signer" }).click();
+  await page.goto("/relays/manager");
+  const started = Date.now();
+  await page.getByRole("button", { name: "Connect my Nostr account" }).click();
+  await expect(page.getByText(/We couldn’t find a published relay list/)).toBeVisible();
   await setupReview(page, "Set up my relays");
   if (process.env.RELAY_MANAGER_ARTIFACTS) {
     await page.screenshot({
@@ -544,7 +542,7 @@ test("creates a first modern list on mobile through an explicitly authorized rel
     });
   }
   await authorizeCreation(page);
-  await expect(page.getByText("Every updated list was accepted or read back.")).toBeVisible();
+  await expect(page.getByText("Your relay configuration has been published.")).toBeVisible();
   expect(signed.map(({ kind }) => kind)).toEqual([10002]);
   expect(relays.versions.get(10002)?.tags).toEqual([
     ["r", nextRelay, "read"],
@@ -552,6 +550,10 @@ test("creates a first modern list on mobile through an explicitly authorized rel
   ]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   if (process.env.RELAY_MANAGER_ARTIFACTS) {
+    await info.attach("first-time-timing", {
+      body: JSON.stringify({ milliseconds: Date.now() - started, inAppActions: 5 }),
+      contentType: "application/json",
+    });
     await page.screenshot({
       path: info.outputPath("first-list-published-mobile.png"),
       fullPage: true,
@@ -567,17 +569,21 @@ test("publishes the exact manual outbox draft to the new endpoint after scoped N
   const signed = await connectFixtureSigner(page, { signerPubkey: pubkey });
   const relays = await controlledRelays(page, [fixtureSource(pubkey)!], { authenticated: true });
   await page.goto(`/relays/manager?viewer=${pubkey}`);
-  await page.getByRole("button", { name: "Connect a signer" }).click();
-  await page.getByRole("button", { name: "Edit configuration" }).click();
+  await page.getByRole("button", { name: "Connect my Nostr account" }).click();
+  const started = Date.now();
+  await page.getByRole("button", { name: "Edit manually" }).click();
   await page.getByRole("textbox", { name: "Relay address" }).fill(customOutbox);
   await page.getByRole("button", { name: "Add relay" }).click();
-  await page.getByRole("button", { name: "Remove relay.damus.io" }).click();
+  const outboxMembership = page.getByRole("checkbox", { name: `Outbox for ${sharedOutbox}` });
+  await outboxMembership.click();
+  await expect(outboxMembership).toHaveCount(0);
   await page.getByRole("button", { name: "Undo change" }).click();
-  await page.getByRole("button", { name: "Remove relay.damus.io" }).click();
+  await expect(outboxMembership).toBeChecked();
+  await outboxMembership.click();
   await page.getByRole("button", { name: "Validate draft" }).click();
   await page.getByText("Relays used to check and publish", { exact: true }).click();
   await page.getByRole("checkbox", { name: /Allow my signer to authenticate/ }).check();
-  await expect(page.getByText("studio.example.com", { exact: true })).toBeVisible();
+  await expect(page.getByText(customOutbox, { exact: true }).first()).toBeVisible();
   if (process.env.RELAY_MANAGER_ARTIFACTS) {
     await page.screenshot({
       path: info.outputPath("manual-review-desktop.png"),
@@ -586,7 +592,21 @@ test("publishes the exact manual outbox draft to the new endpoint after scoped N
     });
   }
   await page.getByRole("button", { name: "Apply configuration", exact: true }).click();
-  await expect(page.getByText("Every updated list was accepted or read back.")).toBeVisible();
+  await expect(page.getByText("Your relay configuration has been published.")).toBeVisible();
+  if (process.env.RELAY_MANAGER_ARTIFACTS) {
+    await info.attach("manual-edit-timing", {
+      body: JSON.stringify({
+        milliseconds: Date.now() - started,
+        inAppActions: 9,
+        includesUndoAndScopedAuthentication: true,
+      }),
+      contentType: "application/json",
+    });
+    await page.screenshot({
+      path: info.outputPath("manual-published-desktop.png"),
+      animations: "disabled",
+    });
+  }
   expect(relays.auth.length).toBeGreaterThan(0);
   expect(new Set(relays.auth.map(({ kind }) => kind))).toEqual(new Set([22242]));
   expect(signed.filter(({ kind }) => kind !== 22242)).toHaveLength(1);
@@ -614,15 +634,18 @@ test("reconciles an indexed absence with signed public, DM and KeyPackage lists"
   await page.goto(`/relays/manager?viewer=${pubkey}`);
   await expect(page.getByText("Public list undiscovered", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Check signed public lists" }).click();
-  await expect(page.getByText("Modern public list", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Apps use your public relay list/)).toBeVisible();
   await expect(
-    page.getByText("Signed relay evidence · index pending", { exact: true })
+    page.getByText(
+      "Showing signed lists found directly on relays. The NostrMash index may still show an older copy.",
+      { exact: true }
+    )
   ).toBeVisible();
-  const current = page.getByRole("region", { name: "Current configuration" });
-  await expect(current.getByRole("listitem").filter({ hasText: currentRelay })).toBeVisible();
-  await expect(current.getByRole("listitem").filter({ hasText: nextRelay })).toBeVisible();
-  await page.getByText("Other lists and relay evidence", { exact: true }).click();
-  const keypackage = page.getByText("KeyPackage transport", { exact: true });
+  const current = page.getByRole("region", { name: "Your relays" });
+  await expect(current.getByRole("row").filter({ hasText: currentRelay })).toBeVisible();
+  await expect(current.getByRole("row").filter({ hasText: nextRelay })).toBeVisible();
+  await page.getByText("Advanced lists and evidence", { exact: true }).click();
+  const keypackage = page.locator("summary").filter({ hasText: "KeyPackage transport" });
   await keypackage.click();
   await expect(
     keypackage.locator("xpath=ancestor::details[1]").getByText(nextRelay, { exact: true })
@@ -671,8 +694,8 @@ test("recovers partial receipts and sends the same event to an explicitly chosen
     });
   });
   await page.goto(`/relays/manager?viewer=${pubkey}`);
-  await page.getByRole("button", { name: "Connect a signer" }).click();
-  await page.getByRole("button", { name: "Edit configuration" }).click();
+  await page.getByRole("button", { name: "Connect my Nostr account" }).click();
+  await page.getByRole("button", { name: "Edit manually" }).click();
   await page.getByLabel("Add to").selectOption("public_outbox");
   for (const url of added) {
     await page.getByRole("textbox", { name: "Relay address" }).fill(url);
@@ -716,10 +739,9 @@ test("distinguishes an explicitly empty list and replaces the signed source", as
   const signed = await connectFixtureSigner(page, { signerPubkey: pubkey });
   await controlledRelays(page, [fixtureSource(pubkey)!]);
   await page.goto(`/relays/manager?viewer=${pubkey}`);
-  await expect(page.getByText("Your published relay list is empty.")).toBeVisible();
-  await page.getByRole("button", { name: "Connect a signer" }).click();
+  await expect(page.getByText("Published list is empty", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Connect my Nostr account" }).click();
   await page.getByRole("button", { name: "Optimize my relays" }).click();
-  await page.getByRole("button", { name: "Get recommendations" }).click();
   await page.getByRole("button", { name: "Apply configuration", exact: true }).click();
   await expect(page.getByText("Sample verified", { exact: true })).toBeVisible();
   expect(signed[0]?.tags).toContainEqual(["custom", "keep"]);
@@ -730,11 +752,10 @@ test("revalidates only the selected eligible group before applying", async ({ pa
   const signed = await connectFixtureSigner(page, { signerPubkey: pubkey });
   await controlledRelays(page, [fixtureSource(pubkey)!]);
   await page.goto(`/relays/manager?viewer=${pubkey}`);
-  await page.getByRole("button", { name: "Connect a signer" }).click();
-  await page.getByRole("button", { name: "Optimize my relays" }).click();
-  await page.getByText("Roles to optimize", { exact: true }).click();
+  await page.getByRole("button", { name: "Connect my Nostr account" }).click();
+  await page.getByText("Choose a goal or add optional roles", { exact: true }).click();
   await page.getByRole("checkbox", { name: /Search relays/ }).check();
-  await page.getByRole("button", { name: "Get recommendations" }).click();
+  await page.getByRole("button", { name: "Optimize my relays" }).click();
   await expect(page.getByText("This list cannot advance in this scope.")).toBeVisible();
   await page.getByRole("button", { name: "Review eligible lists only" }).click();
   await expect(page.getByText("This list cannot advance in this scope.")).toHaveCount(0);
@@ -751,7 +772,7 @@ test("requires explicit restoration consent for a signed coordinate tombstone", 
   const signed = await connectFixtureSigner(page, { signerPubkey: pubkey });
   await controlledRelays(page, [deletion]);
   await page.goto(`/relays/manager?viewer=${pubkey}`);
-  await page.getByRole("button", { name: "Connect a signer" }).click();
+  await page.getByRole("button", { name: "Connect my Nostr account" }).click();
   await setupReview(page, "Review restoration");
   await authorizeCreation(page);
   await expect(page.getByText("Sample verified", { exact: true })).toBeVisible();
@@ -767,16 +788,16 @@ test("requires a fresh replacement review when a modern source appears during le
   const legacy = fixtureLegacy(pubkey);
   const relays = await controlledRelays(page, [legacy]);
   await page.goto(`/relays/manager?viewer=${pubkey}`);
-  await page.getByRole("button", { name: "Connect a signer" }).click();
-  await setupReview(page, "Upgrade my relay configuration");
+  await page.getByRole("button", { name: "Connect my Nostr account" }).click();
+  await setupReview(page, "Upgrade my relays");
   await page.getByRole("button", { name: "Apply configuration", exact: true }).click();
-  await page.getByRole("checkbox", { name: /I authorize the listed changes/ }).check();
+  await page.getByRole("checkbox", { name: /I authorize creating or restoring/ }).check();
   relays.versions.set(
     10002,
     signFixture({ ...sourceEvent, pubkey, created_at: sourceEvent.created_at + 20 })
   );
   await page.getByRole("button", { name: "Authorize and apply configuration" }).click();
-  await expect(page.getByText(/latest relay evidence changed the proposal/)).toBeVisible();
+  await expect(page.getByText(/The relay check changed your review/)).toBeVisible();
   expect(signed).toHaveLength(0);
   expect(relays.sent).toHaveLength(0);
 });
@@ -807,14 +828,13 @@ test("reports separate list outcomes and blocks retry after a newer configuratio
     });
   });
   await page.goto(`/relays/manager?viewer=${pubkey}`);
-  await page.getByRole("button", { name: "Connect a signer" }).click();
-  await page.getByRole("button", { name: "Optimize my relays" }).click();
-  await page.getByText("Roles to optimize", { exact: true }).click();
+  await page.getByRole("button", { name: "Connect my Nostr account" }).click();
+  await page.getByText("Choose a goal or add optional roles", { exact: true }).click();
   await page.getByRole("checkbox", { name: /DM inbox/ }).check();
-  await page.getByRole("button", { name: "Get recommendations" }).click();
+  await page.getByRole("button", { name: "Optimize my relays" }).click();
   await authorizeCreation(page);
   await expect(
-    page.getByText("Publication is partial. Some destinations have not accepted the update.")
+    page.getByText("Partial publication. 1 of 2 lists were accepted or read back.")
   ).toBeVisible();
   await expect(page.getByText("Publication rejected", { exact: true })).toBeVisible();
   if (process.env.RELAY_MANAGER_ARTIFACTS)
@@ -843,7 +863,7 @@ test("reports separate list outcomes and blocks retry after a newer configuratio
 const signedInboxOnly = "wss://member.example.com/relay";
 
 async function draftInbox(page: Page) {
-  await page.getByRole("button", { name: "Edit configuration" }).click();
+  await page.getByRole("button", { name: "Edit manually" }).click();
   await page.getByRole("textbox", { name: "Relay address" }).fill(signedInboxOnly);
   await page.getByLabel("Add to").selectOption("public_inbox");
   await page.getByRole("button", { name: "Add relay" }).click();
@@ -870,11 +890,10 @@ for (const mode of ["blocked-member", "blocked-destination"] as const) {
     });
     const signed = await connectFixtureSigner(page, { signerPubkey: pubkey });
     await page.goto(`/relays/manager?viewer=${pubkey}`);
-    await page.getByRole("button", { name: "Connect a signer" }).click();
+    await page.getByRole("button", { name: "Connect my Nostr account" }).click();
     if (member) await draftInbox(page);
     else {
       await page.getByRole("button", { name: "Optimize my relays" }).click();
-      await page.getByRole("button", { name: "Get recommendations" }).click();
     }
     await page.getByRole("button", { name: "Apply configuration", exact: true }).click();
     const retry = page.getByRole("button", { name: "Retry unaccepted relays" });
@@ -922,7 +941,7 @@ test("blocks the first network send when a list member becomes blocked while the
     },
   });
   await page.goto(`/relays/manager?viewer=${pubkey}`);
-  await page.getByRole("button", { name: "Connect a signer" }).click();
+  await page.getByRole("button", { name: "Connect my Nostr account" }).click();
   await draftInbox(page);
   await page.getByRole("button", { name: "Apply configuration", exact: true }).click();
   await expect(
@@ -939,15 +958,15 @@ test("reconnecting a signer cannot restore retry authorization", async ({ page }
     rejectDestination: currentRelay,
   });
   await page.goto(`/relays/manager?viewer=${pubkey}`);
-  await page.getByRole("button", { name: "Connect a signer" }).click();
+  await page.getByRole("button", { name: "Connect my Nostr account" }).click();
   await draftInbox(page);
   await page.getByRole("button", { name: "Apply configuration", exact: true }).click();
   const retry = page.getByRole("button", { name: "Retry unaccepted relays" });
   await expect(retry).toBeEnabled();
   const sentCount = relays.sent.length;
   await page.getByRole("button", { name: "Disconnect signer" }).click();
-  await page.getByRole("button", { name: "Connect a signer" }).click();
-  await expect(page.getByText("Signer owns this account")).toBeVisible();
+  await page.getByRole("button", { name: "Connect my Nostr account" }).click();
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
   await expect(retry).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Review a fresh configuration" })).toBeVisible();
   expect(signed).toHaveLength(1);
@@ -973,12 +992,12 @@ for (const width of [1280, 390]) {
       await route.fulfill({ response, json: data });
     });
     await page.goto(`/relays/manager?viewer=${pubkey}`);
-    await expect(page.getByText("Modern public list", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Apps use your public relay list/)).toBeVisible();
     await expect(page.getByText("Historical relay data is unavailable.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Optimize my relays" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Preview recommendations" })).toBeVisible();
     await expect(
       page
-        .getByRole("region", { name: "Current configuration" })
+        .getByRole("region", { name: "Your relays" })
         .getByText(sharedOutbox, { exact: true })
         .first()
     ).toBeVisible();
@@ -992,6 +1011,172 @@ for (const width of [1280, 390]) {
   });
 }
 
+for (const width of [1440, 390]) {
+  test(`keeps an unchanged long review actionable through one apply at ${width}px`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    const pubkey = fixtureAccounts[width === 390 ? "long-review-mobile" : "long-review-desktop"];
+    const source = fixtureSource(pubkey)!;
+    const relays = await controlledRelays(page, [source]);
+    let approve!: () => void;
+    const sign = new Promise<void>((resolve) => {
+      approve = resolve;
+    });
+    const signed = await connectFixtureSigner(page, {
+      signerPubkey: pubkey,
+      afterSign: () => sign,
+    });
+    let finishVerification!: () => void;
+    const verification = new Promise<void>((resolve) => {
+      finishVerification = resolve;
+    });
+    let planRequests = 0;
+    await page.route("**/api/relay-manager/optimize", async (route) => {
+      const response = await route.fetch();
+      const plan = await response.json();
+      planRequests += 1;
+      if (planRequests > 1) {
+        plan.generated_at = "2026-07-30T10:20:00.000Z";
+        plan.roles.reverse();
+        for (const role of plan.roles) {
+          role.selection.selected?.reverse();
+          for (const reason of role.recommendations ?? []) {
+            reason.attention_required = true;
+            reason.text = "Updated measurement from the same relay sample.";
+          }
+        }
+        for (const group of plan.proposal.event_groups ?? []) group.requested_roles.reverse();
+      }
+      plan.proposal.warnings = Array.from({ length: 14 }, (_, index) => ({
+        code: `test-observation-${index}`,
+        text: `Test observation ${index + 1} for this review.`,
+      }));
+      await route.fulfill({ response, json: plan });
+    });
+    await page.route("**/api/relay-manager/verify", async (route) => {
+      await verification;
+      await route.continue();
+    });
+
+    try {
+      await page.goto("/relays/manager");
+      const start = Date.now();
+      await page.getByRole("button", { name: "Connect my Nostr account" }).click();
+      await page.getByRole("button", { name: "Optimize my relays" }).click();
+      await expect(page.getByRole("heading", { name: "Review changes" })).toBeFocused();
+      const apply = page.getByRole("button", { name: "Apply configuration", exact: true });
+      await page.getByText("Exact relay configuration", { exact: true }).click();
+      await page.evaluate(() => window.scrollTo(0, 625));
+      const reviewY = await page.evaluate(() => window.scrollY);
+      expect(reviewY).toBeGreaterThan(400);
+      await expect(apply).toBeInViewport();
+      expect(
+        await apply.evaluate((button) => {
+          const { x, y, width, height } = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        })
+      ).toBe(true);
+      await apply.evaluate((button: HTMLButtonElement) => {
+        button.click();
+        button.click();
+      });
+      await expect(page.getByText("Waiting for your signer…")).toBeVisible();
+      expect(await page.evaluate(() => window.scrollY)).toBe(reviewY);
+      await expect(page.getByText("The relay check changed your review")).toHaveCount(0);
+      expect(planRequests).toBe(2);
+      expect(signed).toHaveLength(1);
+      expect(relays.sent).toHaveLength(0);
+      await expect(page.getByRole("heading", { name: "Publication outcome" })).toHaveCount(0);
+      approve();
+      await expect(
+        page.getByText("Checking the published configuration…", { exact: true })
+      ).toBeVisible();
+      expect(relays.accepted.length).toBeGreaterThanOrEqual(2);
+      expect(await page.evaluate(() => window.scrollY)).toBe(reviewY);
+      await expect(page.getByText("Your relay configuration has been published.")).toHaveCount(0);
+      finishVerification();
+      await expect(page.getByText("Your relay configuration has been published.")).toBeVisible();
+      await expect(page.getByText("Sample verified", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Back to my relays" })).toBeInViewport();
+      expect(signed).toHaveLength(1);
+      if (process.env.RELAY_MANAGER_ARTIFACTS) {
+        await info.attach("replacement-timing", {
+          body: JSON.stringify({ width, milliseconds: Date.now() - start, inAppActions: 3 }),
+          contentType: "application/json",
+        });
+        await page.screenshot({
+          path: info.outputPath(`replacement-outcome-${width}.png`),
+          animations: "disabled",
+        });
+      }
+    } finally {
+      approve();
+      finishVerification();
+    }
+  });
+
+  test(`consolidates nine dual-role relays and keeps empty diagnostics compact at ${width}px`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    const endpoint = (index: number) => `wss://relay-${index + 1}.example.com`;
+    await page.route("**/api/relay-manager/config?*", async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      for (const role of data.account.roles) {
+        if (role.role.startsWith("public_")) {
+          role.relays = Array.from({ length: 9 }, (_, index) => ({
+            ...role.relays[0],
+            url: endpoint(index),
+          }));
+        }
+      }
+      await route.fulfill({ response, json: data });
+    });
+    await page.route("**/api/relay-manager/diagnostics?*", async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      await route.fulfill({ response, json: { ...data, findings: [] } });
+    });
+    await page.goto(`/relays/manager?viewer=${managerPubkey}`);
+    const table = page.getByRole("table", { name: "Relay memberships" });
+    for (let index = 0; index < 9; index++) {
+      const row = table.getByRole("row").filter({ hasText: endpoint(index) });
+      await expect(row).toHaveCount(1);
+      await expect(row.getByText("Inbox", { exact: true })).toBeAttached();
+      await expect(row.getByText("Outbox", { exact: true })).toBeAttached();
+    }
+    const counts = page.getByRole("region", { name: "Your relays" }).locator("dl").first();
+    for (const label of ["Unique relays", "Inbox", "Outbox"]) {
+      await expect(
+        counts
+          .locator("div")
+          .filter({ has: page.getByText(label, { exact: true }) })
+          .locator("dd")
+      ).toHaveText("9");
+    }
+    const diagnostics = page.getByRole("region", { name: "Configuration diagnostics" });
+    await expect(diagnostics).toHaveText(
+      "No configuration issues detected in the available evidence."
+    );
+    expect((await diagnostics.boundingBox())!.height).toBeLessThan(80);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const report = await new AxeBuilder({ page })
+      .include("#main-content")
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(report.violations).toEqual([]);
+    if (process.env.RELAY_MANAGER_ARTIFACTS) {
+      await page.screenshot({
+        path: info.outputPath(`unified-relays-${width}.png`),
+        fullPage: true,
+        animations: "disabled",
+      });
+    }
+  });
+}
+
 test("expires owner consent and removes the review when switching accounts", async ({ page }) => {
   const pubkey = fixtureAccounts["switch-approval"];
   const signed = await connectFixtureSigner(page, { signerPubkey: pubkey });
@@ -999,10 +1184,10 @@ test("expires owner consent and removes the review when switching accounts", asy
   const initialTime = Date.now();
   await page.clock.setFixedTime(initialTime);
   await page.goto(`/relays/manager?viewer=${pubkey}`);
-  await page.getByRole("button", { name: "Connect a signer" }).click();
+  await page.getByRole("button", { name: "Connect my Nostr account" }).click();
   await setupReview(page, "Set up my relays");
   await page.getByRole("button", { name: "Apply configuration", exact: true }).click();
-  await page.getByRole("checkbox", { name: /I authorize the listed changes/ }).check();
+  await page.getByRole("checkbox", { name: /I authorize creating or restoring/ }).check();
   await page.clock.setFixedTime(initialTime + 121_000);
   await page.getByRole("button", { name: "Authorize and apply configuration" }).click();
   await expect(page.getByText(/This review expired/)).toBeVisible();
@@ -1031,9 +1216,8 @@ test("discards a signature that returns after the inspected account changes", as
   });
   const relays = await controlledRelays(page, [fixtureSource(pubkey)!]);
   await page.goto(`/relays/manager?viewer=${pubkey}`);
-  await page.getByRole("button", { name: "Connect a signer" }).click();
+  await page.getByRole("button", { name: "Connect my Nostr account" }).click();
   await page.getByRole("button", { name: "Optimize my relays" }).click();
-  await page.getByRole("button", { name: "Get recommendations" }).click();
   await page.getByRole("button", { name: "Apply configuration", exact: true }).click();
   await expect.poll(() => signed.length).toBe(1);
   await inspect(page, readOnlyPubkey);
@@ -1065,9 +1249,8 @@ test("aborts pending relay publication when the inspected account changes", asyn
     return route.abort();
   });
   await page.goto(`/relays/manager?viewer=${pubkey}`);
-  await page.getByRole("button", { name: "Connect a signer" }).click();
+  await page.getByRole("button", { name: "Connect my Nostr account" }).click();
   await page.getByRole("button", { name: "Optimize my relays" }).click();
-  await page.getByRole("button", { name: "Get recommendations" }).click();
   await page.getByRole("button", { name: "Apply configuration", exact: true }).click();
   await expect.poll(() => sends).toBeGreaterThan(0);
   await inspect(page, readOnlyPubkey);
@@ -1118,17 +1301,17 @@ test.describe("Go API integration", () => {
   });
 
   for (const [mode, action] of [
-    ["legacy", "Upgrade my relay configuration"],
+    ["legacy", "Upgrade my relays"],
     ["missing", "Set up my relays"],
     ["recreation", "Review restoration"],
-    ["replacement", "Edit configuration"],
+    ["replacement", "Edit manually"],
     ["empty", "Optimize my relays"],
     ["deleted-blocklist", "Optimize my relays"],
     ["independent", "Optimize my relays"],
     ["surviving", "Optimize my relays"],
     ["exclusion", "Optimize my relays"],
     ["conflict", "Optimize my relays"],
-    ["blocked-retry", "Edit configuration"],
+    ["blocked-retry", "Edit manually"],
   ] as const) {
     test(`checks ${mode} against the Go optimizer and controlled relays`, async ({
       page,
@@ -1186,19 +1369,22 @@ test.describe("Go API integration", () => {
           });
         });
         await page.goto(`/relays/manager?viewer=${fixture.pubkey}`);
-        await page.getByRole("button", { name: "Connect a signer" }).click();
+        await page.getByRole("button", { name: "Connect my Nostr account" }).click();
         if (mode === "surviving") {
           await expect(
-            page.getByText("Signed relay evidence · index pending", { exact: true })
+            page.getByText(
+              "Showing signed lists found directly on relays. The NostrMash index may still show an older copy.",
+              { exact: true }
+            )
           ).toBeVisible();
-          await expect(page.getByText("Modern public list", { exact: true })).toBeVisible();
+          await expect(page.getByText(/Apps use your public relay list/)).toBeVisible();
         }
 
         if (mode === "blocked-retry") {
           await draftInbox(page);
         } else {
-          await page.getByRole("button", { name: action, exact: true }).click();
           if (mode === "replacement") {
+            await page.getByRole("button", { name: action, exact: true }).click();
             await page.getByRole("textbox", { name: "Relay address" }).fill(customOutbox);
             await page.getByRole("button", { name: "Add relay" }).click();
             const outbox = fixture.events
@@ -1209,27 +1395,22 @@ test.describe("Go API integration", () => {
             await page.getByRole("button", { name: "Validate draft" }).click();
           } else {
             if (mode === "exclusion") {
-              await page.getByText("Roles to optimize", { exact: true }).click();
+              await page.getByText("Choose a goal or add optional roles", { exact: true }).click();
               await page.getByRole("checkbox", { name: "Public outbox" }).uncheck();
               await page.getByText("Advanced constraints", { exact: true }).click();
               await page.getByLabel("Excluded relays").fill("wss://in.example");
               await page.getByLabel("Retain eligible existing relays").selectOption("yes");
             }
             if (mode === "independent") {
-              await page.getByText("Roles to optimize", { exact: true }).click();
+              await page.getByText("Choose a goal or add optional roles", { exact: true }).click();
               await page.getByRole("checkbox", { name: /Search relays/ }).check();
             }
-            const create = mode === "legacy" || mode === "missing" || mode === "recreation";
             const optimizerResponse = contacts
               ? page.waitForResponse(
                   (response) => new URL(response.url()).pathname === "/api/relay-manager/optimize"
                 )
               : undefined;
-            await page
-              .getByRole("button", {
-                name: create ? "Preview relay configuration" : "Get recommendations",
-              })
-              .click();
+            await page.getByRole("button", { name: action, exact: true }).click();
             if (optimizerResponse) {
               const { public_configuration } = await (await optimizerResponse).json();
               expect(public_configuration.legacy).toMatchObject({
@@ -1248,7 +1429,7 @@ test.describe("Go API integration", () => {
           expect(fixture.newer_event).toBeDefined();
           relays.versions.set(10002, fixture.newer_event!);
           await apply.click();
-          await expect(page.getByText(/latest relay evidence changed the proposal/)).toBeVisible();
+          await expect(page.getByText(/The relay check changed your review/)).toBeVisible();
           expect(signed).toHaveLength(0);
           expect(relays.sent).toHaveLength(0);
           return;
@@ -1264,11 +1445,11 @@ test.describe("Go API integration", () => {
           expect(relays.versions.get(3)).toEqual(fixture.events.find(({ kind }) => kind === 3));
         if (mode === "replacement") {
           expect(relays.sent.some(({ url }) => url === customOutbox)).toBe(true);
-          await page.getByRole("button", { name: "Finish and refresh account" }).click();
+          await page.getByRole("button", { name: "Back to my relays" }).click();
           await expect(
             page
-              .getByRole("region", { name: "Current configuration" })
-              .getByRole("listitem")
+              .getByRole("region", { name: "Your relays" })
+              .getByRole("row")
               .filter({ hasText: customOutbox })
           ).toBeVisible();
           await page.getByText("Publication history", { exact: true }).click();

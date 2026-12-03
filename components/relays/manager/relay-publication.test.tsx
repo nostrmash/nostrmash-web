@@ -21,7 +21,6 @@ async function publication(entry: Published) {
       busy={false}
       retry={vi.fn()}
       verify={vi.fn()}
-      close={vi.fn()}
     />
   );
 }

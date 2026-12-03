@@ -4,7 +4,7 @@ import type { RelayConfig, RelayFinding, RelayRole } from "@/lib/api/schemas/rel
 import { primaryRoles } from "@/lib/relays/manager/account-state";
 import type { Drafts } from "@/lib/relays/manager/constraints";
 import { candidateState } from "@/lib/relays/manager/constraints";
-import { normalizeRelayEndpoint } from "@/lib/relays/manager/identity";
+import { currentDraft } from "@/lib/relays/manager/draft";
 import {
   availabilityLabel,
   dateLabel,
@@ -14,6 +14,7 @@ import {
   sourceLabel,
 } from "@/lib/relays/manager/presentation";
 import { RelayAddress, RelayEvidence } from "./relay-evidence";
+import { MembershipHelp, RelayMemberships } from "./relay-memberships";
 
 type Declared = RelayConfig["account"]["roles"][number]["relays"][number];
 
@@ -55,10 +56,12 @@ export function Configuration({
   config,
   roles,
   drafts,
+  includePrimary = false,
 }: {
   config: RelayConfig;
   roles: RelayRole[];
   drafts: Drafts;
+  includePrimary?: boolean;
 }) {
   const catalog = new Map(roles.map((role) => [role.role, role]));
   const configs = new Map(config.account.roles.map((role) => [role.role, role]));
@@ -73,7 +76,9 @@ export function Configuration({
   return (
     <div className="space-y-5">
       {[...roleGroups, { label: "Other roles", roles: ungrouped }].map((group) => {
-        const groupRoles = group.roles.filter((id) => ids.includes(id));
+        const groupRoles = group.roles.filter(
+          (id) => ids.includes(id) && (includePrimary || !primaryRoles.some((role) => role === id))
+        );
         if (!groupRoles.length) return null;
         return (
           <div key={group.label} className="space-y-2">
@@ -155,13 +160,29 @@ export function Configuration({
   );
 }
 
+const findingExplanations: Record<string, string> = {
+  dm_privacy_unverified:
+    "We haven’t verified whether these messaging relays restrict access to the intended recipient.",
+  dm_privacy_unsuitable: "Observed access on a messaging relay falls short of the privacy checks.",
+  missing_modern_config:
+    "Apps that look for a modern public relay list may have no list to follow.",
+  obsolete_legacy_config: "Some newer apps may skip the older relay list.",
+  blocked_relay_in_active_config:
+    "A relay in your active list is also on this account’s blocklist.",
+  infrastructure_concentration: "Several relays may depend on the same operator.",
+  insufficient_redundancy: "This role has few alternatives if a relay becomes unavailable.",
+  projection_missing: "NostrMash is missing part of the published configuration.",
+  projection_stale: "The copy NostrMash has may be older than the published list.",
+  projection_inconsistent: "NostrMash has inconsistent copies of this configuration.",
+};
+
 const severityOrder = { critical: 0, warning: 1, suggestion: 2, info: 3 };
 
 export function Findings({ findings }: { findings: RelayFinding[] }) {
   if (!findings.length)
     return (
       <p className="text-ink-muted text-sm">
-        The relay service reported no findings for this snapshot.
+        No configuration issues detected in the available evidence.
       </p>
     );
   const sorted = [...findings].sort(
@@ -182,14 +203,17 @@ export function Findings({ findings }: { findings: RelayFinding[] }) {
             </Pill>
             {item.role ? <Pill>{roleLabel(item.role)}</Pill> : null}
           </div>
-          <p>{item.text}</p>
+          <p>{findingExplanations[item.code] ?? item.text}</p>
+          {item.relay_url ? (
+            <p className="text-ink-muted mt-1 font-mono text-xs break-all">{item.relay_url}</p>
+          ) : null}
           {findingActions[item.code] ? (
             <p className="text-ink-muted mt-1">{findingActions[item.code]}</p>
           ) : null}
           <details className="text-ink-muted mt-2 text-xs">
             <summary className="text-link cursor-pointer">Finding details</summary>
             <p className="mt-1 break-all">
-              {item.code}
+              {item.code} · {item.text}
               {item.relay_url ? ` · ${item.relay_url}` : ""}
               {item.observed_at ? ` · ${dateLabel(item.observed_at)}` : ""}
             </p>
@@ -215,110 +239,45 @@ export function Findings({ findings }: { findings: RelayFinding[] }) {
 
 export function CurrentConfiguration({ config }: { config: RelayConfig }) {
   const { account, sources } = config;
-  const legacy = account.modern_public === "missing" && account.legacy_public === "present";
-  const publicEndpoints = new Map<string, Set<string>>();
-  if (account.modern_public !== "empty") {
-    for (const role of ["public_inbox", "public_outbox"]) {
-      for (const { url } of account.roles.find((entry) => entry.role === role)?.relays ?? []) {
-        const key = normalizeRelayEndpoint(url) ?? url;
-        const memberships = publicEndpoints.get(key) ?? new Set<string>();
-        memberships.add(role === "public_inbox" ? "Inbox" : "Outbox");
-        publicEndpoints.set(key, memberships);
-      }
-    }
-  }
-  const publicRows = [...publicEndpoints];
-  const publicList = (rows: typeof publicRows) => (
-    <ul className="space-y-2">
-      {rows.map(([url, memberships]) => (
-        <li key={url} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <span className="text-ink-soft font-mono text-xs break-all">{url}</span>
-          <span className="text-ink-muted text-xs">{[...memberships].join(" and ")}</span>
-        </li>
-      ))}
-    </ul>
-  );
+  const optionalRoles = [
+    {
+      role: "dm_inbox",
+      kind: 10050,
+      label: "direct-message",
+      hint: "You can add one for compatible messaging apps.",
+    },
+    {
+      role: "search",
+      kind: 10007,
+      label: "search",
+      hint: "This is optional for compatible search apps.",
+    },
+  ];
   return (
-    <div className="space-y-4">
-      {legacy ? (
-        <p className="text-ink-muted text-sm">
-          Public roles below show the effective legacy fallback. A modern upgrade preserves your
-          existing follows.
-        </p>
-      ) : null}
-      <div className="grid gap-3 sm:grid-cols-2">
-        {primaryRoles.map((role) => {
-          const entry = account.roles.find((item) => item.role === role);
-          const isPublic = role.startsWith("public_");
-          const kind = isPublic ? 10002 : role === "dm_inbox" ? 10050 : 10007;
-          const source = sources.find((item) => item.kind === kind && !item.d_tag);
-          const status =
-            source?.status === "deleted"
-              ? legacy && isPublic
-                ? "Modern list deleted · legacy fallback"
-                : "Published list deleted"
-              : source?.status === "unreadable"
-                ? "Source unreadable"
-                : isPublic && account.modern_public === "empty"
-                  ? "Published list is empty"
-                  : entry?.relays.length
-                    ? entry.truncated || (source?.requires_refresh && source.status !== "missing")
-                      ? "Indexed endpoints · evidence incomplete"
-                      : legacy && isPublic
-                        ? "Legacy fallback"
-                        : "Published endpoints"
-                    : entry?.availability === "empty"
-                      ? "Published list is empty"
-                      : entry?.availability === "client_side"
-                        ? "Encrypted · client only"
-                        : "No list in index";
-          const endpoints =
-            isPublic && account.modern_public === "empty" ? [] : (entry?.relays ?? []);
-          return (
-            <section key={role} className="border-edge bg-surface rounded-xl border p-4">
-              <h3 className="text-ink text-sm font-semibold">
-                {role === "dm_inbox"
-                  ? "Direct messages"
-                  : role === "search"
-                    ? "Search"
-                    : roleLabel(role)}
-              </h3>
-              <p className="text-ink-muted mt-1 text-xs">{status}</p>
-              {endpoints.length && !isPublic ? (
-                <ul className="mt-3 space-y-2">
-                  {endpoints.map((relay, index) => (
-                    <li
-                      key={`${relay.url}-${index}`}
-                      className="flex flex-wrap items-baseline gap-x-2 gap-y-1"
-                    >
-                      <span className="text-ink-soft font-mono text-xs break-all">{relay.url}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </section>
-          );
-        })}
-      </div>
-      {publicRows.length ? (
-        <section className="border-edge space-y-3 rounded-xl border p-4">
-          <h3 className="text-ink text-sm font-semibold">Public relay memberships</h3>
-          {publicList(publicRows.slice(0, 4))}
-          {publicRows.length > 4 ? (
-            <Disclosure
-              title="Show remaining public relays"
-              description={`${publicRows.length - 4} more`}
-            >
-              {publicList(publicRows.slice(4))}
-            </Disclosure>
-          ) : null}
-        </section>
-      ) : null}
-      {account.keypackage_discovery === "nip65_outbox" ? (
-        <p className="text-ink-muted text-sm">
-          Marmot KeyPackage discovery uses the public outbox above.
-        </p>
-      ) : null}
+    <div className="space-y-3">
+      <RelayMemberships value={currentDraft(config)} />
+      {optionalRoles.map(({ role, kind, label, hint }) => {
+        const entry = account.roles.find((item) => item.role === role);
+        const source = sources.find((item) => item.kind === kind && !item.d_tag);
+        const message =
+          source?.status === "deleted"
+            ? `The published ${label} relay list was deleted.`
+            : entry?.availability === "empty"
+              ? `The published ${label} relay list is empty.`
+              : source?.requires_refresh && source.status !== "missing"
+                ? `The ${label} relay list may be incomplete.`
+                : !entry || entry.availability === "missing"
+                  ? `No published ${label} relay list found. ${hint}`
+                  : entry.availability === "client_side"
+                    ? `The ${label} relay list is visible in your Nostr app.`
+                    : undefined;
+        return message ? (
+          <p key={role} className="text-ink-muted text-sm">
+            {message}
+          </p>
+        ) : null;
+      })}
+      <MembershipHelp />
     </div>
   );
 }
