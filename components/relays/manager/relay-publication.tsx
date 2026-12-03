@@ -3,6 +3,9 @@ import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Pill } from "@/components/ui/pill";
+import { primaryRoles } from "@/lib/relays/manager/account-state";
+import { indexedRelaySource } from "@/lib/relays/manager/apply";
+import type { RelayDraft } from "@/lib/relays/manager/draft";
 import type { RelayConfig } from "@/lib/api/schemas/relay-manager";
 import {
   clearHistory,
@@ -11,14 +14,16 @@ import {
   subscribeHistory,
   type HistoryEntry,
 } from "@/lib/relays/manager/history";
-import { secureSocketUrl } from "@/lib/relays/manager/identity";
+import { normalizeRelayEndpoint, secureSocketUrl } from "@/lib/relays/manager/identity";
 import {
   configurationListLabel,
   dateLabel,
   roleLabel,
+  roleRelaysFromTags,
   words,
 } from "@/lib/relays/manager/presentation";
 import { wasTransmitted } from "@/lib/relays/manager/protocol";
+import { RelayMemberships } from "./relay-memberships";
 import { hasPublicationConflict, type Published } from "./use-relay-workflow";
 
 const outcomes = {
@@ -33,34 +38,52 @@ const outcomes = {
   not_sent: "Signed · not sent",
 };
 
+function supersededInConfig(event: Published["event"], config: RelayConfig | undefined) {
+  if (!config) return false;
+  const source = indexedRelaySource(config, event.kind);
+  return Boolean(
+    (source.status !== "deleted" &&
+      source.id &&
+      source.id !== event.id &&
+      source.createdAt &&
+      (source.createdAt > event.created_at ||
+        (source.createdAt === event.created_at && source.id < event.id))) ||
+    (source.deletion?.coordinate_deleted_at &&
+      source.deletion.coordinate_deleted_at >= event.created_at) ||
+    source.deletion?.target_event_id === event.id
+  );
+}
+
 export function PublicationResults({
   entries,
   config,
+  observedConfig,
   canRetry,
   additional,
-  retryBlocked,
   busy,
   retry,
   addDestination,
   verify,
-  close,
 }: {
   entries: Published[];
   config: RelayConfig;
+  observedConfig?: RelayConfig;
   canRetry: boolean;
   additional?: Record<string, string[]>;
-  retryBlocked?: boolean;
   busy: boolean;
   retry: () => void;
   addDestination?: (id: string, url: string) => void;
   verify: () => void;
-  close: () => void;
 }) {
   const hasReceipts = entries.some((entry) => entry.receipts.some(wasTransmitted));
   const hasFailures = entries.some((entry) =>
     entry.receipts.some((receipt) => receipt.outcome !== "accepted")
   );
-  const conflict = entries.some(hasPublicationConflict);
+  const isSuperseded = (entry: Published) =>
+    hasPublicationConflict(entry) ||
+    supersededInConfig(entry.event, config) ||
+    supersededInConfig(entry.event, observedConfig);
+  const conflict = entries.some(isSuperseded);
   const confirmed = entries.filter(
     (entry) =>
       entry.receipts.some(wasTransmitted) &&
@@ -70,20 +93,25 @@ export function PublicationResults({
   );
   return (
     <div className="space-y-4">
-      <p className="text-ink font-semibold" aria-live="polite">
+      <p className="text-ink text-xl font-semibold" aria-live="polite">
         {conflict
           ? "A conflicting version was found."
           : !confirmed.length
             ? "No relay has confirmed a configuration change."
-            : hasFailures
-              ? "Publication is partial. Some destinations have not accepted the update."
-              : confirmed.length === entries.length
-                ? "Every updated list was accepted or read back."
-                : `${confirmed.length} of ${entries.length} lists were accepted or read back.`}
+            : confirmed.length < entries.length
+              ? `Partial publication. ${confirmed.length} of ${entries.length} lists were accepted or read back.`
+              : hasFailures
+                ? "Publication is partial. Some destinations have not accepted the update."
+                : confirmed.length === entries.length
+                  ? "Your relay configuration has been published."
+                  : `${confirmed.length} of ${entries.length} lists were accepted or read back.`}
       </p>
       <p className="text-ink-muted text-sm">
-        Each event is published independently. Relay acknowledgements and sampled read-back can
-        arrive before the account index updates.
+        {conflict
+          ? "Review the latest account configuration before sending another update."
+          : !hasReceipts
+            ? "Your signer approved the changes. There is no record of a relay receiving them."
+            : "Relay acceptance, read-back and the NostrMash index can update at different times."}
       </p>
       {entries.map((entry) => {
         const { event, receipts, verification, verificationError } = entry;
@@ -91,14 +119,14 @@ export function PublicationResults({
           verification?.exact_retrieved_count ?? 0,
           entry.exactRelays?.length ?? 0
         );
-        const destinations = additional?.[event.id] ?? [];
+        const destinations = conflict ? [] : (additional?.[event.id] ?? []);
         const source = config.sources.find((item) => item.kind === event.kind && !item.d_tag);
         const indexed =
           source?.canonical_event_id === event.id ||
           config.account.roles.some((role) => role.event_id === event.id);
         const accepted = receipts.filter((receipt) => receipt.outcome === "accepted").length;
         const sent = receipts.filter(wasTransmitted).length;
-        const superseded = hasPublicationConflict(entry);
+        const superseded = isSuperseded(entry);
         const outcome = superseded
           ? "Conflicting or deleted version"
           : !sent
@@ -243,6 +271,34 @@ export function PublicationResults({
           </article>
         );
       })}
+      <Disclosure
+        title="Relay addresses in the signed lists"
+        description="Compare these with the acceptance and verification shown above"
+      >
+        <RelayMemberships
+          value={
+            Object.fromEntries(
+              primaryRoles.map((role) => {
+                const kind = role === "dm_inbox" ? 10050 : role === "search" ? 10007 : 10002;
+                const entry = entries.find(({ event }) => event.kind === kind);
+                return [
+                  role,
+                  entry
+                    ? [
+                        ...new Set(
+                          roleRelaysFromTags(role, kind, entry.event.tags).map(
+                            (url) => normalizeRelayEndpoint(url) ?? url
+                          )
+                        ),
+                      ]
+                    : [],
+                ];
+              })
+            ) as RelayDraft
+          }
+          label="Relay memberships in these signed lists"
+        />
+      </Disclosure>
       <div className="flex flex-wrap gap-2">
         {canRetry && hasFailures && !conflict ? (
           <Button variant="secondary" disabled={busy} onClick={retry}>
@@ -254,9 +310,6 @@ export function PublicationResults({
             Verify sample again
           </Button>
         ) : null}
-        <Button variant="secondary" disabled={busy} onClick={close}>
-          {retryBlocked || conflict ? "Review a fresh configuration" : "Finish and refresh account"}
-        </Button>
       </div>
     </div>
   );
