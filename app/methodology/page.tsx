@@ -144,7 +144,8 @@ const RANKINGS = [
     id: "popular",
     href: "/relays/popular",
     title: "Popular relays",
-    order: "How many people include it in a public relay list.",
+    order:
+      "How many accounts list it in the chosen relay role. Public relays combines inbox and outbox.",
     context: "Someone who lists several relays is counted once on each.",
   },
 ] as const;

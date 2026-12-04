@@ -1352,6 +1352,8 @@ export interface paths {
       parameters: {
         query?: {
           limit?: number;
+          /** @description Omit to use the Registry's discovery ranking. Public counts an account once per endpoint across both public roles. The other scopes count accounts in the selected effective role. */
+          scope?: "public" | "public_inbox" | "public_outbox" | "dm_inbox";
         };
         header?: never;
         path?: never;
@@ -1359,12 +1361,52 @@ export interface paths {
       };
       requestBody?: never;
       responses: {
-        /** @description Popular relays ranked by distinct user count. Localhost, loopback, link-local, and private-network URLs are omitted. total is the full ranked population after that filter; relays is capped by limit. When the relay is in the registry and a NIP-11 fetch succeeded, name, icon, auth_required, and payment_required are included. auth_required and payment_required are omitted when the relay did not say. They are the relay's claim, not a probe result. */
+        /** @description Public endpoints with at least three listing accounts, ranked by count descending and canonical URL ascending. total counts all eligible endpoints before limit. Registry and NIP-11 metadata describe the endpoint separately from its adoption count. */
         200: {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": {
+              total: number;
+              limit: number;
+              /**
+               * @description Echoed for scoped requests. Omitted for the discovery ranking.
+               * @enum {string}
+               */
+              scope?: "public" | "public_inbox" | "public_outbox" | "dm_inbox";
+              relays: {
+                normalized_url: string;
+                distinct_users: number;
+                in_registry: boolean;
+                admission_state?: string;
+                name?: string;
+                icon?: string;
+                /** @description Published NIP-11 claim */
+                auth_required?: boolean;
+                /** @description Published NIP-11 claim */
+                payment_required?: boolean;
+              }[];
+            };
+          };
+        };
+        /** @description Invalid scope or limit. */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
+        };
+        /** @description The requested data is unavailable. An available snapshot with no matching relays returns 200 with an empty list. */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ErrorEnvelope"];
+          };
         };
       };
     };
