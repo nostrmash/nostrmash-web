@@ -47,17 +47,12 @@ describe("publication outcome priority", () => {
         relays: [],
       }),
     });
-    expect(screen.getByText("Conflicting or deleted version")).toBeVisible();
-    expect(screen.getByText("The index still shows this copy.")).toBeVisible();
-    expect(
-      screen.getByText(
-        "1 exact retrieval · 0 agreed on the latest version across 0 sampled relays."
-      )
-    ).toBeVisible();
-    expect(screen.queryByText("NostrMash index updated")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Retry unaccepted relays" })
-    ).not.toBeInTheDocument();
+    expect(screen.getByText("Version conflict")).toBeVisible();
+    expect(screen.getByText("Index shows this older copy")).toBeVisible();
+    expect(screen.getByText("Found on 1 relay")).toBeVisible();
+    expect(screen.getByText("Conflict detected")).toBeVisible();
+    expect(screen.queryByText("Shows this update")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry pending relays" })).not.toBeInTheDocument();
   });
 
   it("keeps a never-sent event visibly unpublished even when an indexed copy exists", async () => {
@@ -69,10 +64,12 @@ describe("publication outcome priority", () => {
         { url: "wss://relay.damus.io", outcome: "connection_failure", transmitted: false },
       ],
     });
-    expect(screen.getByText("Signed · no transmission recorded")).toBeVisible();
-    expect(screen.getByText("No relay has confirmed a configuration change.")).toBeVisible();
-    expect(screen.queryByText("NostrMash index updated")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Verify sample again" })).not.toBeInTheDocument();
+    expect(screen.getByText("Signed · not sent")).toBeVisible();
+    expect(screen.getByText("Publication couldn’t be confirmed")).toBeVisible();
+    expect(screen.getByText("Shows this update")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Check publication again" })
+    ).not.toBeInTheDocument();
   });
 
   it("reports partial publication when some destinations failed", async () => {
@@ -84,9 +81,7 @@ describe("publication outcome priority", () => {
         { url: "wss://relay.damus.io", outcome: "rejected" },
       ],
     });
-    expect(
-      screen.getByText("Publication is partial. Some destinations have not accepted the update.")
-    ).toBeVisible();
-    expect(screen.getByText("1 of 2 relays accepted")).toBeVisible();
+    expect(screen.getByText("Some relays still need the update")).toBeVisible();
+    expect(screen.getByText("1 of 2 accepted")).toBeVisible();
   });
 });

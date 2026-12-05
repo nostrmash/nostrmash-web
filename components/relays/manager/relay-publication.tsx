@@ -1,8 +1,7 @@
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
-import { Pill } from "@/components/ui/pill";
 import type { RelayConfig } from "@/lib/api/schemas/relay-manager";
 import {
   clearHistory,
@@ -11,14 +10,11 @@ import {
   subscribeHistory,
   type HistoryEntry,
 } from "@/lib/relays/manager/history";
-import { secureSocketUrl } from "@/lib/relays/manager/identity";
-import {
-  configurationListLabel,
-  dateLabel,
-  roleLabel,
-  words,
-} from "@/lib/relays/manager/presentation";
+import { indexedRelaySource } from "@/lib/relays/manager/apply";
+import { configurationListLabel, dateLabel, roleLabel } from "@/lib/relays/manager/presentation";
+import { listName } from "@/lib/relays/manager/setup";
 import { wasTransmitted } from "@/lib/relays/manager/protocol";
+import { actionWidth, setupHeading, SetupStatus, TechnicalDetails } from "./relay-setup-views";
 import { hasPublicationConflict, type Published } from "./use-relay-workflow";
 
 const outcomes = {
@@ -38,12 +34,12 @@ export function PublicationResults({
   config,
   canRetry,
   additional,
-  retryBlocked,
   busy,
   retry,
   addDestination,
   verify,
   close,
+  feedback,
 }: {
   entries: Published[];
   config: RelayConfig;
@@ -55,209 +51,242 @@ export function PublicationResults({
   addDestination?: (id: string, url: string) => void;
   verify: () => void;
   close: () => void;
+  feedback?: ReactNode;
 }) {
-  const hasReceipts = entries.some((entry) => entry.receipts.some(wasTransmitted));
-  const hasFailures = entries.some((entry) =>
-    entry.receipts.some((receipt) => receipt.outcome !== "accepted")
+  const hasReceipts = entries.some(({ receipts }) => receipts.some(wasTransmitted));
+  const pending = entries.some(({ receipts }) =>
+    receipts.some(({ outcome }) => outcome !== "accepted")
   );
   const conflict = entries.some(hasPublicationConflict);
-  const confirmed = entries.filter(
-    (entry) =>
-      entry.receipts.some(wasTransmitted) &&
-      (entry.verification?.exact_retrieved_count ||
-        entry.exactRelays?.length ||
-        entry.receipts.some(({ outcome }) => outcome === "accepted"))
-  );
+  const retryPending = canRetry && pending && !conflict;
+  const acceptedOrFound = entries.filter(
+    ({ receipts, verification, exactRelays }) =>
+      receipts.some(({ outcome }) => outcome === "accepted") ||
+      verification?.exact_retrieved_count ||
+      exactRelays?.length
+  ).length;
+  const incomplete = entries.some(({ verification }) => !verification?.sample_verified);
+  const heading = busy
+    ? "Checking and publishing your changes"
+    : conflict
+      ? "A different list version was found"
+      : pending && acceptedOrFound
+        ? "Some relays still need the update"
+        : pending
+          ? "Publication couldn’t be confirmed"
+          : "Your updates reached the relays";
   return (
-    <div className="space-y-4">
-      <p className="text-ink font-semibold" aria-live="polite">
-        {conflict
-          ? "A conflicting version was found."
-          : !confirmed.length
-            ? "No relay has confirmed a configuration change."
-            : hasFailures
-              ? "Publication is partial. Some destinations have not accepted the update."
-              : confirmed.length === entries.length
-                ? "Every updated list was accepted or read back."
-                : `${confirmed.length} of ${entries.length} lists were accepted or read back.`}
-      </p>
-      <p className="text-ink-muted text-sm">
-        Each event is published independently. Relay acknowledgements and sampled read-back can
-        arrive before the account index updates.
-      </p>
+    <div className="space-y-4 sm:space-y-5">
+      <div className="space-y-2" role="status">
+        <h2 className={setupHeading}>{heading}</h2>
+        <p className="text-ink-muted text-sm leading-6">
+          {busy
+            ? "You can follow each list’s progress here."
+            : conflict
+              ? "Review the current account before sending this update again."
+              : retryPending
+                ? "Retry pending relays with the same signed update. Your signer won’t need to sign it again."
+                : pending
+                  ? "See what each relay reported. Review the current account before preparing a new update."
+                  : incomplete
+                    ? "The destinations accepted the updates. Some read-back checks are still unconfirmed."
+                    : "The destinations accepted the updates and the sampled relays agreed on the latest versions."}
+        </p>
+      </div>
       {entries.map((entry) => {
-        const { event, receipts, verification, verificationError } = entry;
-        const exactCount = Math.max(
+        const { event, receipts, verification } = entry;
+        const accepted = receipts.filter(({ outcome }) => outcome === "accepted").length;
+        const declined =
+          receipts.length > 0 &&
+          receipts.every(({ outcome }) =>
+            ["rejected", "access_restricted", "authentication_rejected"].includes(outcome)
+          );
+        const exact = Math.max(
           verification?.exact_retrieved_count ?? 0,
           entry.exactRelays?.length ?? 0
         );
-        const destinations = additional?.[event.id] ?? [];
-        const source = config.sources.find((item) => item.kind === event.kind && !item.d_tag);
-        const indexed =
-          source?.canonical_event_id === event.id ||
-          config.account.roles.some((role) => role.event_id === event.id);
-        const accepted = receipts.filter((receipt) => receipt.outcome === "accepted").length;
-        const sent = receipts.filter(wasTransmitted).length;
+        const indexed = indexedRelaySource(config, event.kind).id === event.id;
         const superseded = hasPublicationConflict(entry);
-        const outcome = superseded
-          ? "Conflicting or deleted version"
-          : !sent
-            ? "Signed · no transmission recorded"
-            : indexed
-              ? "NostrMash index updated"
-              : exactCount
-                ? "Exact event found · index update pending"
-                : accepted
-                  ? "Accepted · index update pending"
-                  : receipts.some(({ outcome }) =>
-                        ["unknown", "timeout", "connection_failure"].includes(outcome)
-                      )
-                    ? "Publication outcome unknown"
-                    : "Publication rejected";
         return (
-          <article key={event.id} className="border-edge space-y-3 rounded-2xl border p-4">
-            <h4 className="text-ink font-semibold">{configurationListLabel(event.kind)}</h4>
-            <div className="flex flex-wrap gap-2">
-              <Pill>{outcome}</Pill>
-              <Pill>
-                {accepted} of {receipts.length} relays accepted
-              </Pill>
-            </div>
-            {superseded && indexed ? (
-              <p className="text-ink-muted text-xs">The index still shows this copy.</p>
-            ) : null}
-            <Disclosure title="Publication acknowledgements">
-              <p className="text-ink-muted mb-2 font-mono text-xs break-all">{event.id}</p>
-              {receipts.length ? (
-                <ul className="space-y-2 text-sm">
-                  {receipts.map((receipt) => (
-                    <li className="break-all" key={receipt.url}>
-                      {receipt.url} · <strong>{outcomes[receipt.outcome]}</strong>
-                      {receipt.reason ? (
-                        <p className="text-ink-muted mt-1 text-xs">{receipt.reason}</p>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-ink-muted text-sm">Waiting for relay acknowledgements.</p>
-              )}
-            </Disclosure>
-            {verification ? (
-              <div className="space-y-2 text-sm">
-                <p className="font-semibold">
-                  {superseded
-                    ? "Conflicting relay versions observed"
-                    : verification.sample_verified
-                      ? "Sample verified"
-                      : "Sample verification incomplete"}
-                </p>
-                <p className="text-ink-muted">
-                  {exactCount} exact {exactCount === 1 ? "retrieval" : "retrievals"} ·{" "}
-                  {verification.latest_agreement_count} agreed on the latest version across{" "}
-                  {verification.relays?.length ?? 0} sampled relays.
-                </p>
-                <Disclosure
-                  title="Sampled relay checks"
-                  description="Each relay is checked for the exact event and the latest replaceable version."
-                >
-                  <ul className="space-y-2">
-                    {verification.relays?.map((row) => (
-                      <li className="break-all" key={row.relay_url}>
-                        {row.relay_url} · {words(row.outcome)} ·{" "}
-                        {row.retrieved ||
-                        entry.exactRelays?.includes(secureSocketUrl(row.relay_url) ?? "")
-                          ? "Exact event found"
-                          : "Exact retrieval unconfirmed"}{" "}
-                        ·{" "}
-                        {row.latest_agrees
-                          ? "Latest version agrees"
-                          : "Latest agreement unconfirmed"}
-                        {row.outcome === "conflict" && row.latest_id ? (
-                          <p className="font-mono text-xs">Conflicting ID {row.latest_id}</p>
-                        ) : null}
-                        {row.error && row.error !== row.outcome ? (
-                          <p className="text-ink-muted text-xs">{words(row.error)}</p>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                </Disclosure>
-              </div>
-            ) : null}
-            {!verification && exactCount ? (
-              <p className="text-ink-muted text-sm">
-                The browser retrieved the signed event from {exactCount}{" "}
-                {exactCount === 1 ? "relay" : "relays"}. Latest-version agreement remains
-                unconfirmed.
-              </p>
-            ) : null}
-            {verificationError ? (
-              <p role="status" className="text-ink-muted text-sm">
-                Sample verification unavailable. {verificationError} Relay acknowledgements are
-                still shown above.
-              </p>
-            ) : null}
-            {addDestination && destinations.length ? (
-              <Disclosure
-                title="Publish to another outbox relay"
-                description="Choose an eligible relay for this same signed event"
+          <article key={event.id} className="border-edge space-y-3 rounded-xl border p-3 sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-ink font-semibold">{listName(event.kind)}</h3>
+              <SetupStatus
+                tone={
+                  superseded
+                    ? "danger"
+                    : accepted === receipts.length && accepted
+                      ? "success"
+                      : pending && (accepted || declined)
+                        ? "warning"
+                        : "neutral"
+                }
               >
-                <form
-                  className="space-y-3"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const url = new FormData(event.currentTarget).get("relay");
-                    if (typeof url === "string" && destinations.includes(url))
-                      addDestination(entry.event.id, url);
-                  }}
-                >
-                  <label className="text-ink-soft block space-y-1 text-sm">
-                    <span>Additional publication relay</span>
-                    <select
-                      name="relay"
-                      required
-                      disabled={busy}
-                      defaultValue=""
-                      className="border-edge-strong bg-surface-sunken text-ink min-h-11 w-full rounded-xl border px-3 py-2"
-                    >
-                      <option value="" disabled>
-                        Choose a relay
-                      </option>
-                      {destinations.map((url) => (
-                        <option key={url} value={url}>
-                          {url}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <p className="text-ink-muted text-xs">
-                    The same signed event will be sent to this relay after a fresh source check.
-                  </p>
-                  <Button size="sm" type="submit" disabled={busy}>
-                    Publish signed event to selected relay
-                  </Button>
-                </form>
-              </Disclosure>
-            ) : null}
+                {superseded
+                  ? "Version conflict"
+                  : accepted
+                    ? `${accepted} of ${receipts.length} accepted`
+                    : declined
+                      ? `0 of ${receipts.length} accepted · declined`
+                      : receipts.some(wasTransmitted)
+                        ? "Acceptance unconfirmed"
+                        : busy
+                          ? "Sending pending"
+                          : "Signed · not sent"}
+              </SetupStatus>
+            </div>
+            <dl className="grid gap-x-4 gap-y-2 text-xs sm:grid-cols-3">
+              <div>
+                <dt className="text-ink-muted">Exact signed update</dt>
+                <dd className="text-ink-soft mt-0.5">
+                  {exact
+                    ? `Found on ${exact} ${exact === 1 ? "relay" : "relays"}`
+                    : "Retrieval unconfirmed"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted">Latest version</dt>
+                <dd className="text-ink-soft mt-0.5">
+                  {superseded
+                    ? "Conflict detected"
+                    : verification?.sample_verified
+                      ? "Sample agreed"
+                      : verification?.latest_agreement_count
+                        ? `${verification.latest_agreement_count} agreed · sample incomplete`
+                        : "Agreement unconfirmed"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted">NostrMash index</dt>
+                <dd className="text-ink-soft mt-0.5">
+                  {indexed
+                    ? superseded
+                      ? "Index shows this older copy"
+                      : "Shows this update"
+                    : "Update unconfirmed"}
+                </dd>
+              </div>
+            </dl>
           </article>
         );
       })}
+      {feedback}
       <div className="flex flex-wrap gap-2">
-        {canRetry && hasFailures && !conflict ? (
-          <Button variant="secondary" disabled={busy} onClick={retry}>
-            Retry unaccepted relays
+        {retryPending ? (
+          <Button className={actionWidth} disabled={busy} onClick={retry}>
+            Retry pending relays
+          </Button>
+        ) : !busy && incomplete && hasReceipts && !conflict && !pending ? (
+          <Button className={actionWidth} onClick={verify}>
+            Check publication again
+          </Button>
+        ) : !busy ? (
+          <Button className={actionWidth} onClick={close}>
+            {pending || conflict ? "Refresh and review setup" : "Back to setup overview"}
           </Button>
         ) : null}
-        {hasReceipts ? (
-          <Button variant="secondary" disabled={busy} onClick={verify}>
-            Verify sample again
+        {retryPending && hasReceipts ? (
+          <Button variant="ghost" disabled={busy} onClick={verify}>
+            Check publication again
           </Button>
         ) : null}
-        <Button variant="secondary" disabled={busy} onClick={close}>
-          {retryBlocked || conflict ? "Review a fresh configuration" : "Finish and refresh account"}
-        </Button>
+        {retryPending || (!pending && incomplete && hasReceipts && !conflict) ? (
+          <Button variant="ghost" disabled={busy} onClick={close}>
+            Back to setup overview
+          </Button>
+        ) : null}
       </div>
+      <TechnicalDetails>
+        <div className="space-y-5">
+          {entries.map(
+            ({ event, receipts, verification, verificationError, exactRelays, sampled }) => {
+              const destinations = additional?.[event.id] ?? [];
+              return (
+                <div key={event.id} className="space-y-2 text-sm">
+                  <p className="font-semibold">{listName(event.kind)}</p>
+                  <p className="text-ink-muted font-mono text-xs break-all">{event.id}</p>
+                  {sampled ? (
+                    <p className="text-ink-muted text-xs">
+                      Read-back checked {dateLabel(sampled.at / 1000)}
+                    </p>
+                  ) : null}
+                  <ul className="space-y-2 text-xs">
+                    {receipts.map(({ url, outcome, reason }) => {
+                      const row =
+                        verification?.relays?.find(({ relay_url }) => relay_url === url) ??
+                        sampled?.relays.find(({ relay_url }) => relay_url === url);
+                      return (
+                        <li key={url} className="break-all">
+                          <p>
+                            {url} · {outcomes[outcome]}
+                            {reason ? ` · ${reason}` : ""}
+                          </p>
+                          {row || exactRelays?.includes(url) ? (
+                            <p className="text-ink-muted">
+                              {row?.retrieved || exactRelays?.includes(url)
+                                ? "Exact event found"
+                                : "Exact retrieval unconfirmed"}{" "}
+                              ·{" "}
+                              {row?.outcome === "conflict"
+                                ? "Different latest version"
+                                : row?.latest_agrees
+                                  ? "Latest version agrees"
+                                  : "Latest agreement unconfirmed"}
+                            </p>
+                          ) : null}
+                          {row?.outcome === "conflict" && row.latest_id ? (
+                            <p className="font-mono">Conflicting ID {row.latest_id}</p>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <pre className="bg-surface-sunken text-ink-soft rounded-lg p-3 text-xs leading-5 break-all whitespace-pre-wrap">
+                    {JSON.stringify(event, null, 2)}
+                  </pre>
+                  {verificationError ? (
+                    <p className="text-ink-muted text-xs">{verificationError}</p>
+                  ) : null}
+                  {addDestination && destinations.length ? (
+                    <form
+                      className="space-y-2"
+                      onSubmit={(submit) => {
+                        submit.preventDefault();
+                        const url = new FormData(submit.currentTarget).get("relay");
+                        if (typeof url === "string" && destinations.includes(url))
+                          addDestination(event.id, url);
+                      }}
+                    >
+                      <label className="text-ink-soft block space-y-1">
+                        <span>Additional publication relay</span>
+                        <select
+                          name="relay"
+                          required
+                          disabled={busy}
+                          defaultValue=""
+                          className="border-edge-strong bg-surface-sunken text-ink min-h-11 w-full rounded-lg border px-3 py-2"
+                        >
+                          <option value="" disabled>
+                            Choose an eligible outbox relay
+                          </option>
+                          {destinations.map((url) => (
+                            <option key={url} value={url}>
+                              {url}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <Button size="sm" variant="secondary" type="submit" disabled={busy}>
+                        Publish same signed update to this relay
+                      </Button>
+                    </form>
+                  ) : null}
+                </div>
+              );
+            }
+          )}
+        </div>
+      </TechnicalDetails>
     </div>
   );
 }
@@ -267,11 +296,13 @@ export function PublicationHistory({
   busy,
   recheck,
   restore,
+  inline = false,
 }: {
   pubkey: string;
   busy: boolean;
   recheck: (entry: HistoryEntry) => void;
   restore?: (entry: HistoryEntry) => void;
+  inline?: boolean;
 }) {
   const saved = useSyncExternalStore(
     subscribeHistory,
@@ -279,12 +310,10 @@ export function PublicationHistory({
     () => ""
   );
   const entries = parseHistory(saved);
-  if (!entries.length) return null;
-  return (
-    <Disclosure
-      title="Publication history"
-      description="Public receipts saved for this account. Rechecking only reads relays."
-    >
+  if (!entries.length)
+    return inline ? <p className="text-ink-muted text-sm">No receipts saved yet.</p> : null;
+  const content = (
+    <>
       <ul className="divide-edge divide-y">
         {entries.map((entry) => (
           <li key={entry.id} className="flex flex-wrap items-start justify-between gap-2 py-3">
@@ -385,6 +414,7 @@ export function PublicationHistory({
       <Button size="sm" variant="ghost" disabled={busy} onClick={() => clearHistory(pubkey)}>
         Clear publication history
       </Button>
-    </Disclosure>
+    </>
   );
+  return inline ? content : <Disclosure title="Publication history">{content}</Disclosure>;
 }

@@ -15,7 +15,10 @@ export const metadata: Metadata = {
 
 export default function RelayManagerPage() {
   return (
-    <article className="space-y-4 sm:space-y-5" data-relay-manager-contract={applicationContract}>
+    <article
+      className="mx-auto w-full max-w-[48rem] min-w-0 space-y-4 sm:space-y-5"
+      data-relay-manager-contract={applicationContract}
+    >
       <PageHero title="Relay Manager" compact />
       <NetworkNav active="manager" />
       <Suspense fallback={<ManagerSkeleton label="Loading Relay Manager…" />}>

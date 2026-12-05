@@ -30,6 +30,7 @@ import { accountConfigurationState, projectPublicSample } from "./account-state"
 import {
   assertPublishableEndpoints,
   groupSigningTemplates,
+  hasUnreviewedDeletion,
   refreshSourceEvidence,
   signedBlocklist,
   proposalFingerprint,
@@ -42,6 +43,7 @@ import {
 import { exactExclusionReview, optimizationRequest } from "./constraints";
 import { accountKey, normalizeRelayEndpoint, relayManagerHref, secureSocketUrl } from "./identity";
 import { compareEvents, publishToRelay, readRelayDeletions, validateSignedEvent } from "./protocol";
+import { suggestionReason } from "./setup";
 
 const request = {
   pubkey: managerPubkey,
@@ -68,6 +70,37 @@ async function configuration(): Promise<RelayConfig> {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+describe("guided recommendation evidence", () => {
+  it("puts unverified Search evidence ahead of increased declaration overlap", async () => {
+    const plan = await ready();
+    const template = plan.roles[0]!;
+    plan.roles = [
+      {
+        ...template,
+        role: "search",
+        selection: { ...template.selection, current_coverage: 0, proposed_coverage: 0.63 },
+        recommendations: [
+          {
+            action: "add",
+            role: "search",
+            suggested: nextRelay,
+            reason_codes: ["search_advertised"],
+            text: "Selected under the minimum size.",
+            confidence: 0.62,
+            confidence_label: "medium",
+            attention_required: false,
+          },
+        ],
+      },
+    ];
+    expect(suggestionReason(plan, 10007)).toContain("lacks a verified Search result");
+    plan.roles[0]!.recommendations![0]!.reason_codes = ["search_verified"];
+    expect(suggestionReason(plan, 10007)).toContain("overlap with more");
+    plan.roles[0]!.recommendations![0]!.reason_codes = null;
+    expect(suggestionReason(plan, 10007)).toContain("lacks a verified Search result");
+  });
 });
 
 describe("public relay identity and constraints", () => {
@@ -289,6 +322,51 @@ describe("signing safety", () => {
     expect(signed?.tags).toContainEqual(["custom", "keep"]);
     expect(signed?.tags).toContainEqual(["r", nextRelay, "read"]);
     expect(signer.signEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the approved patch stable through advisory score and ordering changes", async () => {
+    const plan = await ready();
+    const refreshed = structuredClone(plan);
+    refreshed.generated_at = "2026-07-30T10:20:00.000Z";
+    refreshed.proposal.warnings = [{ code: "health_age", text: "Updated probe age." }];
+    refreshed.roles.reverse();
+    for (const role of refreshed.roles) {
+      role.selection.selected?.reverse();
+      for (const recommendation of role.recommendations ?? []) {
+        recommendation.attention_required = true;
+        recommendation.confidence = 0.1;
+      }
+    }
+    expect(proposalFingerprint(refreshed)).toBe(proposalFingerprint(plan));
+    refreshed.proposal.public_relays!.tags!.reverse();
+    expect(proposalFingerprint(refreshed)).not.toBe(proposalFingerprint(plan));
+  });
+
+  it("requires another review for a new deletion and accepts proof of the already reviewed deletion", async () => {
+    const plan = await ready();
+    const proof = signFixture({
+      pubkey: managerPubkey,
+      kind: 5,
+      created_at: now,
+      content: "",
+      tags: [["a", `10006:${managerPubkey}:`]],
+    });
+    const evidence = {
+      sources: [sourceEvent],
+      deletions: [proof],
+      deletedKinds: new Map([[10006, [proof]]]),
+      completeHosts: 2,
+    };
+    expect(hasUnreviewedDeletion(plan, evidence, undefined)).toBe(true);
+    expect(hasUnreviewedDeletion(plan, evidence, [proof])).toBe(false);
+    plan.blocklist = {
+      state: "deleted",
+      deletion: { coordinate_deleted_at: proof.created_at },
+      requires_refresh: false,
+    };
+    expect(hasUnreviewedDeletion(plan, evidence, undefined)).toBe(false);
+    plan.blocklist.deletion = { coordinate_deleted_at: proof.created_at - 1 };
+    expect(hasUnreviewedDeletion(plan, evidence, undefined)).toBe(true);
   });
 
   it("invalidates approval when the patch source changes and rejects a recently replaced timestamp", async () => {

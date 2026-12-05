@@ -30,6 +30,11 @@ const accountCases = /** @type {const} */ ([
   "retry-disconnected",
   "source-missing",
   "extra-target",
+  "index-outage",
+  "remote-signer",
+  "long-review-desktop",
+  "long-review-mobile",
+  "dual-role",
 ]);
 const accounts = Object.fromEntries(
   accountCases.map((state, index) => {

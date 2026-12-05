@@ -14,6 +14,7 @@ import {
 import { normalizeRelayEndpoint, secureSocketUrl } from "@/lib/relays/manager/identity";
 import { relayHost, roleLabel } from "@/lib/relays/manager/presentation";
 import { selectClass } from "./constraints-form";
+import { MembershipHelp, RelayMemberships } from "./relay-memberships";
 
 const destinations = [...primaryRoles, "both"] as const;
 type Destination = (typeof destinations)[number];
@@ -50,13 +51,12 @@ export function RelayDraftEditor({
   const [input, setInput] = useState("");
   const [destination, setDestination] = useState<Destination>("public_outbox");
   const [error, setError] = useState("");
-  const editor = history.at(-1)!;
-  const { draft, pinned, excluded } = editor;
+  const latest = history.at(-1)!;
   const base = currentDraft(config);
-  const urls = [...new Set([...Object.values(draft).flat(), ...excluded])].sort();
-  const preview = rebaseDraft(editor.base, draft, base);
-  for (const role of editor.restoreRoles ?? []) preview[role] = draft[role];
-  const changes = draftChanges(preview, config);
+  const draft = rebaseDraft(latest.base, latest.draft, base);
+  for (const role of latest.restoreRoles ?? []) draft[role] = latest.draft[role];
+  const editor = { ...latest, draft, base };
+  const { pinned, excluded } = editor;
   const blocked = new Set(
     config.account.roles
       .find((role) => role.role === "blocked")
@@ -115,110 +115,103 @@ export function RelayDraftEditor({
       <p className="text-ink-muted text-sm">
         {editor.restoreRoles?.length
           ? "Review the previous relay list against the current configuration. Restoring it requires a new signature."
-          : "Changes here are a draft. New relay capabilities may still need verification."}
+          : "These edits are a draft. Pin or exclude a relay to guide your next recommendation."}
       </p>
-      <form className="border-edge space-y-3 rounded-xl border p-3" onSubmit={add}>
+      <form
+        className="grid items-end gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,auto)_auto]"
+        onSubmit={add}
+      >
         <label className="block space-y-1 text-sm">
           <span>Relay address</span>
           <Input
             value={input}
             placeholder="wss://relay.example.com"
             inputMode="url"
+            className="max-sm:text-base"
+            disabled={busy}
             autoCapitalize="none"
             maxLength={2048}
             spellCheck={false}
             onChange={(event) => setInput(event.target.value)}
           />
         </label>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="grow space-y-1 text-sm">
-            <span>Add to</span>
-            <select
-              className={selectClass}
-              value={destination}
-              onChange={(event) => setDestination(event.target.value as Destination)}
-            >
-              {destinations.map((role) => (
-                <option key={role} value={role}>
-                  {role === "both" ? "Public inbox and outbox" : roleLabel(role)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Button type="submit" variant="secondary" disabled={busy}>
-            Add relay
-          </Button>
-        </div>
+        <label className="min-w-0 space-y-1 text-sm">
+          <span>Add to</span>
+          <select
+            className={selectClass}
+            value={destination}
+            disabled={busy}
+            onChange={(event) => setDestination(event.target.value as Destination)}
+          >
+            {destinations.map((role) => (
+              <option key={role} value={role}>
+                {role === "both" ? "Public inbox and outbox" : roleLabel(role)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button type="submit" variant="secondary" disabled={busy}>
+          Add relay
+        </Button>
       </form>
       {error ? (
         <p role="alert" className="text-ink-soft text-sm">
           {error}
         </p>
       ) : null}
-      <ul className="space-y-2">
-        {urls.map((url) => (
-          <li key={url} className="border-edge space-y-2 rounded-xl border p-3">
-            <p className="text-ink text-sm font-medium break-all">{url}</p>
-            <fieldset disabled={busy} className="flex flex-wrap gap-3 text-xs">
-              <legend className="sr-only">Roles for {url}</legend>
-              {primaryRoles.map((role) => (
-                <label key={role} className="text-ink-soft flex items-center gap-1">
-                  <input
-                    type="checkbox"
-                    className="accent-accent size-4"
-                    checked={draft[role].includes(url)}
-                    onChange={() => toggle(url, role)}
-                  />
-                  {roleLabel(role)}
-                </label>
-              ))}
-            </fieldset>
-            <div className="flex flex-wrap gap-2">
-              {!excluded.includes(url) ? (
-                <>
-                  <Button
-                    size="sm"
-                    variant="chip"
-                    disabled={busy}
-                    aria-pressed={pinned.includes(url)}
-                    aria-label={`${pinned.includes(url) ? "Unpin" : "Pin"} ${relayHost(url)}`}
-                    onClick={() =>
-                      edit({
-                        ...editor,
-                        pinned: pinned.includes(url)
-                          ? pinned.filter((value) => value !== url)
-                          : [...pinned, url],
-                      })
-                    }
-                  >
-                    {pinned.includes(url) ? "Unpin" : "Pin"}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="chip"
-                    disabled={busy}
-                    aria-label={`Exclude ${relayHost(url)}`}
-                    onClick={() => remove(url, true)}
-                  >
-                    Exclude
-                  </Button>
-                </>
-              ) : (
-                <span className="text-ink-muted self-center text-xs">Excluded</span>
-              )}
-              <Button
-                size="sm"
-                variant="chip"
-                disabled={busy}
-                aria-label={`Remove ${relayHost(url)}`}
-                onClick={() => remove(url, false)}
-              >
-                Remove
-              </Button>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <RelayMemberships
+        value={draft}
+        label="Draft relay memberships"
+        editable={toggle}
+        disabled={busy}
+        excluded={excluded}
+        actions={(url) => (
+          <div className="flex flex-wrap items-center gap-2 pt-1.5">
+            {!excluded.includes(url) ? (
+              <>
+                <Button
+                  size="sm"
+                  variant="chip"
+                  disabled={busy}
+                  aria-pressed={pinned.includes(url)}
+                  aria-label={`${pinned.includes(url) ? "Unpin" : "Pin"} ${relayHost(url)}`}
+                  onClick={() =>
+                    edit({
+                      ...editor,
+                      pinned: pinned.includes(url)
+                        ? pinned.filter((value) => value !== url)
+                        : [...pinned, url],
+                    })
+                  }
+                >
+                  {pinned.includes(url) ? "Unpin" : "Pin"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="chip"
+                  disabled={busy}
+                  aria-label={`Exclude ${relayHost(url)}`}
+                  onClick={() => remove(url, true)}
+                >
+                  Exclude
+                </Button>
+              </>
+            ) : (
+              <span className="text-ink-muted self-center text-xs">Excluded</span>
+            )}
+            <Button
+              size="sm"
+              variant="chip"
+              disabled={busy}
+              aria-label={`Remove ${relayHost(url)}`}
+              onClick={() => remove(url, false)}
+            >
+              Remove
+            </Button>
+          </div>
+        )}
+      />
+      <MembershipHelp />
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
@@ -242,15 +235,19 @@ export function RelayDraftEditor({
           Reset to current configuration
         </Button>
       </div>
+      <Button
+        className="w-full sm:w-auto"
+        disabled={busy || !canValidate || !draftChanges(draft, config).length}
+        onClick={() => onPreview(editor)}
+      >
+        Validate draft
+      </Button>
       {!canValidate ? (
         <p className="text-ink-muted text-sm">
           You can edit this draft while validation is unavailable. Refresh the configuration to
           validate it before signing.
         </p>
       ) : null}
-      <Button disabled={busy || !changes.length || !canValidate} onClick={() => onPreview(editor)}>
-        Validate draft
-      </Button>
     </div>
   );
 }

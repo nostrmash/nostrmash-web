@@ -1,10 +1,11 @@
 import { z } from "zod";
 
 import { pubkeySchema, type SignedEvent } from "@/lib/api/schemas/relay-manager";
+import type { ReceiptSource } from "./apply";
 import type { DraftRole } from "./draft";
 import { secureSocketUrl } from "./identity";
 import { roleRelaysFromTags } from "./presentation";
-import { publicationOutcomes } from "./protocol";
+import { publicationOutcomes, wasTransmitted } from "./protocol";
 
 const historyKey = (pubkey: string) => `nostrmash:relay-publication:${pubkey}`;
 const changed = "nostrmash-relay-publication";
@@ -95,6 +96,36 @@ export function parseHistory(raw: string): HistoryEntry[] {
     // Invalid local metadata is ignored.
   }
   return [];
+}
+
+export function receiptSources(pubkey: string): ReceiptSource[] {
+  const latest = new Map<number, ReceiptSource>();
+  const entries = parseHistory(readHistory(pubkey)).sort(
+    (a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id)
+  );
+  for (const entry of entries) {
+    if (latest.has(entry.kind)) continue;
+    const relays = [
+      ...new Set([
+        ...(entry.exactRelays ?? []),
+        ...entry.receipts
+          .filter(
+            (receipt) =>
+              receipt.outcome === "accepted" ||
+              (wasTransmitted(receipt) && ["unknown", "timeout"].includes(receipt.outcome))
+          )
+          .map(({ url }) => url),
+      ]),
+    ];
+    if (relays.length)
+      latest.set(entry.kind, {
+        id: entry.id,
+        kind: entry.kind,
+        createdAt: entry.created_at,
+        relays,
+      });
+  }
+  return [...latest.values()];
 }
 
 function updateHistory(pubkey: string, entries: HistoryEntry[]) {

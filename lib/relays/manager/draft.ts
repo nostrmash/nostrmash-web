@@ -50,6 +50,7 @@ export function draftChanges(draft: RelayDraft, config: RelayConfig) {
   const changed = primaryRoles.filter((role) => !sameRelaySet(draft[role], base[role]));
   if (
     config.account.modern_public === "missing" &&
+    (!changed.length || changed.some((role) => role.startsWith("public_"))) &&
     (draft.public_inbox.length || draft.public_outbox.length)
   ) {
     return primaryRoles.filter((role) => role.startsWith("public_") || changed.includes(role));

@@ -25,6 +25,8 @@ export const observedListRoles: Readonly<Record<number, string>> = {
   10007: "search",
   10050: "dm_inbox",
   10051: "keypackage",
+  10012: "favorite",
+  10102: "wiki",
 };
 const writableKinds: Record<string, number> = {
   public_inbox: 10002,
@@ -40,7 +42,7 @@ export function roleCanOptimize(role: string) {
   return Object.hasOwn(writableKinds, role);
 }
 
-function kindsFor(roles: string[]) {
+export function kindsFor(roles: string[]) {
   return new Set(
     roles.flatMap((role) => {
       if (role === "keypackage") return [10002, 10051];
@@ -107,7 +109,7 @@ export function relayTargets(config: RelayConfig, plan?: RelayPlan, hints: strin
     byKind[event.kind] = uniqueTargets([...preferred, ...trusted], 5);
   }
   return {
-    sources: uniqueTargets([...trusted, ...current, ...hints.filter(allowed), ...inbox], 6, true),
+    sources: uniqueTargets([...trusted, ...hints.filter(allowed), ...current, ...inbox], 6, true),
     publish: uniqueTargets([...Object.values(byKind).flat(), ...trusted], 8),
     byKind,
   };
@@ -134,6 +136,14 @@ export type SourceEvidence = {
   deletions: SignedEvent[];
   deletedKinds: Map<number, SignedEvent[]>;
   completeHosts: number;
+  unresolvedKinds?: Set<number>;
+};
+
+export type ReceiptSource = {
+  id: string;
+  kind: number;
+  createdAt: number;
+  relays: string[];
 };
 
 export function indexedRelaySource(config: RelayConfig, kind: number) {
@@ -209,6 +219,7 @@ export async function refreshSourceEvidence(
     hints?: string[];
     inspectPublic?: boolean;
     knownEvents?: SignedEvent[];
+    receiptSources?: ReceiptSource[];
   } = {}
 ): Promise<SourceEvidence> {
   const pubkey = config.account.pubkey;
@@ -216,7 +227,7 @@ export async function refreshSourceEvidence(
     ...new Set([
       10002,
       10006,
-      ...(options.inspectPublic ? Object.keys(observedListRoles).map(Number) : []),
+      ...(options.inspectPublic ? [10007, 10050, 10051] : []),
       ...kindsFor(request.roles ?? []),
       ...(options.inspectPublic ||
       config.account.modern_public === "missing" ||
@@ -226,8 +237,14 @@ export async function refreshSourceEvidence(
     ]),
   ];
   const indexed = kinds.map((kind) => indexedRelaySource(config, kind));
-  const indexedIds = [...new Set(indexed.flatMap(({ id }) => (id ? [id] : [])))];
-  const targets = relayTargets(config, undefined, options.hints).sources;
+  const receipts = (options.receiptSources ?? []).filter(({ kind }) => kinds.includes(kind));
+  const indexedIds = [
+    ...new Set([...indexed.flatMap(({ id }) => (id ? [id] : [])), ...receipts.map(({ id }) => id)]),
+  ];
+  const targets = relayTargets(config, undefined, [
+    ...receipts.flatMap(({ relays }) => relays),
+    ...(options.hints ?? []),
+  ]).sources;
   const sourceSamples = await Promise.all(
     targets.map((url) =>
       readRelaySources(url, pubkey, kinds, signal, options.authenticate, indexedIds)
@@ -259,21 +276,27 @@ export async function refreshSourceEvidence(
   const deletions = distinctEvents(deletionSamples).sort(compareEvents);
   const relevant = new Map<string, SignedEvent>();
   const deletedKinds = new Map<number, SignedEvent[]>();
+  const unresolvedKinds = new Set<number>();
   const sources: SignedEvent[] = [];
   const submitted: SignedEvent[] = [];
   for (const [index, kind] of kinds.entries()) {
     const expected = indexed[index]!;
     const matching = candidates.filter((event) => event.kind === kind);
+    const receipt = receipts.find((item) => item.kind === kind);
     const coordinate = deletions.find((deletion) => deletesCoordinate(kind, pubkey, deletion));
     const suppressed = new Map<string, SignedEvent>();
     for (const id of new Set([
       ...matching.map(({ id }) => id),
       ...known.filter((event) => event.kind === kind).map(({ id }) => id),
       ...(expected.id ? [expected.id] : []),
+      ...(receipt ? [receipt.id] : []),
     ])) {
       const observed =
         matching.find((event) => event.id === id) ?? known.find((event) => event.id === id);
-      const time = observed?.created_at ?? (id === expected.id ? expected.createdAt : undefined);
+      const time =
+        observed?.created_at ??
+        (id === receipt?.id ? receipt.createdAt : undefined) ??
+        (id === expected.id ? expected.createdAt : undefined);
       const proof =
         coordinate && time && coordinate.created_at >= time
           ? coordinate
@@ -307,8 +330,23 @@ export async function refreshSourceEvidence(
         (expected.deletion?.target_event_id &&
           expected.deletion.target_deleted_at &&
           !suppressed.has(expected.deletion.target_event_id)));
-    if (indexedUnavailable || unresolvedDeleted || unresolvedBlocklist) {
-      if (options.inspectPublic) continue;
+    const receiptUnavailable = Boolean(
+      receipt &&
+      !suppressed.has(receipt.id) &&
+      !matching.some((event) => event.id === receipt.id) &&
+      !(survivor && supersedes(survivor, receipt))
+    );
+    if (
+      indexedUnavailable ||
+      unresolvedDeleted ||
+      unresolvedBlocklist ||
+      receiptUnavailable ||
+      (options.inspectPublic && matching.length > 4)
+    ) {
+      if (options.inspectPublic) {
+        unresolvedKinds.add(kind);
+        continue;
+      }
       throw new Error(
         kind === 10006
           ? "The current account blocklist could not be established. Refresh the account and review a fresh configuration."
@@ -325,7 +363,10 @@ export async function refreshSourceEvidence(
     else if (
       hasSignedDeletion &&
       completeHosts >= 2 &&
-      (coordinate || matching.length || (expected.id && suppressed.has(expected.id)))
+      (coordinate ||
+        matching.length ||
+        (expected.id && suppressed.has(expected.id)) ||
+        (receipt && suppressed.has(receipt.id)))
     )
       deletedKinds.set(kind, tombstones);
   }
@@ -339,6 +380,7 @@ export async function refreshSourceEvidence(
     deletions: [...relevant.values()].sort(compareEvents),
     deletedKinds,
     completeHosts,
+    unresolvedKinds,
   };
 }
 
@@ -395,58 +437,131 @@ export function proposalEvents(plan: RelayPlan): ProposedRelayEvent[] {
   return [...(public_relays ? [public_relays] : []), ...(lists ?? [])];
 }
 
-export function proposalFingerprint(plan: RelayPlan) {
-  // Graph scores and timestamps can change between requests. Bind approval to
-  // the exact event patch, material role changes and actionable warnings.
-  return JSON.stringify({
-    pubkey: plan.pubkey,
-    events: proposalEvents(plan).map((e) => [
-      e.pubkey,
-      e.kind,
-      e.based_on_event_id,
-      e.based_on_created_at,
-      e.change,
-      e.tags,
-      e.content,
-      e.proposal_safe,
+const sorted = (values: readonly string[] | null | undefined) => [...(values ?? [])].sort();
+const reasonCodes = (reasons: { code: string }[] | null | undefined) =>
+  sorted(reasons?.map(({ code }) => code));
+
+export function reviewIdentity(plan: RelayPlan) {
+  const { proposal, blocklist } = plan;
+  const groups = [...(proposal.event_groups ?? [])].sort(
+    (left, right) => left.coordinate.kind - right.coordinate.kind
+  );
+  return {
+    source: JSON.stringify([
+      plan.pubkey,
+      [...proposalEvents(plan)]
+        .sort((left, right) => left.kind - right.kind)
+        .map((event) => [event.kind, event.based_on_event_id, event.based_on_created_at]),
+      groups.map((group) => [group.coordinate.kind, group.deletion, group.minimum_created_at]),
     ]),
-    flags: [
+    patch: JSON.stringify(
+      [...proposalEvents(plan)]
+        .sort((left, right) => left.kind - right.kind)
+        // Tag order is part of the exact payload sent to the signer.
+        .map((event) => [event.pubkey, event.kind, event.content, event.tags ?? [], event.change])
+    ),
+    destinations: JSON.stringify(
+      plan.roles
+        .map(({ role, selection }) => [role, sorted(selection.selected?.map(({ url }) => url))])
+        .sort(([left], [right]) => String(left).localeCompare(String(right)))
+    ),
+    blocklist: JSON.stringify(
+      blocklist && [
+        blocklist.state,
+        blocklist.event_id,
+        blocklist.created_at,
+        blocklist.deletion,
+        blocklist.requires_refresh,
+      ]
+    ),
+    requirements: JSON.stringify([
       plan.constraints_satisfied,
-      plan.proposal.proposal_safe,
-      plan.proposal.source_complete,
-      plan.proposal.requires_refresh,
-      plan.proposal.requires_review,
-      plan.proposal.ready_to_sign,
-    ],
-    warnings: [
-      plan.proposal.warnings,
-      plan.proposal.blocking_reasons,
-      plan.unsatisfied_constraints,
-    ],
-    contract: [plan.proposal.application_contract, plan.proposal.scope_validated, plan.blocklist],
-    groups: plan.proposal.event_groups?.map((group) => [
-      group.coordinate,
-      group.roles,
-      group.requested_roles,
-      group.operation,
-      group.status,
-      group.structurally_valid,
-      group.constraints_satisfied,
-      group.requires_scoped_revalidation,
-      group.required_actions,
-      group.blocking_reasons,
-      group.minimum_created_at,
-      group.deletion,
+      reasonCodes(plan.unsatisfied_constraints),
+      proposal.application_contract,
+      proposal.scope_validated,
+      reasonCodes(proposal.blocking_reasons),
+      proposalEvents(plan)
+        .filter(({ proposal_safe }) => !proposal_safe)
+        .map(({ kind }) => kind)
+        .sort(),
+      groups.map((group) => [
+        group.coordinate,
+        sorted(group.roles),
+        sorted(group.requested_roles),
+        group.operation,
+        group.status === "source_refresh_required" && group.event
+          ? "ready_for_source_check"
+          : group.status,
+        group.structurally_valid,
+        group.constraints_satisfied,
+        group.requires_scoped_revalidation,
+        sorted(
+          group.required_actions?.filter(
+            (action) => action !== "check_latest_source" && action !== "check_deletions"
+          )
+        ),
+        reasonCodes(group.blocking_reasons),
+      ]),
+      sorted(
+        plan.shared_configuration?.map(({ roles, kind }) => JSON.stringify([kind, sorted(roles)]))
+      ),
+      sorted(
+        plan.roles.map(({ role, selection }) =>
+          JSON.stringify([
+            role,
+            selection.constraints_satisfied,
+            selection.independently_satisfied,
+            reasonCodes(selection.unsatisfied_constraints),
+          ])
+        )
+      ),
+      // Legacy responses have no scoped event group decisions.
+      groups.length ? null : [proposal.proposal_safe, proposal.requires_review],
     ]),
-    shared: plan.shared_configuration,
-    roles: plan.roles.map((role) => [
-      role.role,
-      role.selection.selected?.map((relay) => relay.url),
-      role.recommendations
-        ?.filter((r) => r.attention_required)
-        .map((r) => [r.action, r.current, r.suggested, r.reason_codes]),
-    ]),
-  });
+  };
+}
+
+export function proposalFingerprint(plan: RelayPlan) {
+  return JSON.stringify(reviewIdentity(plan));
+}
+
+export function hasUnreviewedDeletion(
+  plan: RelayPlan,
+  evidence: SourceEvidence,
+  reviewed: SignedEvent[] | undefined
+) {
+  const known = [
+    ...(plan.sources ?? []),
+    ...(plan.proposal.event_groups ?? []).map(({ coordinate, deletion }) => ({
+      kind: coordinate.kind,
+      deletion,
+    })),
+    { kind: 10002, deletion: plan.public_configuration?.modern.deletion },
+    { kind: 3, deletion: plan.public_configuration?.legacy.deletion },
+    { kind: 10006, deletion: plan.blocklist?.deletion },
+  ];
+  return evidence.deletions.some(
+    (proof) =>
+      !reviewed?.some(({ id }) => id === proof.id) &&
+      !known.some(
+        ({ kind, deletion }) =>
+          deletion &&
+          ((deletion.coordinate_deleted_at === proof.created_at &&
+            deletesCoordinate(kind, plan.pubkey, proof)) ||
+            (deletion.target_deleted_at === proof.created_at &&
+              eventIdDeletion(deletion.target_event_id, proof)))
+      )
+  );
+}
+
+export function sameRelayTargets(left: ReturnType<typeof relayTargets>, right: typeof left) {
+  const fingerprint = (target: typeof left) =>
+    JSON.stringify([
+      sorted(target.sources),
+      sorted(target.publish),
+      Object.entries(target.byKind).map(([kind, urls]) => [kind, sorted(urls)]),
+    ]);
+  return fingerprint(left) === fingerprint(right);
 }
 
 export function signingTemplates(
@@ -746,7 +861,8 @@ export async function assertSignerAccount(
 export async function signTemplates(
   signer: NostrSigner,
   templates: UnsignedEvent[],
-  signal: AbortSignal
+  signal: AbortSignal,
+  onSignature?: (index: number, total: number) => void
 ) {
   const signed: SignedEvent[] = [];
   for (const template of templates) {
@@ -759,6 +875,7 @@ export async function signTemplates(
     const approved = eventPayload(template);
     let value: unknown;
     try {
+      onSignature?.(signed.length, templates.length);
       value = await signer.signEvent(structuredClone(template));
     } catch {
       signal.throwIfAborted();
