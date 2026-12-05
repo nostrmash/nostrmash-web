@@ -42,7 +42,7 @@ NostrMash maintains several standalone Nostr developer utilities. They can be us
 | `/relays`                          | Relay explorer                        |
 | `/relays/[relayHost]`              | Relay detail                          |
 | `/relays/health`                   | Relay health                          |
-| `/relays/popular`                  | Popular relays                        |
+| `/relays/popular`                  | Public and DM relay adoption          |
 | `/relays/probe-health`             | Redirects to `/relays/health#connect` |
 | `/stats`                           | Network and content stats             |
 | `/methodology`                     | How to interpret the index            |
@@ -170,3 +170,29 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). This project follows the [Code of Conduc
 ## License
 
 Released into the public domain under the [Unlicense](LICENSE).
+
+Popular Relays uses the backend's scoped adoption snapshot. Before deploying a
+web build that uses it, request `GET /api/v1/relays/popular?limit=1&scope=public`
+and repeat for `public_inbox`, `public_outbox`, and `dm_inbox`. Each must
+respond with HTTP 200 and echo the requested `scope`.
+
+For the ranking comparison use a read-only database account and the backend
+checkout containing the scoped API. The command outputs the union of both
+top 25s, ordered by largest rank change, from one repeatable-read snapshot.
+
+```sh
+cd ../nostrmash
+READONLY_DATABASE_URL='postgresql://…' go run ./scripts/popular-relays-audit > popular-relays.csv
+```
+
+A blank rank means the endpoint is outside that ranking's eligible population.
+Compare the snapshot counts with the current effective counts to detect
+changes since the last statistics refresh. A relay absent from Registry has
+no discovery count. A count below three explains an otherwise eligible
+endpoint missing from one ranking. The Registry's `last_seen_at` is an activity
+timestamp shared by Registry writers. The older discovery counter has no
+per-relay refresh timestamp. A residual between discovery and the current
+modern-public-or-DM count can reflect this age difference or differences
+between the discovery projection and Relay Intelligence's effective,
+synthetic-identity-filtered projection. The report leaves that residual
+unattributed and makes no inference about which accounts are bridges.

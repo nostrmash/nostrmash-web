@@ -980,8 +980,11 @@ export interface PopularRelayEntry {
   payment_required?: boolean;
 }
 
+export type PopularRelayScope = "public" | "public_inbox" | "public_outbox" | "dm_inbox";
+
 export interface PopularRelaysResponse {
   relays: PopularRelayEntry[];
+  scope?: PopularRelayScope;
   /** Full ranked population. `relays` is the page after `limit`. */
   total?: number;
   limit?: number;

@@ -1,4 +1,5 @@
 import type {
+  PopularRelayScope,
   PopularRelaysResponse,
   RelayHealthApiResponse,
   RelayHealthResponse,
@@ -28,12 +29,16 @@ export async function getRelayHealth(
 
 export async function getPopularRelays(
   cacheClass: CacheClass = "shortTtl",
-  options?: { limit?: number }
+  options?: { limit?: number; scope?: PopularRelayScope }
 ): Promise<PopularRelaysResponse> {
-  return fetchApiJson<PopularRelaysResponse>(nativeApiV1Routes.relayPopular, {
+  const response = await fetchApiJson<PopularRelaysResponse>(nativeApiV1Routes.relayPopular, {
     cacheClass,
-    query: { limit: options?.limit },
+    query: { limit: options?.limit, scope: options?.scope },
   });
+  if (options?.scope && response.scope !== options.scope) {
+    throw new Error("The relay adoption snapshot is unavailable for this view.");
+  }
+  return response;
 }
 
 export async function getRelayInfo(

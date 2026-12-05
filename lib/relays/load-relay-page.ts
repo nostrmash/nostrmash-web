@@ -40,7 +40,7 @@ export type RelayDirectorySnapshot = {
 export const loadRelayDirectorySnapshot = cache(
   async (host: string): Promise<RelayDirectorySnapshot> => {
     const [popularResult, healthResult, probeResult] = await Promise.allSettled([
-      getPopularRelays("shortTtl", { limit: 100 }),
+      getPopularRelays("shortTtl", { limit: 100, scope: "public" }),
       getRelayHealth("shortTtl"),
       getRelayProbeHealth("shortTtl", { limit: 200 }),
     ]);
