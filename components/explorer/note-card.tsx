@@ -414,6 +414,7 @@ function NoteCardBody({
                   tags={note.tags}
                   className={clampClassName}
                   showQuotes={showFullContent}
+                  clampedPreview={!showFullContent}
                   resolution={contentResolution}
                   hideLinkPreviewUrls={linkPreviewUrls}
                   size={contentSize}
@@ -460,6 +461,7 @@ function NoteCardBody({
                 tags={note.tags}
                 className={`${isDetail ? "mt-4" : "mt-2.5"} ${clampClassName}`}
                 showQuotes={showFullContent}
+                clampedPreview={!showFullContent}
                 resolution={contentResolution}
                 hideLinkPreviewUrls={linkPreviewUrls}
                 size={contentSize}

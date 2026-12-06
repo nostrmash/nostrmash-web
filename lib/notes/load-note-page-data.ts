@@ -211,24 +211,34 @@ export async function loadNoteThreadData(
   let ancestorsPayload: Awaited<ReturnType<typeof getEventAncestors>> | null = null;
   let repliesPayload: Awaited<ReturnType<typeof getEventReplies>> | null = null;
 
-  const [threadResult, ancestorsResult, repliesResult] = await Promise.allSettled([
-    getThread(eventId, "shortTtl"),
-    getEventAncestors(eventId, "shortTtl"),
-    getEventReplies(eventId, "shortTtl", { cursor: repliesCursor }),
+  try {
+    threadPayload = await getThread(eventId, "shortTtl");
+  } catch (error) {
+    errors.push(toUserFacingErrorMessage(error, "Failed to load note thread."));
+  }
+  const needsAncestors = !threadPayload?.ancestors || !("missing_ancestor_ids" in threadPayload);
+  const needsReplies =
+    Boolean(repliesCursor) || !threadPayload?.replies || !("next_cursor" in threadPayload);
+  const [ancestorsResult, repliesResult] = await Promise.allSettled([
+    needsAncestors ? getEventAncestors(eventId, "shortTtl") : null,
+    needsReplies ? getEventReplies(eventId, "shortTtl", { cursor: repliesCursor }) : null,
   ]);
-
-  if (threadResult.status === "fulfilled") threadPayload = threadResult.value;
-  else errors.push(toUserFacingErrorMessage(threadResult.reason, "Failed to load note thread."));
   if (ancestorsResult.status === "fulfilled") ancestorsPayload = ancestorsResult.value;
   else errors.push(toUserFacingErrorMessage(ancestorsResult.reason, "Failed to load ancestors."));
   if (repliesResult.status === "fulfilled") repliesPayload = repliesResult.value;
   else errors.push(toUserFacingErrorMessage(repliesResult.reason, "Failed to load replies."));
 
   const ancestors = ancestorsPayload?.ancestors ?? threadPayload?.ancestors ?? [];
-  const replies = repliesPayload?.replies ?? threadPayload?.replies ?? [];
+  // The thread normalizer excludes kind-1111 comments. The separate comment
+  // loader supplies their counters and merges them into the conversation once.
+  const replies = repliesPayload?.replies ?? (repliesCursor ? [] : (threadPayload?.replies ?? []));
   const missingAncestorIds =
     ancestorsPayload?.missing_ancestor_ids ?? threadPayload?.missing_ancestor_ids ?? [];
-  const repliesNextCursor = repliesPayload?.next_cursor ?? threadPayload?.next_cursor;
+  const repliesNextCursor = repliesPayload
+    ? repliesPayload.next_cursor
+    : repliesCursor
+      ? undefined
+      : threadPayload?.next_cursor;
   const rootEventId =
     repliesPayload?.root_event_id ??
     threadPayload?.root?.id ??

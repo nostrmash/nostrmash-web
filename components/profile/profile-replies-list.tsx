@@ -44,12 +44,16 @@ export function ProfileRepliesList({
   authorsByPubkey?: Record<string, Profile>;
   resolution?: NoteContentResolution;
 }) {
+  const contexts = new Map<string, string>();
   return (
     <ul className="min-w-0 space-y-4">
       {replies.map((reply, index) => {
         const parentId = resolveReplyParent(reply);
         const parent = parentId ? parentsById[parentId.toLowerCase()] : undefined;
-        const context = parentId ? replyContext(parent, authorsByPubkey, resolution) : "";
+        if (parentId && !contexts.has(parentId)) {
+          contexts.set(parentId, replyContext(parent, authorsByPubkey, resolution));
+        }
+        const context = parentId ? contexts.get(parentId) : "";
         const replyId = reply.id ?? `reply-${index}`;
         return (
           <li key={replyId} className="min-w-0 space-y-2">

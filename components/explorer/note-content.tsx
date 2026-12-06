@@ -184,6 +184,11 @@ function relayLink(href: string): { host: string } | null {
   }
 }
 
+// Even on the widest feed, two lines occupy far fewer than 512 visible characters.
+// Keep link targets intact and count only rendered content (media URLs can be invisible).
+const PREVIEW_CHARACTERS = 512;
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 export function NoteContent({
   tokens,
   className = "",
@@ -194,6 +199,7 @@ export function NoteContent({
   size = "list",
   highlightTerms,
   chips = false,
+  clampedPreview = false,
 }: {
   tokens: NoteToken[];
   className?: string;
@@ -207,161 +213,186 @@ export function NoteContent({
   highlightTerms?: string[];
   /** Render hashtags as chips. Used for profile bios. */
   chips?: boolean;
+  clampedPreview?: boolean;
 }) {
   const hiddenLinks = new Set(hideLinkPreviewUrls);
   const highlight = Boolean(highlightTerms?.length);
   const handles = new Map<string, Profile | undefined>();
-  return (
-    <Tag className={`break-words ${SIZE_CLASS[size]} ${className}`}>
-      {tokens.map((token, index) => {
-        const key = `${token.type}-${index}`;
-        switch (token.type) {
-          case "text": {
-            const value = stripInlineMarkdown(omitUnresolvedShortcodes(token.value));
-            if (value.length === 0) return null;
-            // Text in ordinary feeds needs no element for highlight styling.
-            return highlight ? (
-              <HighlightedText key={key} value={value} terms={highlightTerms} />
-            ) : (
-              value
-            );
-          }
-          case "url": {
-            const relay = relayLink(token.href);
-            if (relay) {
-              return (
-                <Link
-                  key={key}
-                  href={`/relays/${encodeURIComponent(relay.host)}`}
-                  title={token.href}
-                  className="text-link hover:text-link-hover whitespace-nowrap underline-offset-2 hover:underline"
-                >
-                  {relay.host}
-                </Link>
-              );
+  let remaining = PREVIEW_CHARACTERS;
+  function renderToken(token: NoteToken, index: number) {
+    const key = `${token.type}-${index}`;
+    switch (token.type) {
+      case "text": {
+        let value = stripInlineMarkdown(omitUnresolvedShortcodes(token.value));
+        if (value.length === 0) return null;
+        if (clampedPreview && value.trim()) {
+          if (value.length <= remaining && /^[\x20-\x7e]*$/u.test(value)) {
+            remaining -= value.replace(/ /g, "").length;
+          } else {
+            for (const { segment, index } of graphemes.segment(value)) {
+              if (!segment.trim()) continue;
+              if (remaining === 0) {
+                value = value.slice(0, index) + "…";
+                break;
+              }
+              remaining--;
             }
-            // Media and card-preview URLs are rendered elsewhere.
-            if (isNoteMediaUrl(token.href) || hiddenLinks.has(token.href)) return null;
-            const href = sanitizeExternalHref(token.href);
-            if (!href) return <span key={key}>{token.value}</span>;
-            const label = token.label?.trim() || formatUrlForDisplay(token.href, "secondary");
-            return (
-              <a
-                key={key}
-                href={href}
-                title={href}
-                target="_blank"
-                rel="noopener noreferrer nofollow"
-                className="text-link hover:text-link-hover underline-offset-2 hover:underline"
-              >
-                {label}
-              </a>
-            );
           }
-          case "hashtag":
-            return (
-              <Link
-                key={key}
-                href={`/hashtags/${encodeURIComponent(token.tag)}`}
-                className={
-                  chips
-                    ? "border-edge-strong text-ink-soft hover:text-ink rounded-full border px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
-                    : "text-link hover:text-link-hover font-medium whitespace-nowrap"
-                }
-              >
-                {highlight ? (
-                  <HighlightedText value={`#${token.tag}`} terms={highlightTerms} />
-                ) : (
-                  `#${token.tag}`
-                )}
-              </Link>
-            );
-          case "mention": {
-            const npub = hexToNpub(token.pubkey) ?? token.pubkey;
-            return (
-              <Link
-                key={key}
-                href={`/profiles/${encodeURIComponent(npub)}`}
-                className="text-link hover:text-link-hover font-medium"
-                title={npub}
-              >
-                {formatMentionLabel(token.pubkey, resolution?.profilesByPubkey)}
-              </Link>
-            );
-          }
-          case "handle": {
-            if (!handles.has(token.handle)) {
-              handles.set(
-                token.handle,
-                lookupProfileByHandle(token.handle, resolution?.profilesByPubkey)
-              );
-            }
-            const profile = handles.get(token.handle);
-            const pubkey = typeof profile?.pubkey === "string" ? profile.pubkey : "";
-            if (!pubkey) return token.value;
-            const npub = hexToNpub(pubkey) ?? pubkey;
-            return (
-              <Link
-                key={key}
-                href={`/profiles/${encodeURIComponent(npub)}`}
-                className="text-link hover:text-link-hover font-medium"
-                title={npub}
-              >
-                {formatMentionLabel(pubkey, resolution?.profilesByPubkey)}
-              </Link>
-            );
-          }
-          case "event": {
-            const quoted =
-              resolution?.eventsById?.[token.id] ??
-              resolution?.eventsById?.[token.id.toLowerCase()];
-            const author = quoted?.pubkey
-              ? lookupProfileByPubkey(quoted.pubkey, resolution?.profilesByPubkey)
-              : undefined;
-            return (
-              <span key={key} className="inline">
-                <Link
-                  href={`/notes/${encodeURIComponent(token.id)}`}
-                  className="text-link hover:text-link-hover font-medium"
-                  title={token.id}
-                >
-                  {eventLinkLabel(token.value, token.id, showQuotes ? undefined : quoted)}
-                </Link>
-                {showQuotes && quoted ? (
-                  <QuoteCard event={quoted} author={author} resolution={resolution} />
-                ) : null}
-              </span>
-            );
-          }
-          case "address": {
-            const addressLabel = formatNaddrLabel(token, resolution?.profilesByPubkey);
-            return (
-              <Link
-                key={key}
-                href={naddrHref(token.pubkey, token.kind)}
-                className="text-link hover:text-link-hover font-medium"
-                title={`kind:${token.kind} ${token.identifier}`}
-              >
-                {addressLabel}
-              </Link>
-            );
-          }
-          case "redacted":
-            return (
-              <span
-                key={key}
-                className="bg-danger/15 text-danger rounded px-1 font-mono text-xs"
-                title="Secret key redacted"
-              >
-                [redacted nsec]
-              </span>
-            );
-          default:
-            return null;
         }
-      })}
-    </Tag>
-  );
+        // Text in ordinary feeds needs no element for highlight styling.
+        return highlight ? (
+          <HighlightedText key={key} value={value} terms={highlightTerms} />
+        ) : (
+          value
+        );
+      }
+      case "url": {
+        const relay = relayLink(token.href);
+        if (relay) {
+          return (
+            <Link
+              key={key}
+              href={`/relays/${encodeURIComponent(relay.host)}`}
+              title={token.href}
+              className="text-link hover:text-link-hover whitespace-nowrap underline-offset-2 hover:underline"
+            >
+              {relay.host}
+            </Link>
+          );
+        }
+        // Media and card-preview URLs are rendered elsewhere.
+        if (isNoteMediaUrl(token.href) || hiddenLinks.has(token.href)) return null;
+        const href = sanitizeExternalHref(token.href);
+        if (!href) return <span key={key}>{token.value}</span>;
+        const label = token.label?.trim() || formatUrlForDisplay(token.href, "secondary");
+        return (
+          <a
+            key={key}
+            href={href}
+            title={href}
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            className="text-link hover:text-link-hover underline-offset-2 hover:underline"
+          >
+            {label}
+          </a>
+        );
+      }
+      case "hashtag":
+        return (
+          <Link
+            key={key}
+            href={`/hashtags/${encodeURIComponent(token.tag)}`}
+            className={
+              chips
+                ? "border-edge-strong text-ink-soft hover:text-ink rounded-full border px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
+                : "text-link hover:text-link-hover font-medium whitespace-nowrap"
+            }
+          >
+            {highlight ? (
+              <HighlightedText value={`#${token.tag}`} terms={highlightTerms} />
+            ) : (
+              `#${token.tag}`
+            )}
+          </Link>
+        );
+      case "mention": {
+        const npub = hexToNpub(token.pubkey) ?? token.pubkey;
+        return (
+          <Link
+            key={key}
+            href={`/profiles/${encodeURIComponent(npub)}`}
+            className="text-link hover:text-link-hover font-medium"
+            title={npub}
+          >
+            {formatMentionLabel(token.pubkey, resolution?.profilesByPubkey)}
+          </Link>
+        );
+      }
+      case "handle": {
+        if (!handles.has(token.handle)) {
+          handles.set(
+            token.handle,
+            lookupProfileByHandle(token.handle, resolution?.profilesByPubkey)
+          );
+        }
+        const profile = handles.get(token.handle);
+        const pubkey = typeof profile?.pubkey === "string" ? profile.pubkey : "";
+        if (!pubkey) return token.value;
+        const npub = hexToNpub(pubkey) ?? pubkey;
+        return (
+          <Link
+            key={key}
+            href={`/profiles/${encodeURIComponent(npub)}`}
+            className="text-link hover:text-link-hover font-medium"
+            title={npub}
+          >
+            {formatMentionLabel(pubkey, resolution?.profilesByPubkey)}
+          </Link>
+        );
+      }
+      case "event": {
+        const quoted =
+          resolution?.eventsById?.[token.id] ?? resolution?.eventsById?.[token.id.toLowerCase()];
+        const author = quoted?.pubkey
+          ? lookupProfileByPubkey(quoted.pubkey, resolution?.profilesByPubkey)
+          : undefined;
+        return (
+          <span key={key} className="inline">
+            <Link
+              href={`/notes/${encodeURIComponent(token.id)}`}
+              className="text-link hover:text-link-hover font-medium"
+              title={token.id}
+            >
+              {eventLinkLabel(token.value, token.id, showQuotes ? undefined : quoted)}
+            </Link>
+            {showQuotes && quoted ? (
+              <QuoteCard event={quoted} author={author} resolution={resolution} />
+            ) : null}
+          </span>
+        );
+      }
+      case "address": {
+        const addressLabel = formatNaddrLabel(token, resolution?.profilesByPubkey);
+        return (
+          <Link
+            key={key}
+            href={naddrHref(token.pubkey, token.kind)}
+            className="text-link hover:text-link-hover font-medium"
+            title={`kind:${token.kind} ${token.identifier}`}
+          >
+            {addressLabel}
+          </Link>
+        );
+      }
+      case "redacted":
+        return (
+          <span
+            key={key}
+            className="bg-danger/15 text-danger rounded px-1 font-mono text-xs"
+            title="Secret key redacted"
+          >
+            [redacted nsec]
+          </span>
+        );
+      default:
+        return null;
+    }
+  }
+  const children = [];
+  for (const [index, token] of tokens.entries()) {
+    if (clampedPreview && remaining <= 0) break;
+    const node = renderToken(token, index);
+    if (node == null) continue;
+    children.push(node);
+    if (clampedPreview && token.type !== "text") {
+      // Count ordinary hashtag letters cheaply. Other link labels can collapse
+      // to one glyph, so charge one and always include the complete link.
+      remaining -=
+        token.type === "hashtag" && /^[a-z0-9_]+$/i.test(token.tag) ? 1 + token.tag.length : 1;
+    }
+  }
+  return <Tag className={`break-words ${SIZE_CLASS[size]} ${className}`}>{children}</Tag>;
 }
 
 /** Kind-1 body: headings are bold, quotes are quoted, markdown links are anchors. */
@@ -374,6 +405,7 @@ export function NoteBody({
   size = "list",
   highlightTerms,
   showQuotes = false,
+  clampedPreview = false,
 }: {
   content: string;
   tags?: unknown;
@@ -383,6 +415,7 @@ export function NoteBody({
   size?: NoteContentSize;
   highlightTerms?: string[];
   showQuotes?: boolean;
+  clampedPreview?: boolean;
 }) {
   const blocks = splitNoteBlocks(content);
   return (
@@ -392,6 +425,7 @@ export function NoteBody({
         const body = (
           <NoteContent
             tokens={tokens}
+            clampedPreview={clampedPreview && content.length > PREVIEW_CHARACTERS}
             showQuotes={showQuotes}
             resolution={resolution}
             hideLinkPreviewUrls={hideLinkPreviewUrls}

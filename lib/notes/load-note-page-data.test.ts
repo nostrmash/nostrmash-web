@@ -45,6 +45,7 @@ import {
 import { fetchEventsById, fetchProfilesByPubkey } from "@/lib/api/profile-hydration";
 import {
   loadNoteFocalData,
+  loadNoteThreadData,
   loadNoteComments,
   loadNotePageData,
 } from "@/lib/notes/load-note-page-data";
@@ -110,6 +111,28 @@ describe("loadNotePageData", () => {
     expect(mocked.getEvent).not.toHaveBeenCalled();
     expect(mocked.getEventSeenOn).not.toHaveBeenCalled();
     expect(mocked.getEventCounts).toHaveBeenCalledWith(eventId, "shortTtl");
+  });
+
+  it("uses a complete native thread and requests only the replies on a cursor page", async () => {
+    const id = "a".repeat(64);
+    mocked.getThread.mockResolvedValue({
+      ancestors: [],
+      missing_ancestor_ids: ["missing"],
+      replies: [{ id: "first" }],
+      next_cursor: "page2",
+    });
+    const first = await loadNoteThreadData(id, {});
+    expect(first.replies.map((r) => r.id)).toEqual(["first"]);
+    expect(first.missingAncestorIds).toEqual(["missing"]);
+    expect(first.repliesNextCursor).toBe("page2");
+    expect(mocked.getEventAncestors).not.toHaveBeenCalled();
+    expect(mocked.getEventReplies).not.toHaveBeenCalled();
+    mocked.getEventReplies.mockResolvedValueOnce({ replies: [{ id: "second" }] });
+    const second = await loadNoteThreadData(id, { replies_cursor: "page2" });
+    expect(second.replies.map((r) => r.id)).toEqual(["second"]);
+    expect(second.repliesNextCursor).toBeUndefined();
+    expect(mocked.getEventAncestors).not.toHaveBeenCalled();
+    expect(mocked.getEventReplies).toHaveBeenCalledTimes(1);
   });
 
   it("uses a matching complete summary author and hydrates sparse metadata", async () => {

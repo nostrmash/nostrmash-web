@@ -35,8 +35,16 @@ export function normalizeThreadResponse(value: unknown): ThreadResponse {
     ...record,
     event: event ?? undefined,
     root: event ?? undefined,
-    ancestors: normalizeEventRecords(record.ancestors),
-    replies: normalizeEventRecords(record.replies),
+    // Native empty slices can be null. Preserve omitted sections so callers
+    // can recover them from their individual endpoints on older APIs.
+    ancestors:
+      Array.isArray(record.ancestors) || record.ancestors === null
+        ? normalizeEventRecords(record.ancestors)
+        : undefined,
+    replies:
+      Array.isArray(record.replies) || record.replies === null
+        ? normalizeEventRecords(record.replies)
+        : undefined,
   };
 }
 

@@ -4,10 +4,11 @@ import { lookupNoteWithEngagement, withSearchEngagementCounts } from "./engageme
 
 vi.mock("@/lib/api/endpoints/notes", () => ({
   getEventCounts: vi.fn(),
+  getEventsBatch: vi.fn(),
   getNoteSummary: vi.fn(),
 }));
 
-import { getEventCounts, getNoteSummary } from "@/lib/api/endpoints/notes";
+import { getEventCounts, getEventsBatch, getNoteSummary } from "@/lib/api/endpoints/notes";
 
 const mocked = {
   getEventCounts: vi.mocked(getEventCounts),
@@ -24,6 +25,22 @@ describe("withSearchEngagementCounts", () => {
     const out = await withSearchEngagementCounts(notes, "requestTime");
     expect(out).toEqual(notes);
     expect(mocked.getEventCounts).not.toHaveBeenCalled();
+  });
+
+  it("fills multiple sparse cards in one batch without replacing search highlights", async () => {
+    const ids = ["a".repeat(64), "b".repeat(64)];
+    const notes = ids.map((id) => ({ id, content: "search excerpt" }));
+    vi.mocked(getEventsBatch).mockResolvedValueOnce({
+      events: ids.map((id) => ({ id, content: "full note", reply_count: 0, quote_count: 2 })),
+      missing: [],
+    });
+    const result = await withSearchEngagementCounts(notes, "requestTime");
+    expect(getEventsBatch).toHaveBeenCalledWith(ids, "requestTime");
+    expect(getEventCounts).not.toHaveBeenCalled();
+    expect(result.map((n) => [n.content, n.reply_count, n.quote_count])).toEqual([
+      ["search excerpt", 0, 2],
+      ["search excerpt", 0, 2],
+    ]);
   });
 
   it("hydrates missing engagement fields from /counts", async () => {

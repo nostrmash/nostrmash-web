@@ -13,6 +13,21 @@ const NOTE = hexToNote(EVENT_ID)!;
 const NSEC = "nsec1enxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxqlu2hdh";
 
 describe("NoteContent", () => {
+  it("bounds clamped markup after hidden media and keeps the full linked detail", () => {
+    const text =
+      "https://example.com/image.jpg ".repeat(80) + "#visible " + "#topic ".repeat(800) + "#last";
+    const view = render(<NoteBody content={text} clampedPreview />);
+    expect(screen.getByRole("link", { name: "#visible" })).toHaveAttribute(
+      "href",
+      "/hashtags/visible"
+    );
+    expect(screen.queryByRole("link", { name: "#last" })).toBeNull();
+    expect(view.container.querySelectorAll('a[href="/hashtags/topic"]').length).toBeLessThan(110);
+    view.rerender(<NoteBody content={text} />);
+    expect(view.container.querySelectorAll('a[href="/hashtags/topic"]')).toHaveLength(800);
+    expect(view.container.querySelector('a[href="/hashtags/last"]')).not.toBeNull();
+  });
+
   it("linkifies https urls, hashtags, and mentions", () => {
     const tokens = tokenizeNoteContent(`Hello https://example.com #nostr ${NPUB}`);
     render(<NoteContent tokens={tokens} />);

@@ -1,5 +1,5 @@
 import { applyEngagementStats } from "@/components/explorer/utils";
-import { getEventCounts, getNoteSummary } from "@/lib/api/endpoints/notes";
+import { getEventCounts, getEventsBatch, getNoteSummary } from "@/lib/api/endpoints/notes";
 import { isHiddenNoteKind } from "@/lib/api/normalize";
 import type { CacheClass } from "@/lib/caching/policies";
 import type { EventRecord } from "@/lib/types/api";
@@ -22,9 +22,19 @@ export async function withSearchEngagementCounts(
   if (notes.length === 0) return notes;
   if (notes.every(hasEngagementFields)) return notes;
 
+  const ids = [
+    ...new Set(notes.filter((note) => !hasEngagementFields(note)).map((note) => note.id)),
+  ];
+  const batch =
+    ids.length > 1 ? await getEventsBatch(ids, cacheClass).catch(() => undefined) : undefined;
+  const byId = new Map(
+    batch?.events.filter(hasEngagementFields).map((note) => [note.id.toLowerCase(), note])
+  );
   const settled = await Promise.allSettled(
     notes.map(async (note) => {
       if (hasEngagementFields(note)) return note;
+      const found = byId.get(note.id.toLowerCase());
+      if (found) return applyEngagementStats(note, found);
       const counts = await getEventCounts(note.id, cacheClass);
       return applyEngagementStats(note, counts.counts ?? counts);
     })

@@ -199,18 +199,17 @@ describe("getSearch", () => {
     expect(result.profile_suggestions).toEqual([]);
   });
 
-  it("uses the exact bundle for both direct cards and fetches only missing counts", async () => {
+  it("uses the exact bundle for both direct cards and defers counters until a card is displayed", async () => {
     mockedFetch.mockResolvedValueOnce({
       events: [{ id: noteId, pubkey, kind: 1, content: "exact", created_at: 1 }],
       profiles: [{ pubkey: noteId, display_name: "Exact profile" }],
       include: ["suggest"],
     });
-    vi.mocked(getEventCounts).mockResolvedValueOnce({ counts: { reply_count: 7 } });
     const result = await getSearch({ q: "nostr:" + noteId.toUpperCase(), limit: 20 });
-    expect(result.direct_note).toMatchObject({ id: noteId, reply_count: 7 });
+    expect(result.direct_note).toMatchObject({ id: noteId });
     expect(result.direct_profile).toMatchObject({ pubkey: noteId, display_name: "Exact profile" });
     expect(mockedFetch).toHaveBeenCalledTimes(1);
-    expect(getEventCounts).toHaveBeenCalledTimes(1);
+    expect(getEventCounts).not.toHaveBeenCalled();
     expect(mockedGetNoteSummary).not.toHaveBeenCalled();
     expect(mockedGetProfile).not.toHaveBeenCalled();
   });

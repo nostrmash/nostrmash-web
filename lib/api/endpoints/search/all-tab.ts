@@ -16,10 +16,7 @@ import {
   type SearchQuery,
 } from "@/lib/api/endpoints/shared";
 import { resolveReportedTotals } from "@/lib/search/totals";
-import {
-  lookupNoteWithEngagement,
-  withSearchEngagementCounts,
-} from "@/lib/api/endpoints/search/engagement";
+import { lookupNoteWithEngagement } from "@/lib/api/endpoints/search/engagement";
 import {
   fetchSearch,
   fetchSearchNotes,
@@ -108,7 +105,6 @@ async function searchAllTabLegacy(
 
   return mergeAllTabResults({
     query,
-    cacheClass,
     searchResult,
     notesResult,
     profilesResult,
@@ -120,9 +116,8 @@ async function searchAllTabLegacy(
 
 type Settled<T> = PromiseSettledResult<T>;
 
-async function mergeAllTabResults(args: {
+function mergeAllTabResults(args: {
   query: SearchQuery;
-  cacheClass: CacheClass;
   searchResult: Settled<Awaited<ReturnType<typeof fetchSearch>>>;
   notesResult?: Settled<Awaited<ReturnType<typeof fetchSearchNotes>>>;
   profilesResult?: Settled<Awaited<ReturnType<typeof fetchSearchProfiles>>>;
@@ -130,10 +125,9 @@ async function mergeAllTabResults(args: {
   directProfileResult: Settled<Awaited<ReturnType<typeof getProfile>> | null>;
   directNoteResult?: Settled<EventRecord | null>;
   exactBundleKey?: string;
-}): Promise<SearchResponse> {
+}): SearchResponse {
   const {
     query,
-    cacheClass,
     searchResult,
     notesResult,
     profilesResult,
@@ -153,7 +147,7 @@ async function mergeAllTabResults(args: {
     directNoteResult?.status === "fulfilled" && directNoteResult.value
       ? [directNoteResult.value]
       : [];
-  const matchedNotes = Array.from(
+  const notes = Array.from(
     new Map(
       [
         ...(notesFromNotesSurface.length > 0 ? notesFromNotesSurface : notesFromSearch),
@@ -161,12 +155,6 @@ async function mergeAllTabResults(args: {
       ].map((note) => [note.id, note])
     ).values()
   );
-  // Hashtag and relay tabs use the row totals but never show note counters.
-  const notes =
-    query.tab === "hashtags" || query.tab === "relays"
-      ? matchedNotes
-      : await withSearchEngagementCounts(matchedNotes, cacheClass);
-
   const profilesFromSearch =
     searchResult.status === "fulfilled" ? normalizeProfiles(searchResult.value.profiles) : [];
   const profilesFromProfilesSurface =
@@ -362,7 +350,6 @@ export async function searchAllTab(
   if (bundleResult.status === "fulfilled" && hasSuggestBundle(bundleResult.value)) {
     return mergeAllTabResults({
       query,
-      cacheClass,
       searchResult: bundleResult,
       directProfileResult,
       exactBundleKey,
@@ -373,7 +360,6 @@ export async function searchAllTab(
   if (bundleResult.status === "rejected" && isApiTimeoutError(bundleResult.reason)) {
     return mergeAllTabResults({
       query,
-      cacheClass,
       searchResult: bundleResult,
       directProfileResult,
     });
