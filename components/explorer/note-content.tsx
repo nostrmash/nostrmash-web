@@ -384,7 +384,8 @@ export function NoteContent({
     }
   }
   function middleLayout(start: number, end: number) {
-    const parts: PreviewLayoutPart[] = [];
+    const middle = [];
+    let parts: PreviewLayoutPart[] = [];
     for (let index = start; index < end; index++) {
       const token = tokens[index]!;
       const node = renderToken(token, index);
@@ -397,10 +398,13 @@ export function NoteContent({
         parts.push(["link", node.props.children]);
       } else {
         // Preserve the original metrics for rich mentions, highlights and embeds.
-        return tokens.slice(start, end).map((item, i) => renderToken(item, start + i));
+        if (parts.length) middle.push(<PreviewLineLayout key={`layout-${index}`} parts={parts} />);
+        middle.push(node);
+        parts = [];
       }
     }
-    return <PreviewLineLayout key="middle" parts={parts} />;
+    if (parts.length) middle.push(<PreviewLineLayout key="end-layout" parts={parts} />);
+    return middle;
   }
   const children = [];
   for (const [index, token] of tokens.entries()) {

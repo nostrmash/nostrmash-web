@@ -38,6 +38,20 @@ describe("NoteContent", () => {
     expect(view.container.querySelector('a[href="https://example.com/a-long/path"]')).toBeTruthy();
   });
 
+  it("retains a rich middle token without expanding every surrounding link", () => {
+    const content =
+      "#topic ".repeat(160) +
+      "nostr:" +
+      NPUB +
+      " #more ".repeat(160) +
+      "https://example.com/a-long/path";
+    const view = render(<NoteBody content={content} clampedPreview />);
+    expect(view.container.querySelector(`a[href="/profiles/${NPUB}"]`)).toBeTruthy();
+    expect(view.container.querySelectorAll('a[href="/hashtags/topic"]').length).toBeLessThan(110);
+    expect(view.container.querySelector('a[href="/hashtags/more"]')).toBeNull();
+    expect(view.container.querySelectorAll('[aria-hidden="true"].contents')).toHaveLength(2);
+  });
+
   it("linkifies https urls, hashtags, and mentions", () => {
     const tokens = tokenizeNoteContent(`Hello https://example.com #nostr ${NPUB}`);
     render(<NoteContent tokens={tokens} />);
