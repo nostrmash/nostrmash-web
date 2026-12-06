@@ -7,6 +7,7 @@ import {
   SECTION_ERROR_RESPONSE_HEADER,
   applyPublicEdgeCache,
   documentCacheRequest,
+  isNoteOrProfileFlight,
   publicEdgeCacheHeaders,
   respondWithPublicEdgeCache,
   type DocumentCache,
@@ -42,6 +43,20 @@ async function settle(
   const [, body] = await Promise.all([Promise.all(pending), bodyPromise]);
   return { response: result, body };
 }
+
+describe("isNoteOrProfileFlight", () => {
+  it.each([
+    ["/notes/abc", "1", true],
+    ["/profiles/abc", "1", true],
+    ["/notes/abc", "", false],
+    ["/profiles/abc", "", false],
+    ["/notes/abc/opengraph-image", "1", false],
+    ["/hashtags/nostr/notes", "1", false],
+  ])("matches %s with RSC header %j as %s", (pathname, rsc, expected) => {
+    const request = new Request(`https://nostrmash.com${pathname}`, { headers: { rsc } });
+    expect(isNoteOrProfileFlight(request, pathname)).toBe(expected);
+  });
+});
 
 describe("publicEdgeCacheHeaders", () => {
   it("caches the stable public pages for 60 seconds", () => {
