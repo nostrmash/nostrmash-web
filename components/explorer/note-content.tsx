@@ -1,4 +1,8 @@
 import Link from "@/components/app-link";
+import {
+  PreviewLineLayout,
+  type PreviewLayoutPart,
+} from "@/components/explorer/preview-line-layout";
 
 import { NoteMedia } from "@/components/explorer/note-media";
 import { PostEngagement } from "@/components/explorer/post-engagement";
@@ -379,6 +383,25 @@ export function NoteContent({
         return null;
     }
   }
+  function middleLayout(start: number, end: number) {
+    const parts: PreviewLayoutPart[] = [];
+    for (let index = start; index < end; index++) {
+      const token = tokens[index]!;
+      const node = renderToken(token, index);
+      if (node == null) continue;
+      if (typeof node === "string") {
+        parts.push(node);
+      } else if (token.type === "hashtag" && !chips && !highlight) {
+        parts.push(["hashtag", `#${token.tag}`]);
+      } else if (node.type === "a" && typeof node.props.children === "string") {
+        parts.push(["link", node.props.children]);
+      } else {
+        // Preserve the original metrics for rich mentions, highlights and embeds.
+        return tokens.slice(start, end).map((item, i) => renderToken(item, start + i));
+      }
+    }
+    return <PreviewLineLayout key="middle" parts={parts} />;
+  }
   const children = [];
   for (const [index, token] of tokens.entries()) {
     if (clampedPreview && remaining <= 0) {
@@ -394,7 +417,17 @@ export function NoteContent({
           trailingSpace = true;
           continue;
         }
-        children.push(" ", node);
+        // A trailing link can wrap across lines. WebKit only paints it beside
+        // the ellipsis when its original line layout permits it.
+        const needsLayout =
+          typeof node !== "string" &&
+          last.type !== "hashtag" &&
+          !(
+            node.type === "a" &&
+            typeof node.props.children === "string" &&
+            /^[a-z0-9._]+$/i.test(node.props.children)
+          );
+        children.push(needsLayout ? middleLayout(index, end) : " ", node);
         break;
       }
       if (trailingSpace) children.push(" ");
@@ -403,6 +436,10 @@ export function NoteContent({
     let previewText: string | undefined;
     if (clampedPreview && token.type === "text") {
       [previewText, remaining] = takePreviewText(token.value, remaining);
+      if (remaining === 0 && index < tokens.length - 1) {
+        // Later inline links can depend on wrapping in this text run.
+        previewText = undefined;
+      }
     }
     const node = renderToken(token, index, previewText);
     if (node == null) continue;

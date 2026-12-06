@@ -239,7 +239,7 @@ function NoteCardBody({
         : "(no content)";
   const linkPreviewLimit = showFullContent ? 2 : 1;
   const linkPreviewUrls =
-    !suppressEmbeds && !showFullContent && typeof note.content === "string"
+    !suppressEmbeds && typeof note.content === "string"
       ? extractNoteLinkUrls(note.content, linkPreviewLimit)
       : [];
   const clampClassName = showFullContent
@@ -416,14 +416,12 @@ function NoteCardBody({
                   showQuotes={showFullContent}
                   clampedPreview={!showFullContent}
                   resolution={contentResolution}
-                  hideLinkPreviewUrls={linkPreviewUrls}
+                  hideLinkPreviewUrls={showFullContent ? undefined : linkPreviewUrls}
                   size={contentSize}
                   highlightTerms={highlightTerms}
                 />
               ) : null}
-              {suppressEmbeds ? null : (
-                <NoteLinkPreviews content={note.content ?? ""} limit={linkPreviewLimit} />
-              )}
+              {suppressEmbeds ? null : <NoteLinkPreviews urls={linkPreviewUrls} />}
             </div>
             <NoteMedia
               content={note.content ?? ""}
@@ -450,9 +448,7 @@ function NoteCardBody({
                   priority={priorityMedia}
                   variant={mediaVariant}
                 />
-                {suppressEmbeds ? null : (
-                  <NoteLinkPreviews content={note.content} limit={linkPreviewLimit} />
-                )}
+                {suppressEmbeds ? null : <NoteLinkPreviews urls={linkPreviewUrls} />}
               </>
             ) : null}
             {content.length > 0 ? (
@@ -463,7 +459,7 @@ function NoteCardBody({
                 showQuotes={showFullContent}
                 clampedPreview={!showFullContent}
                 resolution={contentResolution}
-                hideLinkPreviewUrls={linkPreviewUrls}
+                hideLinkPreviewUrls={showFullContent ? undefined : linkPreviewUrls}
                 size={contentSize}
                 highlightTerms={highlightTerms}
               />
@@ -476,9 +472,7 @@ function NoteCardBody({
                   priority={priorityMedia}
                   variant={mediaVariant}
                 />
-                {suppressEmbeds ? null : (
-                  <NoteLinkPreviews content={note.content} limit={linkPreviewLimit} />
-                )}
+                {suppressEmbeds ? null : <NoteLinkPreviews urls={linkPreviewUrls} />}
               </>
             ) : null}
           </>

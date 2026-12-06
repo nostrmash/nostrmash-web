@@ -28,6 +28,16 @@ describe("NoteContent", () => {
     expect(view.container.querySelector('a[href="/hashtags/last"]')).not.toBeNull();
   });
 
+  it("preserves wrapping before a breakable trailing link without linking offscreen labels", () => {
+    const content =
+      "#topic ".repeat(160) + "<b>literal</b> #middle https://example.com/a-long/path";
+    const view = render(<NoteBody content={content} clampedPreview />);
+    const layout = view.container.querySelector('[aria-hidden="true"].contents');
+    expect(layout).toHaveTextContent("<b>literal</b> #middle");
+    expect(layout?.querySelector("a")).toBeNull();
+    expect(view.container.querySelector('a[href="https://example.com/a-long/path"]')).toBeTruthy();
+  });
+
   it("linkifies https urls, hashtags, and mentions", () => {
     const tokens = tokenizeNoteContent(`Hello https://example.com #nostr ${NPUB}`);
     render(<NoteContent tokens={tokens} />);

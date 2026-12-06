@@ -6,7 +6,6 @@ import { useEffect, useMemo, useState } from "react";
 
 import { formatUrlForDisplay, sanitizeExternalHref } from "@/components/explorer/utils";
 import { classifyEmbedUrl, parseYoutubeVideoId, youtubeEmbedSrc } from "@/lib/notes/embeds";
-import { extractNoteLinkUrls } from "@/lib/notes/links";
 import type { LinkPreviewResult } from "@/lib/notes/link-preview";
 
 function safePreviewHref(value: string | undefined): string | null {
@@ -206,8 +205,7 @@ function PreviewCard({
   );
 }
 
-export function NoteLinkPreviews({ content, limit = 1 }: { content: string; limit?: number }) {
-  const urls = useMemo(() => extractNoteLinkUrls(content, limit), [content, limit]);
+export function NoteLinkPreviews({ urls }: { urls: string[] }) {
   const fetchUrls = useMemo(
     () => urls.filter((url) => classifyEmbedUrl(url) !== "youtube"),
     [urls]
