@@ -80,7 +80,7 @@ function readContextFlags(resolvedSearchParams: Record<string, string | string[]
 /** Fast path: summary + optional enrichment + focal author/content refs only. */
 export async function loadNoteFocalData(eventId: string) {
   const errors: string[] = [];
-  let backoff: string | undefined;
+  let summaryFailure: unknown;
   let noteSummary: Awaited<ReturnType<typeof getNoteSummary>> | null = null;
   let eventPayload: Awaited<ReturnType<typeof getEvent>> | null = null;
   let eventSeenOnPayload: Awaited<ReturnType<typeof getEventSeenOn>> | null = null;
@@ -89,10 +89,11 @@ export async function loadNoteFocalData(eventId: string) {
   try {
     noteSummary = await getNoteSummaryCached(eventId);
   } catch (error) {
-    backoff = rateLimitNotice(error);
+    summaryFailure = error;
     errors.push(toUserFacingErrorMessage(error, "Failed to load note summary."));
   }
 
+  let backoff = rateLimitNotice(summaryFailure);
   const focalFromPrimary = noteSummary?.note;
   const shouldFetchCanonicalEvent = !hasCanonicalPayloadFields(focalFromPrimary, eventId);
   const counts = noteSummary?.counts;

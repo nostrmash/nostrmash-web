@@ -6243,7 +6243,7 @@ export interface paths {
     get: {
       parameters: {
         query?: {
-          /** @description Set to false to skip computing the global rising list and return an empty rising_profiles array. */
+          /** @description Set to false to skip the global ranking and omit related_discovery.rising_profiles. Related profiles are still returned. */
           include_rising_profiles?: boolean;
           /** @description Include compact status, badges, identity, and engagement fields for the profile page. Missing sections can be read from their individual endpoints. */
           include_display?: boolean;
