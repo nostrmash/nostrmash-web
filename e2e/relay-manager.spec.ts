@@ -1219,7 +1219,7 @@ function integrationSigner(fixture: IntegrationFixture) {
     return {
       ...event,
       id: digest.toString("hex"),
-      sig: Buffer.from(schnorr.sign(digest, secretKey)).toString("hex"),
+      sig: Buffer.from(schnorr.sign(Uint8Array.from(digest), secretKey)).toString("hex"),
     };
   };
 }

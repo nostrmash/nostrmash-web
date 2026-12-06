@@ -63,7 +63,7 @@ export function signFixture(event) {
     ...event,
     id: digest.toString("hex"),
     sig: Buffer.from(
-      schnorr.sign(digest, accounts[stateFor(event.pubkey)]?.key ?? secret)
+      schnorr.sign(Uint8Array.from(digest), accounts[stateFor(event.pubkey)]?.key ?? secret)
     ).toString("hex"),
   };
 }
