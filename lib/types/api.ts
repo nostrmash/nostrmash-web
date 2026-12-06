@@ -154,6 +154,7 @@ export interface ProfileStats {
 }
 
 export interface EventRecord {
+  moderator_confirmed_spam?: boolean;
   id: string;
   pubkey?: string;
   kind?: number;

@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ThreadView } from "@/components/thread/thread-view";
@@ -39,6 +40,39 @@ const REPLY_ID = "e".repeat(64);
 const NOTE = hexToNote(EVENT_ID)!;
 
 describe("comment thread rendering", () => {
+  it.each([1, 1111])(
+    "reveals a confirmed kind %i reply independently of its neighbors",
+    async (kind) => {
+      const user = userEvent.setup();
+      const base = { pubkey: AUTHOR, kind, content: "sample reply" };
+      render(
+        <ThreadView
+          focalEventId={EVENT_ID}
+          replies={[
+            { ...base, id: REPLY_ID, created_at: 1, moderator_confirmed_spam: true },
+            { ...base, id: COMMENT_ID, created_at: 2, content: "sample  reply" },
+            {
+              ...base,
+              id: QUOTED,
+              created_at: 3,
+              content: "Follow-up",
+              tags: [["e", REPLY_ID, "", "reply"]],
+            },
+          ]}
+        />
+      );
+      const toggle = screen.getByRole("button", { name: "Show reply", expanded: false });
+      expect(screen.getByText("Moderator-confirmed spam")).toBeVisible();
+      expect(screen.getAllByRole("article", { name: "Reply" })).toHaveLength(1);
+      expect(screen.getByText("Follow-up")).toBeVisible();
+      await user.click(toggle);
+      expect(screen.getByRole("button", { name: "Hide reply", expanded: true })).toBeVisible();
+      expect(screen.getAllByRole("article", { name: "Reply" })).toHaveLength(2);
+      await user.click(toggle);
+      expect(screen.getAllByRole("article", { name: "Reply" })).toHaveLength(1);
+    }
+  );
+
   it("shows a comment in the reply card, including media and post stats", () => {
     const { container } = render(
       <ThreadView
