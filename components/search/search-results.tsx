@@ -138,50 +138,44 @@ export async function SearchResults({ query }: { query: SearchQuery }) {
     );
   }
 
-  let profiles = payload.profiles ?? [];
-  if (profiles.length > 0) {
-    try {
-      profiles = await hydrateProfiles(profiles, "shortTtl");
-    } catch {
-      // keep the rows search already returned
-    }
-  }
-  let suggestions = (payload.profile_suggestions ?? []).slice(0, 5);
-  if (suggestions.length > 0) {
-    try {
-      suggestions = await hydrateProfiles(suggestions, "shortTtl");
-    } catch {
-      // keep the rows search already returned
-    }
-  }
-
   const showBothDirect = Boolean(payload.direct_note && payload.direct_profile);
+  const visible = {
+    direct: activeTab === "all" && showBothDirect,
+    notes: activeTab === "all" || activeTab === "notes",
+    profiles: activeTab === "all" || activeTab === "profiles",
+    hashtags: activeTab === "all" || activeTab === "hashtags",
+    relays: activeTab === "all" || activeTab === "relays",
+    suggestions: activeTab === "all",
+  };
   const notes = (payload.notes ?? []).filter(
     (note) => !showBothDirect || note.id !== payload.direct_note?.id
   );
-  const listedProfiles = profiles.filter(
+  const matchingProfiles = (payload.profiles ?? []).filter(
     (profile) => !showBothDirect || profile.pubkey !== payload.direct_profile?.pubkey
   );
-  let authorsByPubkey: Record<string, Profile> = {};
-  if (notes.length > 0 || payload.direct_note) {
-    try {
-      authorsByPubkey = await fetchProfilesByPubkey(
-        extractEventAuthorPubkeys([
-          ...(payload.direct_note ? [payload.direct_note] : []),
-          ...notes,
-        ]),
-        "shortTtl"
-      );
-    } catch {
-      authorsByPubkey = {};
-    }
-  }
-
-  const readableNotes = notes.filter(noteHasVisibleContent);
+  const readableNotes = visible.notes ? notes.filter(noteHasVisibleContent) : [];
   const firstPage = activeTab === "all" && !query.cursor && !(query.offset && query.offset > 0);
   const collapsed = firstPage
     ? collapseRepeatedAuthors(readableNotes)
     : { notes: readableNotes, extras: [] };
+  const authorKeys = extractEventAuthorPubkeys([
+    ...(visible.direct && payload.direct_note ? [payload.direct_note] : []),
+    ...collapsed.notes,
+  ]);
+  const matchingSuggestions = visible.suggestions
+    ? (payload.profile_suggestions ?? []).slice(0, 5)
+    : [];
+  const [listedProfiles, suggestions, authorsByPubkey] = await Promise.all([
+    visible.profiles && matchingProfiles.length
+      ? hydrateProfiles(matchingProfiles, "shortTtl").catch(() => matchingProfiles)
+      : matchingProfiles,
+    matchingSuggestions.length
+      ? hydrateProfiles(matchingSuggestions, "shortTtl").catch(() => matchingSuggestions)
+      : matchingSuggestions,
+    authorKeys.length
+      ? fetchProfilesByPubkey(authorKeys, "shortTtl").catch(() => ({}) as Record<string, Profile>)
+      : ({} as Record<string, Profile>),
+  ]);
   collapsed.notes = demoteNoisyNotes(collapsed.notes, authorsByPubkey);
   const terms = highlightTermsForQuery(payload.corrected_query || query.q);
   const notesToken = continuationToken(
@@ -201,14 +195,6 @@ export async function SearchResults({ query }: { query: SearchQuery }) {
   const hashtags = payload.hashtags ?? [];
   const relays = payload.relays ?? [];
   const leadWithProfiles = activeTab === "all" && leadsWithExactProfile(query.q, listedProfiles);
-  const visible = {
-    direct: activeTab === "all" && showBothDirect,
-    notes: activeTab === "all" || activeTab === "notes",
-    profiles: activeTab === "all" || activeTab === "profiles",
-    hashtags: activeTab === "all" || activeTab === "hashtags",
-    relays: activeTab === "all" || activeTab === "relays",
-    suggestions: activeTab === "all",
-  };
   const showNotes = visible.notes && (collapsed.notes.length > 0 || notesFailed);
   const showProfiles = visible.profiles && (listedProfiles.length > 0 || profilesFailed);
   const showHashtags =

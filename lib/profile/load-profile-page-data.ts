@@ -51,8 +51,9 @@ import { resolveContentReferences } from "@/lib/notes/resolve-content-refs";
 import { resolveReplyParent } from "@/lib/notes/thread-tree";
 import type { EventRecord, PinItem, Profile } from "@/lib/types/api";
 
-export const getProfileSummaryCached = cache(async (pubkeyOrNpub: string) =>
-  getProfileSummary(pubkeyOrNpub, "shortTtl")
+export const getProfileSummaryCached = cache(
+  async (pubkeyOrNpub: string, includeRecentNotes: boolean) =>
+    getProfileSummary(pubkeyOrNpub, "shortTtl", includeRecentNotes)
 );
 
 function hasIdentityMetadata(profile: Profile | null | undefined): boolean {
@@ -86,6 +87,15 @@ function mergeProfile(
   };
 }
 
+export function selectedProfileTab(
+  resolvedSearchParams: Record<string, string | string[] | undefined>
+) {
+  return parseProfileActivityTab(
+    readSearchParam(resolvedSearchParams, "tab") ??
+      readSearchParam(resolvedSearchParams, "activity")
+  );
+}
+
 function readActivitySearchParams(
   resolvedSearchParams: Record<string, string | string[] | undefined>
 ) {
@@ -101,10 +111,7 @@ function readActivitySearchParams(
   const pinsCursor = readSearchParam(resolvedSearchParams, "pins_cursor");
   const muteListCursor = readSearchParam(resolvedSearchParams, "mute_list_cursor");
   const mutedByCursor = readSearchParam(resolvedSearchParams, "muted_by_cursor");
-  const selectedTab = parseProfileActivityTab(
-    readSearchParam(resolvedSearchParams, "tab") ??
-      readSearchParam(resolvedSearchParams, "activity")
-  );
+  const selectedTab = selectedProfileTab(resolvedSearchParams);
   const activityTab = profileFetchedTab(selectedTab);
   return {
     activityTab,
@@ -142,14 +149,14 @@ function readActivitySearchParams(
  * no enrichment either). Callers should turn that into a real 404 response
  * rather than rendering an empty shell with a 200.
  */
-export async function loadProfileFocalData(pubkeyOrNpub: string) {
+export async function loadProfileFocalData(pubkeyOrNpub: string, includeRecentNotes = true) {
   const errors: string[] = [];
   let summary: Awaited<ReturnType<typeof getProfileSummary>> | null = null;
   let profileEnrichment: Awaited<ReturnType<typeof getProfile>> | null = null;
   let summaryNotFound = false;
 
   try {
-    summary = await getProfileSummaryCached(pubkeyOrNpub);
+    summary = await getProfileSummaryCached(pubkeyOrNpub, includeRecentNotes);
   } catch (error) {
     if (isNotFoundReason(error)) {
       summaryNotFound = true;

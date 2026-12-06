@@ -161,7 +161,7 @@ Create the token at `https://dash.cloudflare.com/profile/api-tokens` as an **acc
 
 Do not grant every account. Do not put the token in the repository. Zone, Workers Routes, Write is required only if a later deploy adds or changes a route. The checked-in `wrangler.jsonc` has no routes.
 
-Production is deployed by Cloudflare Workers Builds on every push to `main`. The GitHub check is `Workers Builds: nostrmash-web`. The Actions `deploy` job also deploys when `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set on the `production` environment. Without those secrets it skips Wrangler and says so. `prod-validate` then checks `https://nostrmash.com`. A green quality job alone does not mean production was deployed.
+GitHub Actions deploys `main` to production once quality, the Cloudflare build, and the browser tests pass. The deploy job requires the production environment credentials above. After deployment, `prod-validate` checks `https://nostrmash.com`. Cloudflare Workers Builds runs branch previews with `npx wrangler preview`. Set its production deploy command to `npx wrangler deploy --dry-run` so only GitHub Actions promotes traffic.
 
 ## Contributing
 

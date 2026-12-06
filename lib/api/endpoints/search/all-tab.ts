@@ -151,17 +151,19 @@ async function mergeAllTabResults(args: {
     directNoteResult.status === "fulfilled" && directNoteResult.value
       ? [directNoteResult.value]
       : [];
-  const notes = await withSearchEngagementCounts(
-    Array.from(
-      new Map(
-        [
-          ...(notesFromNotesSurface.length > 0 ? notesFromNotesSurface : notesFromSearch),
-          ...directNoteMatch,
-        ].map((note) => [note.id, note])
-      ).values()
-    ),
-    cacheClass
+  const matchedNotes = Array.from(
+    new Map(
+      [
+        ...(notesFromNotesSurface.length > 0 ? notesFromNotesSurface : notesFromSearch),
+        ...directNoteMatch,
+      ].map((note) => [note.id, note])
+    ).values()
   );
+  // Hashtag and relay tabs use the row totals but never show note counters.
+  const notes =
+    query.tab === "hashtags" || query.tab === "relays"
+      ? matchedNotes
+      : await withSearchEngagementCounts(matchedNotes, cacheClass);
 
   const profilesFromSearch =
     searchResult.status === "fulfilled" ? normalizeProfiles(searchResult.value.profiles) : [];

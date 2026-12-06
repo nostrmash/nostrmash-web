@@ -22,7 +22,9 @@ vi.mock("@/lib/api/endpoints", () => ({
   getThreadActivity: vi.fn(),
 }));
 
-vi.mock("@/lib/api/profile-hydration", () => ({
+vi.mock("@/lib/api/profile-hydration", async (importOriginal) => ({
+  ...((await importOriginal()) as Record<string, unknown>),
+  fetchEventsById: vi.fn(async () => ({})),
   fetchProfilesByPubkey: vi.fn(async () => ({})),
   listHydratablePubkeys: vi.fn((pubkeys: string[]) => pubkeys),
 }));
@@ -40,7 +42,12 @@ import {
   getThreadActivity,
   getThreadSummary,
 } from "@/lib/api/endpoints";
-import { loadNoteComments, loadNotePageData } from "@/lib/notes/load-note-page-data";
+import { fetchEventsById, fetchProfilesByPubkey } from "@/lib/api/profile-hydration";
+import {
+  loadNoteFocalData,
+  loadNoteComments,
+  loadNotePageData,
+} from "@/lib/notes/load-note-page-data";
 
 const mocked = {
   getNoteSummary: vi.mocked(getNoteSummary),
@@ -103,6 +110,23 @@ describe("loadNotePageData", () => {
     expect(mocked.getEvent).not.toHaveBeenCalled();
     expect(mocked.getEventSeenOn).not.toHaveBeenCalled();
     expect(mocked.getEventCounts).toHaveBeenCalledWith(eventId, "shortTtl");
+  });
+
+  it("uses a matching complete summary author and hydrates sparse metadata", async () => {
+    const id = "a".repeat(64),
+      pubkey = "b".repeat(64);
+    const note = { id, pubkey, kind: 1, created_at: 10, content: "hello" };
+    const author = { pubkey, display_name: "Ada", picture: "https://images.example/ada" };
+    mocked.getNoteSummary.mockResolvedValue({ note, author: { profile: author } });
+    expect((await loadNoteFocalData(id)).resolvedAuthor).toEqual(author);
+    expect(fetchProfilesByPubkey).not.toHaveBeenCalled();
+    mocked.getNoteSummary.mockResolvedValue({
+      note,
+      author: { profile: { pubkey, display_name: "Ada" } },
+    });
+    vi.mocked(fetchProfilesByPubkey).mockResolvedValueOnce({ [pubkey]: author });
+    expect((await loadNoteFocalData(id)).resolvedAuthor?.picture).toBe(author.picture);
+    expect(fetchProfilesByPubkey).toHaveBeenCalledWith([pubkey], "shortTtl");
   });
 
   it("skips the counts request when the summary already includes a reaction breakdown", async () => {
@@ -179,6 +203,46 @@ describe("loadNoteComments", () => {
     expect(page.comments[0]?.reaction_count).toBe(4);
     expect(page.comments[0]?.zap_count).toBe(1);
     expect(mocked.getEventCounts).toHaveBeenCalledWith(commentId, "shortTtl");
+  });
+
+  it("batches missing comment counters and retains the detailed reaction fallback", async () => {
+    const comments = ["c", "d"].map((k) => ({
+      id: k.repeat(64),
+      pubkey: "b".repeat(64),
+      kind: 1111,
+      content: "hi",
+      created_at: 1,
+    }));
+    mocked.getEventComments.mockResolvedValue({ comments });
+    vi.mocked(fetchEventsById).mockResolvedValueOnce(
+      Object.fromEntries(
+        comments.map((comment, i) => [
+          comment.id,
+          {
+            ...comment,
+            reply_count: 3,
+            reaction_count: i,
+            zap_count: 0,
+            repost_count: 0,
+            zap_msats: 0,
+          },
+        ])
+      )
+    );
+    mocked.getEventCounts.mockResolvedValueOnce({
+      reaction_count: 1,
+      reply_count: 3,
+      reaction_breakdown: [{ content: "+", count: 1 }],
+    });
+    const data = await loadNoteComments("a".repeat(64));
+    expect(fetchEventsById).toHaveBeenCalledWith(
+      comments.map((c) => c.id),
+      "shortTtl"
+    );
+    expect(mocked.getEventCounts).toHaveBeenCalledTimes(1);
+    expect(mocked.getEventCounts).toHaveBeenCalledWith(comments[1]?.id, "shortTtl");
+    expect(data.comments.map((c) => c.reply_count)).toEqual([3, 3]);
+    expect(data.comments[1]?.reaction_breakdown).toEqual([{ content: "+", count: 1 }]);
   });
 
   it("keeps counters already attached to a comment", async () => {
