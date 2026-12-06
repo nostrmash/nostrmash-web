@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/caching/note-section-error", () => ({ notePublicSectionError: vi.fn() }));
+import { notePublicSectionError } from "@/lib/caching/note-section-error";
+
 vi.mock("react", async () => {
   const actual = await vi.importActual("react");
   return {
@@ -133,6 +136,30 @@ describe("loadNotePageData", () => {
     expect(second.repliesNextCursor).toBeUndefined();
     expect(mocked.getEventAncestors).not.toHaveBeenCalled();
     expect(mocked.getEventReplies).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks a contradictory empty bundle and prevents caching a failed reply read", async () => {
+    const id = "a".repeat(64);
+    mocked.getThread.mockResolvedValue({
+      ancestors: [],
+      missing_ancestor_ids: [],
+      replies: [],
+      next_cursor: undefined,
+    });
+    await loadNoteThreadData(id, {}, 0);
+    expect(mocked.getEventReplies).not.toHaveBeenCalled();
+    mocked.getEventReplies.mockResolvedValueOnce({
+      replies: [{ id: "found" }],
+      next_cursor: "more",
+    });
+    const recovered = await loadNoteThreadData(id, {}, 63);
+    expect(recovered.replies.map((r) => r.id)).toEqual(["found"]);
+    expect(recovered.repliesNextCursor).toBe("more");
+    expect(notePublicSectionError).not.toHaveBeenCalled();
+    mocked.getEventReplies.mockRejectedValueOnce(new Error("API 429"));
+    const partial = await loadNoteThreadData(id, {}, 63);
+    expect(partial.repliesReadFailed).toBe(true);
+    expect(notePublicSectionError).toHaveBeenCalledOnce();
   });
 
   it("uses a matching complete summary author and hydrates sparse metadata", async () => {
