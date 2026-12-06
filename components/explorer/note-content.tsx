@@ -381,7 +381,25 @@ export function NoteContent({
   }
   const children = [];
   for (const [index, token] of tokens.entries()) {
-    if (clampedPreview && remaining <= 0) break;
+    if (clampedPreview && remaining <= 0) {
+      // WebKit can paint the final inline link beside the line-clamp ellipsis.
+      // Keep that node (and any space after it), even when the middle is omitted.
+      let trailingSpace = false;
+      for (let end = tokens.length - 1; end >= index; end--) {
+        const last = tokens[end]!;
+        const text = last.type === "text" ? takePreviewText(last.value, 32)[0] : undefined;
+        const node = renderToken(last, end, text);
+        if (node == null) continue;
+        if (text !== undefined && !text.trim()) {
+          trailingSpace = true;
+          continue;
+        }
+        children.push(" ", node);
+        break;
+      }
+      if (trailingSpace) children.push(" ");
+      break;
+    }
     let previewText: string | undefined;
     if (clampedPreview && token.type === "text") {
       [previewText, remaining] = takePreviewText(token.value, remaining);

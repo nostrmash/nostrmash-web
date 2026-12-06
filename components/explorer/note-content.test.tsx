@@ -21,7 +21,7 @@ describe("NoteContent", () => {
       "href",
       "/hashtags/visible"
     );
-    expect(screen.queryByRole("link", { name: "#last" })).toBeNull();
+    expect(screen.getByRole("link", { name: "#last" })).toHaveAttribute("href", "/hashtags/last");
     expect(view.container.querySelectorAll('a[href="/hashtags/topic"]').length).toBeLessThan(110);
     view.rerender(<NoteBody content={text} />);
     expect(view.container.querySelectorAll('a[href="/hashtags/topic"]')).toHaveLength(800);
