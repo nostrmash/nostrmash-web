@@ -1385,9 +1385,7 @@ test.describe("Go API integration", () => {
           await page.getByText("Previous relay list", { exact: true }).click();
           await page.getByRole("button", { name: "Review previous relay list" }).click();
           await page.getByRole("button", { name: "Validate draft" }).click();
-          await expect(
-            page.getByRole("heading", { name: /Review (post relays|relay changes)/ })
-          ).toBeVisible();
+          await expect(page.getByText("Your signer will approve one relay list.")).toBeVisible();
           expect(optimizerRequests.at(-1)?.desired_relays?.public_outbox).toEqual([
             "wss://out.example",
           ]);
