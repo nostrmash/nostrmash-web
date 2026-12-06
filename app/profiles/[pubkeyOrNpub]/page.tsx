@@ -529,7 +529,10 @@ export default async function ProfilePage({
                 {heroDisplayName}
               </h1>
               <Suspense fallback={null}>
-                <ProfileStatusChip pubkey={pubkeyHex ?? lookupKey} />
+                <ProfileStatusChip
+                  pubkey={pubkeyHex ?? lookupKey}
+                  initial={summary?.display?.status}
+                />
               </Suspense>
               {showHeroHandle && heroHandle ? (
                 <p className="text-ink-muted truncate text-sm sm:text-base" title={heroHandleRaw}>
@@ -591,7 +594,10 @@ export default async function ProfilePage({
                 className="pt-1"
               />
               <Suspense fallback={null}>
-                <ProfileBadgesRow pubkey={pubkeyHex ?? lookupKey} />
+                <ProfileBadgesRow
+                  pubkey={pubkeyHex ?? lookupKey}
+                  initial={summary?.display?.badges}
+                />
               </Suspense>
             </div>
           </div>
@@ -715,10 +721,16 @@ export default async function ProfilePage({
       </section>
 
       <Suspense fallback={null}>
-        <ProfileIdentitySection pubkey={pubkeyHex ?? lookupKey} />
+        <ProfileIdentitySection
+          pubkey={pubkeyHex ?? lookupKey}
+          initial={summary?.display?.identity}
+        />
       </Suspense>
       <Suspense fallback={null}>
-        <ProfileEngagementSection pubkey={pubkeyHex ?? lookupKey} />
+        <ProfileEngagementSection
+          pubkey={pubkeyHex ?? lookupKey}
+          initial={summary?.display?.engagement}
+        />
       </Suspense>
       <Suspense fallback={null}>
         <ProfileInsights pubkey={pubkeyHex ?? lookupKey} />

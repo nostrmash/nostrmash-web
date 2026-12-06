@@ -53,7 +53,7 @@ import type { EventRecord, PinItem, Profile } from "@/lib/types/api";
 
 export const getProfileSummaryCached = cache(
   async (pubkeyOrNpub: string, includeRecentNotes: boolean) =>
-    getProfileSummary(pubkeyOrNpub, "shortTtl", includeRecentNotes)
+    getProfileSummary(pubkeyOrNpub, "shortTtl", includeRecentNotes, true)
 );
 
 function hasIdentityMetadata(profile: Profile | null | undefined): boolean {

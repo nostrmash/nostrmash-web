@@ -8,6 +8,7 @@ import nextWorker, {
 import {
   applyPublicEdgeCache,
   isNoteOrProfileFlight,
+  sampleDocumentCache,
   respondWithPublicEdgeCache,
 } from "../lib/caching/public-edge-cache";
 import { videoFrameCacheResponse } from "../lib/caching/video-frame-cache";
@@ -27,10 +28,15 @@ const worker = {
     // Let Next handle these navigation responses with their original headers
     // and Vary. The shared document cache strips router headers, which makes
     // Next redirect to a hash that the browser's router cannot reuse.
-    if (isNoteOrProfileFlight(request, url.pathname)) return nextWorker.fetch(request, env, ctx);
+    const report = sampleDocumentCache(request, url);
+    if (isNoteOrProfileFlight(request, url.pathname)) {
+      report?.("bypass_flight");
+      return nextWorker.fetch(request, env, ctx);
+    }
 
     const cached = await respondWithPublicEdgeCache({
       request,
+      report,
       cache: documentCache(),
       cacheVersion: env.CF_VERSION_METADATA?.id,
       origin: (originRequest) => nextWorker.fetch(originRequest, env, ctx),

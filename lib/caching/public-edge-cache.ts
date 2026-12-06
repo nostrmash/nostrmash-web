@@ -1,3 +1,5 @@
+import { parseProfileActivityTab } from "@/lib/profile/activity-tabs";
+import { isSearchTab } from "@/lib/search-params/search";
 import {
   DISCOVERY_30D_HIDDEN_COOKIE,
   DISCOVERY_LAST_WINDOW_COOKIE,
@@ -39,6 +41,36 @@ const SHARED_EXACT_PATHS = new Set([
 ]);
 
 const ENTITY_PREFIXES = ["/notes/", "/profiles/", "/hashtags/", "/domains/", "/relays/"];
+
+type CacheOutcome =
+  | "hit"
+  | "miss_stored"
+  | "miss_partial"
+  | "miss_oversize"
+  | "miss_uncacheable"
+  | "bypass_personal"
+  | "bypass_flight"
+  | "unavailable"
+  | "error";
+type ReportOutcome = (outcome: CacheOutcome) => void;
+
+export function sampleDocumentCache(request: Request, url: URL): ReportOutcome | undefined {
+  if (request.method !== "GET" || Math.random() >= 0.01 || !cacheControlFor(url.pathname)) return;
+  const route =
+    ENTITY_PREFIXES.find((prefix) => url.pathname.startsWith(prefix))?.slice(1, -1) ??
+    (url.pathname === "/search" ? "search" : "shared");
+  const rawTab = url.searchParams.get("tab") ?? undefined;
+  const tab =
+    route === "profiles"
+      ? parseProfileActivityTab(rawTab ?? url.searchParams.get("activity") ?? undefined)
+      : route === "search"
+        ? isSearchTab(rawTab)
+          ? rawTab
+          : "all"
+        : undefined;
+  const mode = request.headers.get("rsc") === "1" ? "rsc" : "html";
+  return (outcome) => console.log({ message: "document_cache", route, tab, mode, outcome });
+}
 
 /** Browser and edge share 60s. A longer edge TTL would outlive the page data. */
 export const PUBLIC_EDGE_CACHE_CONTROL = "public, max-age=60, s-maxage=60";
@@ -293,10 +325,11 @@ export async function respondWithPublicEdgeCache(input: {
   cache: DocumentCache | null;
   origin: (request: Request) => Promise<Response>;
   waitUntil: (promise: Promise<unknown>) => void;
+  report?: ReportOutcome;
   maxCacheBytes?: number;
   cacheVersion?: string;
 }): Promise<Response | null> {
-  const { request, cache, origin, waitUntil, cacheVersion } = input;
+  const { request, cache, origin, waitUntil, cacheVersion, report } = input;
   if (request.method !== "GET") return null;
   const url = new URL(request.url);
   if (url.pathname === "/video-frame") return null;
@@ -306,6 +339,7 @@ export async function respondWithPublicEdgeCache(input: {
     wouldRedirectPersonalized(url, cookieHeader) ||
     wouldRedirectDiscoveryWindow(url, cookieHeader)
   ) {
+    report?.("bypass_personal");
     return null;
   }
 
@@ -313,7 +347,10 @@ export async function respondWithPublicEdgeCache(input: {
   if (cache) {
     try {
       const hit = await cache.match(key);
-      if (hit) return hit;
+      if (hit) {
+        report?.("hit");
+        return hit;
+      }
     } catch {
       // The page still renders. A cache read is not required to answer.
     }
@@ -325,11 +362,21 @@ export async function respondWithPublicEdgeCache(input: {
     originResponse = await origin(originRequest(request, requestId));
   } catch (error) {
     takeSectionError(requestId);
+    report?.("error");
     throw error;
   }
 
   const prepared = applyPublicEdgeCache(url, originResponse);
-  if (!cache || !isStoredDocument(prepared)) return prepared;
+  if (!cache || !isStoredDocument(prepared)) {
+    report?.(
+      !cache
+        ? "unavailable"
+        : originResponse.headers.get(SECTION_ERROR_RESPONSE_HEADER) === "1"
+          ? "miss_partial"
+          : "miss_uncacheable"
+    );
+    return prepared;
+  }
 
   const maxCacheBytes = input.maxCacheBytes ?? DEFAULT_MAX_CACHE_BYTES;
   const entity = prepared.headers.get("Cache-Control") === ENTITY_EDGE_CACHE_CONTROL;
@@ -337,10 +384,19 @@ export async function respondWithPublicEdgeCache(input: {
   if (entity) clientHeaders.set("Cache-Control", LIVE_ENTITY_CACHE_CONTROL);
 
   const remember = (bytes: ArrayBuffer | null) =>
-    storeIfClean(cache, key, prepared.headers, prepared.statusText, bytes, requestId, entity);
+    storeIfClean(
+      cache,
+      key,
+      prepared.headers,
+      prepared.statusText,
+      bytes,
+      requestId,
+      entity,
+      report
+    );
 
   if (!prepared.body) {
-    waitUntil(remember(new ArrayBuffer(0)).catch(() => undefined));
+    waitUntil(remember(new ArrayBuffer(0)).catch(() => report?.("error")));
     return new Response(null, {
       status: prepared.status,
       statusText: prepared.statusText,
@@ -376,6 +432,7 @@ export async function respondWithPublicEdgeCache(input: {
     cacheWrite.catch(() => {
       chunks = null;
       takeSectionError(requestId);
+      report?.("error");
     })
   );
 
@@ -393,9 +450,14 @@ async function storeIfClean(
   statusText: string,
   bytes: ArrayBuffer | null,
   requestId: string,
-  entity: boolean
+  entity: boolean,
+  report?: ReportOutcome
 ): Promise<void> {
   const failed = takeSectionError(requestId);
-  if (!bytes || (entity && failed)) return;
+  if (!bytes || (entity && failed)) {
+    report?.(entity && failed ? "miss_partial" : "miss_oversize");
+    return;
+  }
   await storeDocument(cache, key, headers, statusText, bytes);
+  report?.("miss_stored");
 }

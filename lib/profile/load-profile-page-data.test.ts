@@ -101,7 +101,7 @@ describe("loadProfilePageData", () => {
   ] as const)("selects the summary projection for %o", async (params, includeNotes) => {
     const key = "a".repeat(64);
     await getProfileSummaryCached(key, selectedProfileTab(params) === "notes");
-    expect(mocked.getProfileSummary).toHaveBeenCalledWith(key, "shortTtl", includeNotes);
+    expect(mocked.getProfileSummary).toHaveBeenCalledWith(key, "shortTtl", includeNotes, true);
   });
 
   it("loads summary notes on the default activity tab without enrichment when identity exists", async () => {

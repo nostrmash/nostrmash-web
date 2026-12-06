@@ -119,14 +119,21 @@ export async function getProfilesBatch(pubkeys: string[], cacheClass: CacheClass
 export async function getProfileSummary(
   pubkey: string,
   cacheClass: CacheClass = "shortTtl",
-  includeRecentNotes = true
+  includeRecentNotes = true,
+  includeDisplay = false
 ) {
   return withPubkeyCandidates(
     pubkey,
     async (candidate) => {
       const response = await fetchApiJson<ProfileSummaryApiResponse>(
         nativeApiV1Routes.profileSummaryByPubkey(candidate),
-        { cacheClass, query: includeRecentNotes ? undefined : { include_recent_notes: "false" } }
+        {
+          cacheClass,
+          query: {
+            ...(includeRecentNotes ? {} : { include_recent_notes: "false" }),
+            ...(includeDisplay ? { include_display: "true" } : {}),
+          },
+        }
       );
       return normalizeProfileSummaryResponse(response);
     },

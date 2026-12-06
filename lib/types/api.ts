@@ -1,3 +1,4 @@
+import type { ProfileStatusResponse, ProfileBadgesResponse } from "./surfaces";
 import type { GeneratedBatchEventsResponse } from "@/lib/types/generated";
 
 export type Consistency = "strong" | "eventual";
@@ -598,6 +599,12 @@ export interface NoteSummaryResponse extends NativeApiSemantics {
 }
 
 export interface ProfileSummaryResponse extends NativeApiSemantics {
+  display?: {
+    status?: ProfileStatusResponse;
+    badges?: ProfileBadgesResponse;
+    identity?: ProfileIdentity | null;
+    engagement?: AuthorAnalyticsSummary;
+  };
   pubkey?: string;
   profile?: Profile;
   stats?: ProfileStats;

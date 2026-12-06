@@ -1,3 +1,8 @@
+import { normalizeProfileStatus, normalizeProfileBadges } from "@/lib/api/normalize/surfaces";
+import {
+  normalizeAuthorAnalyticsSummary,
+  normalizeProfileIdentity,
+} from "@/lib/api/normalize/ecosystem";
 import type {
   AuthorEventsResponse,
   AuthorReactionRecord,
@@ -166,6 +171,7 @@ export function normalizeProfileSummaryResponse(value: unknown): ProfileSummaryR
   const record = asRecord(value) ?? {};
   // The summary envelope also contains whole feeds. Avatars receive the
   // nested profile as a client prop, so keep those feeds on the summary only.
+  const display = asRecord(record.display);
   const profileRecord = { ...record };
   for (const key of [
     "recent_notes",
@@ -174,6 +180,7 @@ export function normalizeProfileSummaryResponse(value: unknown): ProfileSummaryR
     "related_discovery",
     "hero",
     "identity_details",
+    "display",
     "stats",
     "trust_summary",
   ]) {
@@ -202,6 +209,27 @@ export function normalizeProfileSummaryResponse(value: unknown): ProfileSummaryR
     pubkey: asString(record.pubkey) ?? profile?.pubkey,
     profile: profile ?? undefined,
     stats,
+    display: display
+      ? {
+          status: Array.isArray(asRecord(display.status)?.statuses)
+            ? normalizeProfileStatus(display.status)
+            : undefined,
+          badges:
+            Array.isArray(asRecord(display.badges)?.awards) &&
+            Array.isArray(asRecord(display.badges)?.accepted)
+              ? normalizeProfileBadges(display.badges)
+              : undefined,
+          identity:
+            display.identity === null
+              ? null
+              : asRecord(display.identity)
+                ? normalizeProfileIdentity(display.identity)
+                : undefined,
+          engagement: Array.isArray(asRecord(display.engagement)?.windows)
+            ? normalizeAuthorAnalyticsSummary(display.engagement)
+            : undefined,
+        }
+      : undefined,
     trust_summary: trustSummary,
     metadata_event_id: asString(record.metadata_event_id),
     metadata_created_at: asNumber(record.metadata_created_at),
