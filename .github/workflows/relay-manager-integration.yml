@@ -34,7 +34,7 @@ jobs:
           ref: ${{ steps.backend.outputs.sha }}
           path: relay-backend
           persist-credentials: false
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: relay-backend/go.mod
           cache-dependency-path: relay-backend/go.sum
