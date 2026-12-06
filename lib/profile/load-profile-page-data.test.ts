@@ -49,7 +49,12 @@ import {
   getUserMutedBy,
   getUserPins,
 } from "@/lib/api/endpoints";
-import { loadProfileActivityData, loadProfilePageData } from "@/lib/profile/load-profile-page-data";
+import {
+  getProfileSummaryCached,
+  selectedProfileTab,
+  loadProfileActivityData,
+  loadProfilePageData,
+} from "@/lib/profile/load-profile-page-data";
 
 const mocked = {
   getProfileSummary: vi.mocked(getProfileSummary),
@@ -85,6 +90,18 @@ describe("loadProfilePageData", () => {
     mocked.getUserMuteList.mockResolvedValue({ profiles: [] });
     mocked.getUserMutedBy.mockResolvedValue({ profiles: [] });
     mocked.getRelatedProfiles.mockResolvedValue({ related_profiles: [] });
+  });
+
+  it.each([
+    [{}, true],
+    [{ tab: "invalid" }, true],
+    [{ activity: "replies" }, false],
+    [{ tab: "notes", activity: "graph" }, true],
+    [{ tab: "graph", notes_cursor: "older" }, false],
+  ] as const)("selects the summary projection for %o", async (params, includeNotes) => {
+    const key = "a".repeat(64);
+    await getProfileSummaryCached(key, selectedProfileTab(params) === "notes");
+    expect(mocked.getProfileSummary).toHaveBeenCalledWith(key, "shortTtl", includeNotes);
   });
 
   it("loads summary notes on the default activity tab without enrichment when identity exists", async () => {

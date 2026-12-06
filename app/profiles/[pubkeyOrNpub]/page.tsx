@@ -46,6 +46,7 @@ import { formatNip05, formatUnixDate } from "@/lib/profile/hero-signals";
 import {
   getProfileSummaryCached,
   loadProfileFocalData,
+  selectedProfileTab,
 } from "@/lib/profile/load-profile-page-data";
 import { isValidPubkeyOrNpubParam, resolvePubkeyParam } from "@/lib/routing/params";
 import { absoluteUrl, buildEntityMetadata } from "@/lib/seo/metadata";
@@ -292,7 +293,13 @@ function presentIdentityDetails(rows: IdentityDetailRow[]): IdentityDetailRow[] 
   return result;
 }
 
-export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: SearchParams;
+}): Promise<Metadata> {
   const { pubkeyOrNpub } = await params;
   if (!isValidPubkeyOrNpubParam(pubkeyOrNpub)) {
     return {
@@ -302,7 +309,10 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   }
   const resolved = resolvePubkeyParam(pubkeyOrNpub) ?? pubkeyOrNpub;
   try {
-    const summary = await getProfileSummaryCached(pubkeyOrNpub);
+    const summary = await getProfileSummaryCached(
+      pubkeyOrNpub,
+      selectedProfileTab(await searchParams) === "notes"
+    );
     const profile = summary.profile ?? (summary as unknown as Profile);
     const label =
       profile.display_name ?? profile.name ?? profile.npub ?? profile.pubkey ?? pubkeyOrNpub;
@@ -361,7 +371,10 @@ export default async function ProfilePage({
     summary,
     summaryRecord,
     notFound: profileNotFound,
-  } = await loadProfileFocalData(pubkeyOrNpub);
+  } = await loadProfileFocalData(
+    pubkeyOrNpub,
+    selectedProfileTab(resolvedSearchParams) === "notes"
+  );
   if (profileNotFound) {
     // Before any Suspense boundary, so the response is a real 404.
     notFound();

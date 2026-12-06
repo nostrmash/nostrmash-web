@@ -17,7 +17,13 @@ import {
   getThread,
 } from "@/lib/api/endpoints";
 import { extractNativeApiSemantics } from "@/lib/api/normalize";
-import { fetchProfilesByPubkey, listHydratablePubkeys } from "@/lib/api/profile-hydration";
+import {
+  fetchEventsById,
+  fetchProfilesByPubkey,
+  hasProfilePicture,
+  listHydratablePubkeys,
+  mergeHydratedProfile,
+} from "@/lib/api/profile-hydration";
 import { summarizeLoadErrors, toUserFacingErrorMessage } from "@/lib/errors/user-message";
 import { readReactionBreakdown } from "@/lib/notes/reaction-breakdown";
 import { resolveContentReferences } from "@/lib/notes/resolve-content-refs";
@@ -109,21 +115,28 @@ export async function loadNoteFocalData(eventId: string) {
       : undefined;
 
   const focal = noteSummary?.note ?? eventPayload?.event;
-  let authorsByPubkey: Record<string, Profile> = {};
-  try {
-    authorsByPubkey = await fetchProfilesByPubkey(
-      listHydratablePubkeys(
-        [focal?.pubkey, authorProfileFromSummary?.pubkey].filter(
-          (value): value is string => typeof value === "string" && value.length > 0
-        )
-      ),
-      "shortTtl"
-    );
-  } catch {
-    authorsByPubkey = {};
+  const summaryAuthorKey = authorProfileFromSummary?.pubkey?.toLowerCase();
+  const focalKey = focal?.pubkey?.toLowerCase();
+  const authorsByPubkey: Record<string, Profile> = {};
+  if (summaryAuthorKey && authorProfileFromSummary) {
+    authorsByPubkey[summaryAuthorKey] = authorProfileFromSummary;
   }
-  if (authorProfileFromSummary?.pubkey) {
-    authorsByPubkey[authorProfileFromSummary.pubkey.toLowerCase()] = authorProfileFromSummary;
+  if (
+    focalKey &&
+    (focalKey !== summaryAuthorKey ||
+      !(authorProfileFromSummary?.name?.trim() || authorProfileFromSummary?.display_name?.trim()) ||
+      !hasProfilePicture(authorProfileFromSummary))
+  ) {
+    const hydrated = await fetchProfilesByPubkey([focalKey], "shortTtl").catch(
+      () => ({}) as Record<string, Profile>
+    );
+    const author = hydrated[focalKey];
+    if (author) {
+      authorsByPubkey[focalKey] =
+        focalKey === summaryAuthorKey && authorProfileFromSummary
+          ? mergeHydratedProfile(authorProfileFromSummary, author)
+          : author;
+    }
   }
 
   const contentResolution = await resolveContentReferences(focal ? [focal] : []).catch(() => ({
@@ -280,22 +293,24 @@ async function attachCommentCounts(comments: EventRecord[]): Promise<EventRecord
       typeof comment.reply_count !== "number"
   );
   if (missing.length === 0) return [...comments];
-  const loaded = await Promise.all(
-    missing.map(async (comment) => {
-      const id = comment.id as string;
+  const ids = [...new Set(missing.map((comment) => comment.id.toLowerCase()))];
+  // Current comment responses already include counts. Older responses can use
+  // the batch events endpoint, retaining the detailed reaction fallback.
+  const batched = ids.length > 1 ? await fetchEventsById(ids, "shortTtl") : {};
+  const byId = new Map<string, EventRecord | Awaited<ReturnType<typeof getEventCounts>>>();
+  await Promise.all(
+    ids.map(async (id) => {
+      const event = batched[id];
+      if (event && typeof event.reply_count === "number") {
+        byId.set(id, event);
+        if (event.reaction_count === 0 || readReactionBreakdown(event).length > 0) return;
+      }
       try {
-        const counts = await getEventCounts(id, "shortTtl");
-        return [id.toLowerCase(), counts] as const;
+        byId.set(id, await getEventCounts(id, "shortTtl"));
       } catch {
-        return null;
+        // Keep any counts already supplied by the batch.
       }
     })
-  );
-  const byId = new Map(
-    loaded.filter(
-      (entry): entry is readonly [string, Awaited<ReturnType<typeof getEventCounts>>] =>
-        entry !== null
-    )
   );
   if (byId.size === 0) return [...comments];
   return comments.map((comment) => {
