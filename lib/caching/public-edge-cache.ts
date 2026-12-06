@@ -217,9 +217,14 @@ export function applyPublicEdgeCache(url: URL, response: Response): Response {
 }
 
 /** Cache key for one document variant. The state tree is intentionally absent. */
-export function documentCacheRequest(request: Request): Request {
+export function documentCacheRequest(request: Request, cacheVersion?: string): Request {
   const url = new URL(request.url);
   url.hash = "";
+  // Hashtag notes HTML and RSC carry the pagination action for the Worker
+  // that rendered them. A new build must render its own action reference.
+  if (cacheVersion && /^\/hashtags\/[^/]+\/notes\/?$/.test(url.pathname)) {
+    url.searchParams.set("__nm_worker_version", cacheVersion);
+  }
   url.searchParams.set("__nm_rsc", request.headers.get("rsc") ?? "");
   url.searchParams.set("__nm_prefetch", request.headers.get("next-router-prefetch") ?? "");
   const nextUrl = request.headers.get("next-url");
@@ -277,8 +282,9 @@ export async function respondWithPublicEdgeCache(input: {
   origin: (request: Request) => Promise<Response>;
   waitUntil: (promise: Promise<unknown>) => void;
   maxCacheBytes?: number;
+  cacheVersion?: string;
 }): Promise<Response | null> {
-  const { request, cache, origin, waitUntil } = input;
+  const { request, cache, origin, waitUntil, cacheVersion } = input;
   if (request.method !== "GET") return null;
   const url = new URL(request.url);
   if (url.pathname === "/video-frame") return null;
@@ -291,7 +297,7 @@ export async function respondWithPublicEdgeCache(input: {
     return null;
   }
 
-  const key = documentCacheRequest(request);
+  const key = documentCacheRequest(request, cacheVersion);
   if (cache) {
     try {
       const hit = await cache.match(key);

@@ -10,16 +10,19 @@ import { videoFrameCacheResponse } from "../lib/caching/video-frame-cache";
 
 export { BucketCachePurge, DOQueueHandler, DOShardedTagCache };
 
+type WorkerEnv = { CF_VERSION_METADATA?: { id: string } };
+
 function documentCache(): Cache | null {
   const store = globalThis.caches as CacheStorage & { default?: Cache };
   return store?.default ?? null;
 }
 
 const worker = {
-  async fetch(request: Request, env: unknown, ctx: Parameters<typeof nextWorker.fetch>[2]) {
+  async fetch(request: Request, env: WorkerEnv, ctx: Parameters<typeof nextWorker.fetch>[2]) {
     const cached = await respondWithPublicEdgeCache({
       request,
       cache: documentCache(),
+      cacheVersion: env.CF_VERSION_METADATA?.id,
       origin: (originRequest) => nextWorker.fetch(originRequest, env, ctx),
       waitUntil: (promise) => {
         ctx.waitUntil(promise);
