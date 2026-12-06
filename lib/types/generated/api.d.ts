@@ -1123,6 +1123,79 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/authors/{pubkey}/analytics/insights": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Display sections for a public author's 30-day profile insights */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          pubkey: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Hourly and weekday posting patterns, up to eight topics and three ranked notes, current note count and change from the preceding 30 days, and media mix. Unavailable optional sections are null and set partial to true. A successful empty list contains zero items. */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              pubkey: string;
+              /** @enum {string} */
+              window: "30d";
+              by_hour: {
+                hour_of_day: number;
+                post_count: number;
+              }[];
+              by_day: {
+                day_of_week: number;
+                post_count: number;
+              }[];
+              topics:
+                | {
+                    hashtag: string;
+                    usage_count: number;
+                  }[]
+                | null;
+              top_notes:
+                | {
+                    event_id: string;
+                    content: string;
+                  }[]
+                | null;
+              note_count: number | null;
+              note_count_delta: number | null;
+              media_mix: {
+                text_only_count?: number;
+                with_article_count?: number;
+                with_image_count?: number;
+                with_video_count?: number;
+              } | null;
+              partial: boolean;
+            };
+          };
+        };
+        400: components["responses"]["Error"];
+        500: components["responses"]["Error"];
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/authors/{pubkey}/analytics/posting-patterns": {
     parameters: {
       query?: never;

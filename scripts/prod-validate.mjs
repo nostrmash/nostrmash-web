@@ -24,6 +24,9 @@ const MAX_ATTEMPTS = relayFlowOnly ? 1 : 5;
 const RETRYABLE = new Set([429, 502, 503, 504]);
 
 const failures = [];
+const challenges = [];
+
+class EdgeChallenge extends Error {}
 
 function requestHeaders(url) {
   const headers = {
@@ -49,6 +52,11 @@ async function fetchWithRetry(url, init = {}) {
       redirect: "manual",
       signal: AbortSignal.timeout(30_000),
     });
+    if (response.headers.get("cf-mitigated") === "challenge") {
+      const ray = response.headers.get("cf-ray") || "unavailable";
+      await response.body?.cancel();
+      throw new EdgeChallenge(`HTTP ${response.status} at ${new URL(url).pathname}, Ray ${ray}`);
+    }
     if (response.ok || !RETRYABLE.has(response.status) || attempt === MAX_ATTEMPTS) {
       return response;
     }
@@ -75,6 +83,11 @@ async function check(name, fn) {
     console.log(`PASS  ${name} (${elapsed()})`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    if (error instanceof EdgeChallenge) {
+      challenges.push(name);
+      console.warn(`EDGE CHALLENGE  ${name} (${elapsed()}): ${message}`);
+      return;
+    }
     failures.push(`${name}: ${message}`);
     console.error(`FAIL  ${name} (${elapsed()}): ${message}`);
   }
@@ -243,7 +256,7 @@ await checkSite("trending notes RSS", async () => {
 await checkSite("oEmbed", async () => {
   const noteUrl = `${baseUrl}/notes/${"a".repeat(64)}`;
   const response = await fetchWithRetry(`${baseUrl}/api/oembed?url=${encodeURIComponent(noteUrl)}`);
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) throw new Error(await describeFailure(response));
   const json = await response.json();
   if (json.type !== "rich") throw new Error(`unexpected type ${json.type}`);
   if (!String(json.html).includes("/embed/notes/")) throw new Error("missing embed iframe");
@@ -262,7 +275,7 @@ await checkSite("home OG + JSON-LD", async () => {
 
 await checkSite("default opengraph-image", async () => {
   const response = await fetchWithRetry(`${baseUrl}/opengraph-image`);
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) throw new Error(await describeFailure(response));
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("image/")) {
     throw new Error(`expected image/*, got ${contentType}`);
@@ -271,6 +284,7 @@ await checkSite("default opengraph-image", async () => {
 
 await checkSite("CSP nonce on home", async () => {
   const response = await fetchWithRetry(`${baseUrl}/`);
+  if (!response.ok) throw new Error(await describeFailure(response));
   const csp = response.headers.get("content-security-policy") ?? "";
   if (!/script-src[^;]*'nonce-/.test(csp)) throw new Error("missing script nonce");
   if (/script-src[^;]*'unsafe-inline'/.test(csp)) {
@@ -290,14 +304,15 @@ await checkSite("CSP nonce on home", async () => {
   }
 });
 
-if (failures.length > 0) {
-  console.error(`\n${failures.length} prod-validate check(s) failed against ${baseUrl}`);
-  if (failures.some((failure) => failure.includes("HTTP 403"))) {
-    console.error(
-      "Correlate the outer and upstream Ray IDs with Cloudflare Security Events before changing edge rules."
-    );
-  }
-  process.exit(1);
+if (challenges.length > 0) {
+  console.error(
+    `\n${challenges.length} public-edge check(s) challenged. The application response was unavailable for those checks. Correlate the Ray IDs with Cloudflare Security Events.`
+  );
+}
+if (failures.length > 0 || challenges.length > 0) {
+  if (failures.length > 0)
+    console.error(`\n${failures.length} other prod-validate check(s) failed against ${baseUrl}`);
+  process.exit(failures.length > 0 ? 1 : 2);
 }
 
 console.log(

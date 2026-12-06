@@ -109,6 +109,8 @@ export const nativeApiV1Routes = {
   relayOverlap: "/api/v1/relays/overlap",
   authorAnalyticsSummary: (pubkey: string) =>
     `/api/v1/authors/${encodeURIComponent(pubkey)}/analytics/summary`,
+  authorAnalyticsInsights: (pubkey: string) =>
+    `/api/v1/authors/${encodeURIComponent(pubkey)}/analytics/insights`,
   authorAnalyticsTopics: (pubkey: string) =>
     `/api/v1/authors/${encodeURIComponent(pubkey)}/analytics/topics`,
   authorAnalyticsPostingPatterns: (pubkey: string) =>
