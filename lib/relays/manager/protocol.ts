@@ -1,4 +1,4 @@
-import { schnorr } from "@noble/curves/secp256k1";
+import { schnorr } from "@noble/curves/secp256k1.js";
 
 import {
   signedEventSchema,
@@ -19,8 +19,21 @@ export async function validateSignedEvent(value: unknown): Promise<SignedEvent |
   if (bytes.byteLength > 64 * 1024) return;
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   const id = Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  if (event.id !== id || !schnorr.verify(event.sig, hash, event.pubkey)) return;
+  const signature = bytesFromHex(event.sig);
+  const publicKey = bytesFromHex(event.pubkey);
+  if (!signature || !publicKey || event.id !== id || !schnorr.verify(signature, hash, publicKey)) {
+    return;
+  }
   return event;
+}
+
+function bytesFromHex(hex: string): Uint8Array | undefined {
+  if (hex.length % 2 !== 0 || /[^0-9a-f]/i.test(hex)) return;
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16);
+  }
+  return bytes;
 }
 
 export function compareEvents(first: SignedEvent, second: SignedEvent): number {

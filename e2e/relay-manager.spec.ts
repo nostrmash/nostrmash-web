@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import { schnorr } from "@noble/curves/secp256k1";
+import { schnorr } from "@noble/curves/secp256k1.js";
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { decrypt, encrypt, getConversationKey } from "nostr-tools/nip44";
@@ -1197,10 +1197,18 @@ type IntegrationFixture = {
   newer_event?: SignedEvent;
 };
 
+function bytesFromHex(hex: string): Uint8Array {
+  if (hex.length % 2 !== 0 || /[^0-9a-f]/i.test(hex)) throw new Error("Expected a hex string");
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16);
+  }
+  return bytes;
+}
+
 function integrationSigner(fixture: IntegrationFixture) {
-  expect(Buffer.from(schnorr.getPublicKey(fixture.synthetic_test_key)).toString("hex")).toBe(
-    fixture.pubkey
-  );
+  const secretKey = bytesFromHex(fixture.synthetic_test_key);
+  expect(Buffer.from(schnorr.getPublicKey(secretKey)).toString("hex")).toBe(fixture.pubkey);
   return (event: UnsignedEvent): SignedEvent => {
     expect(event.pubkey).toBe(fixture.pubkey);
     const digest = createHash("sha256")
@@ -1211,7 +1219,7 @@ function integrationSigner(fixture: IntegrationFixture) {
     return {
       ...event,
       id: digest.toString("hex"),
-      sig: Buffer.from(schnorr.sign(digest, fixture.synthetic_test_key)).toString("hex"),
+      sig: Buffer.from(schnorr.sign(digest, secretKey)).toString("hex"),
     };
   };
 }

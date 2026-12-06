@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { schnorr } from "@noble/curves/secp256k1";
+import { schnorr } from "@noble/curves/secp256k1.js";
 
 const secret = Uint8Array.from({ length: 32 }, (_, index) => (index === 31 ? 1 : 0));
 export const managerPubkey = Buffer.from(schnorr.getPublicKey(secret)).toString("hex");
@@ -63,7 +63,7 @@ export function signFixture(event) {
     ...event,
     id: digest.toString("hex"),
     sig: Buffer.from(
-      schnorr.sign(digest.toString("hex"), accounts[stateFor(event.pubkey)]?.key ?? secret)
+      schnorr.sign(digest, accounts[stateFor(event.pubkey)]?.key ?? secret)
     ).toString("hex"),
   };
 }
