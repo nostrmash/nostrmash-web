@@ -69,6 +69,7 @@ function readContextFlags(resolvedSearchParams: Record<string, string | string[]
 /** Fast path: summary + optional enrichment + focal author/content refs only. */
 export async function loadNoteFocalData(eventId: string) {
   const errors: string[] = [];
+  let summaryFailure: unknown;
   let noteSummary: Awaited<ReturnType<typeof getNoteSummary>> | null = null;
   let eventPayload: Awaited<ReturnType<typeof getEvent>> | null = null;
   let eventSeenOnPayload: Awaited<ReturnType<typeof getEventSeenOn>> | null = null;
@@ -77,6 +78,7 @@ export async function loadNoteFocalData(eventId: string) {
   try {
     noteSummary = await getNoteSummaryCached(eventId);
   } catch (error) {
+    summaryFailure = error;
     errors.push(toUserFacingErrorMessage(error, "Failed to load note summary."));
   }
 
@@ -183,6 +185,12 @@ export async function loadNoteFocalData(eventId: string) {
       ? (summarizeLoadErrors(compactErrors) ?? "")
       : "";
 
+  if (errorMessage && !focal) {
+    if (eventResult.status === "rejected")
+      await notePublicSectionError("note_event", eventResult.reason);
+    else await notePublicSectionError("note_summary", summaryFailure);
+  }
+
   const semantics = extractNativeApiSemantics(
     noteSummary,
     eventSeenOnPayload,
@@ -242,7 +250,10 @@ export async function loadNoteThreadData(
   else errors.push(toUserFacingErrorMessage(repliesResult.reason, "Failed to load replies."));
 
   const repliesReadFailed = repliesResult.status === "rejected";
-  if (repliesReadFailed || ancestorsResult.status === "rejected") await notePublicSectionError();
+  if (repliesResult.status === "rejected")
+    await notePublicSectionError("thread_replies", repliesResult.reason);
+  else if (ancestorsResult.status === "rejected")
+    await notePublicSectionError("thread_ancestors", ancestorsResult.reason);
 
   const ancestors = ancestorsPayload?.ancestors ?? threadPayload?.ancestors ?? [];
   // The thread normalizer excludes kind-1111 comments. The separate comment

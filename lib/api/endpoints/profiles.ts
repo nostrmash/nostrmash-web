@@ -119,8 +119,15 @@ export async function getProfilesBatch(pubkeys: string[], cacheClass: CacheClass
 export async function getProfileSummary(
   pubkey: string,
   cacheClass: CacheClass = "shortTtl",
-  includeRecentNotes = true,
-  includeDisplay = false
+  {
+    includeRecentNotes = true,
+    includeDisplay = false,
+    includeRisingProfiles = true,
+  }: {
+    includeRecentNotes?: boolean;
+    includeDisplay?: boolean;
+    includeRisingProfiles?: boolean;
+  } = {}
 ) {
   return withPubkeyCandidates(
     pubkey,
@@ -131,6 +138,7 @@ export async function getProfileSummary(
           cacheClass,
           query: {
             ...(includeRecentNotes ? {} : { include_recent_notes: "false" }),
+            ...(includeRisingProfiles ? {} : { include_rising_profiles: "false" }),
             ...(includeDisplay ? { include_display: "true" } : {}),
           },
         }
