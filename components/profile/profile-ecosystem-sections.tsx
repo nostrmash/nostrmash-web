@@ -38,11 +38,17 @@ function Nip05Hint({ hint }: { hint?: "verified" | "unverified" | "unreachable" 
   return null;
 }
 
-export async function ProfileIdentitySection({ pubkey }: { pubkey: string }) {
+export async function ProfileIdentitySection({
+  pubkey,
+  initial,
+}: {
+  pubkey: string;
+  initial?: ProfileIdentity | null;
+}) {
   let identity: ProfileIdentity | null = null;
   let errorMessage = "";
   try {
-    identity = await getProfileIdentity(pubkey, "requestTime");
+    identity = initial !== undefined ? initial : await getProfileIdentity(pubkey, "requestTime");
   } catch (error) {
     errorMessage = toUserFacingErrorMessage(error, "Identity data is unavailable.");
   }
@@ -76,11 +82,17 @@ export async function ProfileIdentitySection({ pubkey }: { pubkey: string }) {
   );
 }
 
-export async function ProfileEngagementSection({ pubkey }: { pubkey: string }) {
+export async function ProfileEngagementSection({
+  pubkey,
+  initial,
+}: {
+  pubkey: string;
+  initial?: Awaited<ReturnType<typeof getAuthorAnalyticsSummary>>;
+}) {
   let rows: Array<{ key: string; label: string; value: string }> = [];
   let errorMessage = "";
   try {
-    const summary = await getAuthorAnalyticsSummary(pubkey, "requestTime");
+    const summary = initial ?? (await getAuthorAnalyticsSummary(pubkey, "requestTime"));
     rows = (summary.windows ?? []).flatMap((window) => {
       if (typeof window.engagement_rate_per_post !== "number") return [];
       return [

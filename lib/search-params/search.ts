@@ -42,7 +42,7 @@ export function parseSearchQuery(raw: Record<string, string | string[] | undefin
   };
 }
 
-function isSearchTab(value: string | undefined): value is SearchTab {
+export function isSearchTab(value: string | undefined): value is SearchTab {
   return SEARCH_TABS.some((tab) => tab === value);
 }
 

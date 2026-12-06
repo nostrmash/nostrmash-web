@@ -412,7 +412,10 @@ export default async function NotePage({
                     }
                     contentResolution={contentResolution}
                     density="detail"
-                    trustedShare={readTrustedEngagementShare(eventCountsPayload)}
+                    trustedShare={
+                      readTrustedEngagementShare(eventCountsPayload) ??
+                      readTrustedEngagementShare(noteSummary)
+                    }
                     priorityMedia
                     repostsControl={repostsControl}
                   />

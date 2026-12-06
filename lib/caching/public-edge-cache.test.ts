@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { SECTION_ERROR_REQUEST_HEADER, markSectionError } from "./section-error-signal";
 import {
@@ -10,6 +10,7 @@ import {
   isNoteOrProfileFlight,
   publicEdgeCacheHeaders,
   respondWithPublicEdgeCache,
+  sampleDocumentCache,
   type DocumentCache,
 } from "./public-edge-cache";
 
@@ -530,5 +531,54 @@ describe("respondWithPublicEdgeCache", () => {
       (await render(new Request("https://nostrmash.com/", { method: "POST" }), origin)).response
     ).toBeNull();
     expect(renders).toBe(0);
+  });
+});
+
+describe("sampled document-cache outcomes", () => {
+  it("reports the final store decision and a subsequent hit exactly once", async () => {
+    const { cache } = createCache();
+    const outcomes: string[] = [];
+    async function read(path: string, size: number, partial = false) {
+      const pending: Promise<unknown>[] = [];
+      const result = await respondWithPublicEdgeCache({
+        request: new Request("https://nostrmash.com/notes/" + path),
+        cache,
+        origin: async (req) => {
+          if (partial) markSectionError(req.headers.get(SECTION_ERROR_REQUEST_HEADER)!);
+          return response(200, undefined, "rendered");
+        },
+        maxCacheBytes: size,
+        report: (outcome) => outcomes.push(outcome),
+        waitUntil: (p) => pending.push(p),
+      });
+      expect((await settle(result, pending)).body).toBe("rendered");
+    }
+    await read("a", 10);
+    await read("a", 10);
+    await read("b", 2);
+    await read("c", 10, true);
+    expect(outcomes).toEqual(["miss_stored", "hit", "miss_oversize", "miss_partial"]);
+  });
+  it("logs only bounded labels for a sampled request", () => {
+    const sample = vi.spyOn(Math, "random").mockReturnValue(0);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      const url = new URL(
+        "https://nostrmash.com/profiles/private-id?tab=private-value&q=private-query"
+      );
+      sampleDocumentCache(new Request(url), url)?.("hit");
+      expect(log).toHaveBeenCalledExactlyOnceWith({
+        message: "document_cache",
+        route: "profiles",
+        tab: "notes",
+        mode: "html",
+        outcome: "hit",
+      });
+      sample.mockReturnValue(0.5);
+      expect(sampleDocumentCache(new Request(url), url)).toBeUndefined();
+    } finally {
+      sample.mockRestore();
+      log.mockRestore();
+    }
   });
 });

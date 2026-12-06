@@ -1,3 +1,4 @@
+import { readTrustedEngagementShare } from "@/lib/api/normalize/surfaces";
 import { cache } from "react";
 
 import type { NoteContentResolution } from "@/components/explorer/note-content";
@@ -81,10 +82,17 @@ export async function loadNoteFocalData(eventId: string) {
 
   const focalFromPrimary = noteSummary?.note;
   const shouldFetchCanonicalEvent = !hasCanonicalPayloadFields(focalFromPrimary, eventId);
+  const counts = noteSummary?.counts;
+  const confirmedNoReactions =
+    counts?.reaction_count === 0 &&
+    Array.isArray(counts.reaction_breakdown) &&
+    counts.reaction_breakdown.length === 0 &&
+    (counts.trusted_engagement_share === null || readTrustedEngagementShare(counts) !== undefined);
   const shouldFetchCounts =
-    !isRecord(noteSummary?.counts) ||
-    Object.keys(noteSummary.counts).length === 0 ||
-    readReactionBreakdown(noteSummary).length === 0;
+    !confirmedNoReactions &&
+    (!counts ||
+      Object.keys(counts).length === 0 ||
+      readReactionBreakdown(noteSummary).length === 0);
   const summaryProvenance = isRecord(noteSummary?.provenance) ? noteSummary.provenance : undefined;
   const summaryRelayHints =
     (isRecord(noteSummary) && Array.isArray((noteSummary as Record<string, unknown>).seen_on)) ||

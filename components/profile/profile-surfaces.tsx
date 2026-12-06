@@ -23,7 +23,12 @@ import { toUserFacingErrorMessage } from "@/lib/errors/user-message";
 import type { ProfileActivityTab } from "@/lib/profile/activity-tabs";
 import { listKindLabel } from "@/lib/stats/surface-display";
 import { formatBasisPointsAsPercent } from "@/lib/stats/ecosystem-display";
-import type { ProfileGraphStats, UserStatus } from "@/lib/types/surfaces";
+import type {
+  ProfileStatusResponse,
+  ProfileBadgesResponse,
+  ProfileGraphStats,
+  UserStatus,
+} from "@/lib/types/surfaces";
 
 function PubkeyLink({ pubkey, label }: { pubkey: string; label?: string }) {
   const hex = pubkey.toLowerCase();
@@ -52,10 +57,16 @@ function currentStatus(statuses: UserStatus[]): UserStatus | null {
   return visible.find((status) => !status.d_tag) ?? visible[0] ?? null;
 }
 
-export async function ProfileStatusChip({ pubkey }: { pubkey: string }) {
+export async function ProfileStatusChip({
+  pubkey,
+  initial,
+}: {
+  pubkey: string;
+  initial?: ProfileStatusResponse;
+}) {
   let statuses: UserStatus[] = [];
   try {
-    const payload = await getProfileStatus(pubkey);
+    const payload = initial ?? (await getProfileStatus(pubkey));
     statuses = payload.statuses ?? [];
   } catch (error) {
     if (error instanceof ApiError && error.isNotFound) return null;
@@ -87,12 +98,18 @@ export async function ProfileStatusChip({ pubkey }: { pubkey: string }) {
   );
 }
 
-export async function ProfileBadgesRow({ pubkey }: { pubkey: string }) {
+export async function ProfileBadgesRow({
+  pubkey,
+  initial,
+}: {
+  pubkey: string;
+  initial?: ProfileBadgesResponse;
+}) {
   let awards: Array<{ address: string; awarded_at?: number }> = [];
   let accepted = new Set<string>();
   let errorMessage: string | null = null;
   try {
-    const payload = await getProfileBadges(pubkey);
+    const payload = initial ?? (await getProfileBadges(pubkey));
     awards = payload.awards ?? [];
     accepted = new Set(payload.accepted ?? []);
   } catch (error) {

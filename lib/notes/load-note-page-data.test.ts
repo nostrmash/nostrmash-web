@@ -72,6 +72,22 @@ describe("loadNotePageData", () => {
     vi.clearAllMocks();
   });
 
+  it.each([
+    [{ reaction_count: 0, reaction_breakdown: [], trusted_engagement_share: null }, false],
+    [{ reaction_count: 0, reaction_breakdown: [], trusted_engagement_share: 0.25 }, false],
+    [{ reaction_count: 0 }, true],
+    [{ reaction_count: 0, reaction_breakdown: [] }, true],
+    [{ reaction_count: 1, reaction_breakdown: [], trusted_engagement_share: null }, true],
+  ] as const)(
+    "uses the detail fallback only when the summary is incomplete: %o",
+    async (counts, fallback) => {
+      const id = "a".repeat(64);
+      mocked.getNoteSummary.mockResolvedValue({ counts });
+      await loadNoteFocalData(id);
+      expect(mocked.getEventCounts).toHaveBeenCalledTimes(fallback ? 1 : 0);
+    }
+  );
+
   it("assembles a happy-path note page from summary and thread payloads", async () => {
     const eventId = "a".repeat(64);
     const note = {

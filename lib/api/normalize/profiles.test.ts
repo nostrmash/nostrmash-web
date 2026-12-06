@@ -135,6 +135,23 @@ describe("normalizeRelatedProfilesResponse", () => {
 });
 
 describe("normalizeProfileSummaryResponse", () => {
+  it("keeps complete empty display sections distinct from missing ones and off the avatar", () => {
+    const summary = normalizeProfileSummaryResponse({
+      pubkey: PUBKEY,
+      display: {
+        identity: null,
+        badges: { awards: [], accepted: [] },
+        status: { statuses: [] },
+        engagement: { windows: [] },
+      },
+    });
+    expect(summary.display).toEqual({ identity: null, badges: {}, status: {}, engagement: {} });
+    expect(summary.profile).not.toHaveProperty("display");
+    expect(
+      normalizeProfileSummaryResponse({ display: { badges: {}, status: null } }).display?.badges
+    ).toBeUndefined();
+    expect(normalizeProfileSummaryResponse({}).display).toBeUndefined();
+  });
   it("normalizes trust_summary and metadata timestamps", () => {
     const summary = normalizeProfileSummaryResponse({
       pubkey: PUBKEY,
