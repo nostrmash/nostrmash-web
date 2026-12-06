@@ -130,6 +130,7 @@ export async function getProfileSummary(
         {
           cacheClass,
           query: {
+            include_rising_profiles: "false",
             ...(includeRecentNotes ? {} : { include_recent_notes: "false" }),
             ...(includeDisplay ? { include_display: "true" } : {}),
           },

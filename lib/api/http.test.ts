@@ -183,6 +183,37 @@ describe("fetchApiJson timeouts", () => {
     expect(headers.get("x-nostrmash-visitor-ip")).toBe("203.0.113.44");
   });
 
+  it.each(["12", "Sat, 01 Jan 2028 00:00:12 GMT"])(
+    "honors note Retry-After %s for the limited visitor across bundle reads",
+    async (retryAfter) => {
+      const now = Date.parse("Sat, 01 Jan 2028 00:00:00 GMT");
+      const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+      let ip = "203.0.113.72";
+      headerGet.mockImplementation((name: string) => (name === "cf-connecting-ip" ? ip : null));
+      const fetcher = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response("", { status: 429, headers: { "retry-after": retryAfter } })
+        )
+        .mockImplementation(async () => Response.json({}));
+      const read = (path: string) => fetchApiJson(path, { fetcher });
+      await expect(read("/api/v1/notes/a/summary")).rejects.toMatchObject({ status: 429 });
+      clock.mockReturnValue(now + 2100);
+      await expect(read("/api/v1/threads/b")).rejects.toMatchObject({
+        status: 429,
+        retryAfter: "10",
+      });
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      await read("/api/v1/events/a");
+      ip = "203.0.113.73";
+      await read("/api/v1/threads/b");
+      ip = "203.0.113.72";
+      clock.mockReturnValue(now + 12000);
+      await read("/api/v1/threads/b");
+      expect(fetcher).toHaveBeenCalledTimes(4);
+    }
+  );
+
   it("keeps an explicit client address instead of replacing it", async () => {
     headerGet.mockImplementation(() => "203.0.113.44");
     const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(

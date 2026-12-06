@@ -178,6 +178,7 @@ export default async function NotePage({
     rootEventId,
     semantics,
     summaryProvenance,
+    rateLimited,
   } = await loadNoteFocalData(eventId);
   if (focal && !isReadableNoteKind(focal)) {
     notFound();
@@ -391,7 +392,7 @@ export default async function NotePage({
 
           <div id="conversation-context" className="mt-3">
             <div className="space-y-2">
-              {isReplyNote ? (
+              {isReplyNote && !rateLimited ? (
                 <Suspense fallback={<Skeleton className="h-16 w-full rounded-xl" />}>
                   <DeferredNoteAncestors
                     eventId={eventId}
@@ -419,9 +420,11 @@ export default async function NotePage({
                     priorityMedia
                     repostsControl={repostsControl}
                   />
-                  <Suspense fallback={null}>
-                    <EventSurfaces event={focalWithEngagement} />
-                  </Suspense>
+                  {!rateLimited && (
+                    <Suspense fallback={null}>
+                      <EventSurfaces event={focalWithEngagement} />
+                    </Suspense>
+                  )}
                   <EntityActions
                     kind="note"
                     compact
@@ -436,17 +439,21 @@ export default async function NotePage({
                 <EmptyState message="No focal note payload was returned." />
               )}
 
-              <Suspense fallback={<Skeleton className="h-48 w-full rounded-xl" />}>
-                <DeferredNoteThread
-                  eventId={eventId}
-                  rootEventId={rootEventId ?? eventId}
-                  searchParams={resolvedSearchParams}
-                  replyCount={replyCount}
-                />
-              </Suspense>
-              <Suspense fallback={null}>
-                <EventReports eventId={eventId} />
-              </Suspense>
+              {!rateLimited && (
+                <Suspense fallback={<Skeleton className="h-48 w-full rounded-xl" />}>
+                  <DeferredNoteThread
+                    eventId={eventId}
+                    rootEventId={rootEventId ?? eventId}
+                    searchParams={resolvedSearchParams}
+                    replyCount={replyCount}
+                  />
+                </Suspense>
+              )}
+              {!rateLimited && (
+                <Suspense fallback={null}>
+                  <EventReports eventId={eventId} />
+                </Suspense>
+              )}
             </div>
           </div>
         </div>
@@ -513,9 +520,11 @@ export default async function NotePage({
         ) : null}
 
         <div className="order-3 min-w-0 lg:col-start-1 lg:row-start-2">
-          <Suspense fallback={<Skeleton className="h-32 w-full rounded-xl" />}>
-            <DeferredNoteRelated eventId={eventId} searchParams={resolvedSearchParams} />
-          </Suspense>
+          {!rateLimited && (
+            <Suspense fallback={<Skeleton className="h-32 w-full rounded-xl" />}>
+              <DeferredNoteRelated eventId={eventId} searchParams={resolvedSearchParams} />
+            </Suspense>
+          )}
 
           <Disclosure
             id="note-provenance"
@@ -561,9 +570,11 @@ export default async function NotePage({
                 {provenanceDetails.length > 0 ? (
                   <MetadataList items={provenanceDetails} columns={2} />
                 ) : null}
-                <Suspense fallback={null}>
-                  <ProvenanceLabelCount eventId={eventId} />
-                </Suspense>
+                {!rateLimited && (
+                  <Suspense fallback={null}>
+                    <ProvenanceLabelCount eventId={eventId} />
+                  </Suspense>
+                )}
                 {provenanceDetails.length === 0 && provenanceRelayLinks.length === 0 ? (
                   <EmptyState message="No relay observations or trust data were returned for this event." />
                 ) : null}

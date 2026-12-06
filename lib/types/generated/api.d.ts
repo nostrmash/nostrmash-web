@@ -6242,7 +6242,14 @@ export interface paths {
     /** Public profile explorer summary for one user */
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description Set to false to skip computing the global rising list and return an empty rising_profiles array. */
+          include_rising_profiles?: boolean;
+          /** @description Include compact status, badges, identity, and engagement fields for the profile page. Missing sections can be read from their individual endpoints. */
+          include_display?: boolean;
+          /** @description Set to false to skip loading and returning recent_notes and recent_note_previews. */
+          include_recent_notes?: boolean;
+        };
         header?: never;
         path: {
           pubkey: string;
