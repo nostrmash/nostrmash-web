@@ -3,6 +3,7 @@ import { cache } from "react";
 
 import type { NoteContentResolution } from "@/components/explorer/note-content";
 import { applyEngagementStats } from "@/components/explorer/utils";
+import { isApiError } from "@/lib/api/errors";
 import { isRecord } from "@/lib/api/normalize/helpers";
 import {
   getEventAncestors,
@@ -38,6 +39,16 @@ import type { EventRecord, Profile } from "@/lib/types/api";
 export const getNoteSummaryCached = cache(async (eventId: string) =>
   getNoteSummary(eventId, "shortTtl")
 );
+
+function rateLimitNotice(error: unknown): string | undefined {
+  if (!isApiError(error) || !error.isRateLimited) return undefined;
+  const delay = error.retryAfter;
+  if (delay && /^\d+$/.test(delay) && Number(delay) > 0) {
+    const seconds = Number(delay);
+    return `The index is busy. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
+  }
+  return "The index is busy. Try again shortly.";
+}
 
 function hasCanonicalPayloadFields(note: EventRecord | undefined, eventId: string): boolean {
   if (!note) return false;
@@ -82,6 +93,7 @@ export async function loadNoteFocalData(eventId: string) {
     errors.push(toUserFacingErrorMessage(error, "Failed to load note summary."));
   }
 
+  let backoff = rateLimitNotice(summaryFailure);
   const focalFromPrimary = noteSummary?.note;
   const shouldFetchCanonicalEvent = !hasCanonicalPayloadFields(focalFromPrimary, eventId);
   const counts = noteSummary?.counts;
@@ -91,6 +103,7 @@ export async function loadNoteFocalData(eventId: string) {
     counts.reaction_breakdown.length === 0 &&
     (counts.trusted_engagement_share === null || readTrustedEngagementShare(counts) !== undefined);
   const shouldFetchCounts =
+    !backoff &&
     !confirmedNoReactions &&
     (!counts ||
       Object.keys(counts).length === 0 ||
@@ -99,7 +112,7 @@ export async function loadNoteFocalData(eventId: string) {
   const summaryRelayHints =
     (isRecord(noteSummary) && Array.isArray((noteSummary as Record<string, unknown>).seen_on)) ||
     (isRecord(summaryProvenance) && Array.isArray(summaryProvenance.relays));
-  const shouldFetchSeenOn = !summaryRelayHints;
+  const shouldFetchSeenOn = !backoff && !summaryRelayHints;
 
   const [eventResult, seenOnResult, countsResult] = await Promise.allSettled([
     shouldFetchCanonicalEvent ? getEvent(eventId, "shortTtl") : Promise.resolve(null),
@@ -120,6 +133,23 @@ export async function loadNoteFocalData(eventId: string) {
     errors.push(toUserFacingErrorMessage(countsResult.reason, ""));
   }
 
+  if (backoff) {
+    await notePublicSectionError("note_summary", summaryFailure);
+  } else {
+    for (const [section, result] of [
+      ["note_event", eventResult],
+      ["note_seen_on", seenOnResult],
+      ["note_counts", countsResult],
+    ] as const) {
+      if (result.status !== "rejected") continue;
+      backoff = rateLimitNotice(result.reason);
+      if (backoff) {
+        await notePublicSectionError(section, result.reason);
+        break;
+      }
+    }
+  }
+
   const authorProfileFromSummary =
     isRecord(noteSummary?.author) && isRecord(noteSummary.author.profile)
       ? (noteSummary.author.profile as Profile)
@@ -133,6 +163,7 @@ export async function loadNoteFocalData(eventId: string) {
     authorsByPubkey[summaryAuthorKey] = authorProfileFromSummary;
   }
   if (
+    !backoff &&
     focalKey &&
     (focalKey !== summaryAuthorKey ||
       !(authorProfileFromSummary?.name?.trim() || authorProfileFromSummary?.display_name?.trim()) ||
@@ -150,10 +181,10 @@ export async function loadNoteFocalData(eventId: string) {
     }
   }
 
-  const contentResolution = await resolveContentReferences(focal ? [focal] : []).catch(() => ({
-    profilesByPubkey: {},
-    eventsById: {},
-  }));
+  const contentResolution =
+    !backoff && focal
+      ? await resolveContentReferences([focal]).catch(() => ({ ...EMPTY_RESOLUTION }))
+      : { ...EMPTY_RESOLUTION };
   contentResolution.profilesByPubkey = {
     ...contentResolution.profilesByPubkey,
     ...authorsByPubkey,
@@ -185,7 +216,7 @@ export async function loadNoteFocalData(eventId: string) {
       ? (summarizeLoadErrors(compactErrors) ?? "")
       : "";
 
-  if (errorMessage && !focal) {
+  if (!backoff && errorMessage && !focal) {
     if (eventResult.status === "rejected")
       await notePublicSectionError("note_event", eventResult.reason);
     else await notePublicSectionError("note_summary", summaryFailure);
@@ -204,7 +235,8 @@ export async function loadNoteFocalData(eventId: string) {
   return {
     authorsByPubkey,
     contentResolution,
-    errorMessage,
+    errorMessage: backoff ?? errorMessage,
+    rateLimited: Boolean(backoff),
     eventCountsPayload,
     eventPayload,
     eventSeenOnPayload,
@@ -215,6 +247,24 @@ export async function loadNoteFocalData(eventId: string) {
     rootEventId,
     semantics,
     summaryProvenance,
+  };
+}
+
+function deferredThread(errorMessage: string) {
+  return {
+    ancestors: [] as EventRecord[],
+    ancestorsPayload: null,
+    authorsByPubkey: {} as Record<string, Profile>,
+    contentResolution: EMPTY_RESOLUTION,
+    errorMessage,
+    missingAncestorIds: [] as string[],
+    rateLimited: true,
+    replies: [] as EventRecord[],
+    repliesNextCursor: undefined,
+    repliesReadFailed: true,
+    repliesPayload: null,
+    rootEventId: undefined,
+    threadPayload: null,
   };
 }
 
@@ -232,6 +282,11 @@ export async function loadNoteThreadData(
   try {
     threadPayload = await getThread(eventId, "shortTtl");
   } catch (error) {
+    const notice = rateLimitNotice(error);
+    if (notice) {
+      await notePublicSectionError("note_thread", error);
+      return deferredThread(notice);
+    }
     errors.push(toUserFacingErrorMessage(error, "Failed to load note thread."));
   }
   const needsAncestors = !threadPayload?.ancestors || !("missing_ancestor_ids" in threadPayload);
@@ -304,6 +359,7 @@ export async function loadNoteThreadData(
     missingAncestorIds,
     replies,
     repliesNextCursor,
+    rateLimited: false,
     repliesReadFailed,
     repliesPayload,
     rootEventId,
@@ -597,14 +653,16 @@ export async function loadNotePageData(
   resolvedSearchParams: Record<string, string | string[] | undefined>
 ) {
   const flags = readContextFlags(resolvedSearchParams);
-  const [focal, thread, related] = await Promise.all([
-    loadNoteFocalData(eventId),
-    loadNoteThreadData(eventId, resolvedSearchParams),
-    loadNoteRelatedData(eventId, resolvedSearchParams),
-  ]);
-
+  const focal = await loadNoteFocalData(eventId);
+  const thread = focal.rateLimited
+    ? deferredThread("")
+    : await loadNoteThreadData(eventId, resolvedSearchParams);
   const rootEventId = focal.rootEventId ?? thread.rootEventId ?? eventId;
-  const activityData = await loadNoteActivityData(rootEventId, resolvedSearchParams);
+  const optionalParams = thread.rateLimited ? {} : resolvedSearchParams;
+  const [related, activityData] = await Promise.all([
+    loadNoteRelatedData(eventId, optionalParams),
+    loadNoteActivityData(rootEventId, optionalParams),
+  ]);
 
   const authorsByPubkey = {
     ...focal.authorsByPubkey,

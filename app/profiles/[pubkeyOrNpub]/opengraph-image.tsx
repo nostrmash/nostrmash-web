@@ -36,7 +36,10 @@ export default async function ProfileOpenGraphImage({ params }: { params: Params
   const pubkey = resolvePubkeyParam(pubkeyOrNpub) ?? pubkeyOrNpub;
   let summary: ProfileSummaryResponse | null = null;
   try {
-    summary = await getProfileSummary(pubkey, "shortTtl");
+    summary = await getProfileSummary(pubkey, "shortTtl", {
+      includeRisingProfiles: false,
+      includeRecentNotes: false,
+    });
   } catch (error) {
     // Keep the image's status in step with the page: unknown profile → 404.
     if (isApiError(error) && error.isNotFound) {

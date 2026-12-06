@@ -65,8 +65,9 @@ export async function DeferredNoteThread({
   // Activity counts describe the whole thread, so they sit beside the heading
   // only when this page is the root. A reply's own "1 reply" is a different scope.
   const isThreadRoot = eventId.toLowerCase() === rootEventId.toLowerCase();
-  const [data, stats, commentPage] = await Promise.all([
-    loadThreadOnce(eventId, searchParams, replyCount),
+  const data = await loadThreadOnce(eventId, searchParams, replyCount);
+  if (data.rateLimited) return <SoftRefreshNote message={data.errorMessage} />;
+  const [stats, commentPage] = await Promise.all([
     isThreadRoot ? loadThreadActivityStats(rootEventId) : Promise.resolve(null),
     loadNoteComments(eventId),
   ]);

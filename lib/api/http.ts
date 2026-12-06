@@ -61,6 +61,28 @@ async function visitorRateLimitHeaders(
   }
 }
 
+// These two anonymous note bundles share an upstream per-visitor bucket.
+const noteBundlePath = /^\/api\/v1\/(?:threads\/[^/]+|notes\/[^/]+\/summary)$/;
+const noteRetryUntil = new Map<string, number>();
+const maxNoteCooldowns = 2048;
+
+function rememberNoteCooldown(visitor: string, retryAfter: string | null, now: number) {
+  if (!retryAfter) return;
+  const until = /^\d+$/.test(retryAfter)
+    ? now + Number(retryAfter) * 1000
+    : /^[A-Z][a-z]{2}, /.test(retryAfter)
+      ? Date.parse(retryAfter)
+      : NaN;
+  if (!Number.isFinite(until) || until <= now || until <= (noteRetryUntil.get(visitor) ?? 0))
+    return;
+  noteRetryUntil.delete(visitor);
+  if (noteRetryUntil.size >= maxNoteCooldowns) {
+    const oldest = noteRetryUntil.keys().next().value;
+    if (oldest !== undefined) noteRetryUntil.delete(oldest);
+  }
+  noteRetryUntil.set(visitor, until);
+}
+
 function isRequestHeadersUnavailable(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   const digest = "digest" in error ? String((error as { digest?: unknown }).digest) : "";
@@ -286,6 +308,26 @@ export async function fetchApiJson<T>(
 
   const performFetch = async () => {
     const forwarded = await visitorRateLimitHeaders(options?.init?.headers);
+    const visitor =
+      !options?.sensitive && noteBundlePath.test(path)
+        ? (forwarded["CF-Connecting-IP"] ??
+          initHeader(options?.init?.headers, "cf-connecting-ip") ??
+          initHeader(options?.init?.headers, "x-forwarded-for")?.split(",")[0]?.trim())
+        : undefined;
+    if (visitor) {
+      const until = noteRetryUntil.get(visitor);
+      if (until !== undefined) {
+        const remaining = until - Date.now();
+        if (remaining > 0)
+          throw new ApiError({
+            status: 429,
+            message: "Note reads are rate limited",
+            path,
+            retryAfter: String(Math.ceil(remaining / 1000)),
+          });
+        noteRetryUntil.delete(visitor);
+      }
+    }
     const request = () =>
       (options?.fetcher ?? fetch)(buildApiUrl(path, query), {
         method: "GET",
@@ -301,7 +343,10 @@ export async function fetchApiJson<T>(
           ...(options?.init?.headers ?? {}),
         },
       });
-    return options?.sensitive ? request() : traceApiCall(`api:${path}`, request);
+    const result = await (options?.sensitive ? request() : traceApiCall(`api:${path}`, request));
+    if (visitor && result.status === 429)
+      rememberNoteCooldown(visitor, result.headers.get("retry-after"), Date.now());
+    return result;
   };
 
   let response: Response;

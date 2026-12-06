@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/caching/note-section-error", () => ({ notePublicSectionError: vi.fn() }));
+import { ApiError } from "@/lib/api/errors";
 import { notePublicSectionError } from "@/lib/caching/note-section-error";
 
 vi.mock("react", async () => {
@@ -70,6 +71,46 @@ const mocked = {
 describe("loadNotePageData", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("keeps the canonical note and defers optional reads after a summary 429", async () => {
+    const id = "a".repeat(64);
+    mocked.getNoteSummary.mockRejectedValueOnce(
+      new ApiError({ status: 429, path: "", message: "", retryAfter: "12" })
+    );
+    mocked.getEvent.mockResolvedValueOnce({
+      event: { id, pubkey: "b".repeat(64), content: "still readable", kind: 1, created_at: 20 },
+    });
+    const page = await loadNotePageData(id, { view: "full", replies_cursor: "more" });
+    expect(page.focal?.content).toBe("still readable");
+    expect(page.errorMessage).toContain("12 seconds");
+    expect(mocked.getEvent).toHaveBeenCalledTimes(1);
+    for (const fn of [
+      mocked.getEventCounts,
+      mocked.getEventSeenOn,
+      mocked.getThread,
+      mocked.getRelatedNotes,
+      mocked.getThreadSummary,
+      mocked.getThreadActivity,
+      fetchProfilesByPubkey,
+    ])
+      expect(fn).not.toHaveBeenCalled();
+    expect(notePublicSectionError).toHaveBeenCalledExactlyOnceWith(
+      "note_summary",
+      expect.objectContaining({ status: 429 })
+    );
+  });
+
+  it("defers ancestors and paginated replies when the thread returns 429", async () => {
+    mocked.getThread.mockRejectedValueOnce(new ApiError({ status: 429, path: "", message: "" }));
+    const page = await loadNoteThreadData("a".repeat(64), { replies_cursor: "more" }, 10);
+    expect(page.rateLimited && page.repliesReadFailed).toBe(true);
+    expect(mocked.getEventAncestors).not.toHaveBeenCalled();
+    expect(mocked.getEventReplies).not.toHaveBeenCalled();
+    expect(notePublicSectionError).toHaveBeenCalledExactlyOnceWith(
+      "note_thread",
+      expect.objectContaining({ status: 429 })
+    );
   });
 
   it.each([

@@ -134,6 +134,19 @@ describe("DeferredNoteThread", () => {
     vi.mocked(loadThreadActivityStats).mockReset();
   });
 
+  it("defers activity and comments and shows the retry notice on a limited thread", async () => {
+    vi.mocked(loadNoteThreadData).mockResolvedValue({
+      rateLimited: true,
+      errorMessage: "Try again in 5 seconds.",
+    } as Awaited<ReturnType<typeof loadNoteThreadData>>);
+    render(
+      await DeferredNoteThread({ eventId: EVENT_ID, rootEventId: EVENT_ID, searchParams: {} })
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("5 seconds");
+    expect(loadThreadActivityStats).not.toHaveBeenCalled();
+    expect(loadNoteComments).not.toHaveBeenCalled();
+  });
+
   it("lists replies and comments under one heading", async () => {
     vi.mocked(loadNoteThreadData).mockResolvedValue({
       ancestors: [],

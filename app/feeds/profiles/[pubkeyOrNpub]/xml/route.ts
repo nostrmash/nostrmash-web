@@ -20,7 +20,10 @@ export async function GET(_request: Request, { params }: { params: Params }) {
   // summary is what tells us whether this profile exists at all. Keep the
   // feed's 404 in step with the profile page.
   const [summaryResult, eventsResult] = await Promise.allSettled([
-    getProfileSummary(pubkey, "shortTtl"),
+    getProfileSummary(pubkey, "shortTtl", {
+      includeRisingProfiles: false,
+      includeRecentNotes: false,
+    }),
     getAuthorEvents(pubkey, "shortTtl", { limit: 50 }),
   ]);
 

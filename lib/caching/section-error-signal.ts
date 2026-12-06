@@ -20,6 +20,9 @@ export type SectionFailure = {
   section:
     | "note_event"
     | "note_summary"
+    | "note_seen_on"
+    | "note_counts"
+    | "note_thread"
     | "thread_ancestors"
     | "thread_replies"
     | "section_panel"
