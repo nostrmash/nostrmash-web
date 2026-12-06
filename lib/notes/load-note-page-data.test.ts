@@ -95,7 +95,10 @@ describe("loadNotePageData", () => {
       fetchProfilesByPubkey,
     ])
       expect(fn).not.toHaveBeenCalled();
-    expect(notePublicSectionError).toHaveBeenCalledOnce();
+    expect(notePublicSectionError).toHaveBeenCalledExactlyOnceWith(
+      "note_summary",
+      expect.objectContaining({ status: 429 })
+    );
   });
 
   it("defers ancestors and paginated replies when the thread returns 429", async () => {
@@ -104,7 +107,10 @@ describe("loadNotePageData", () => {
     expect(page.rateLimited && page.repliesReadFailed).toBe(true);
     expect(mocked.getEventAncestors).not.toHaveBeenCalled();
     expect(mocked.getEventReplies).not.toHaveBeenCalled();
-    expect(notePublicSectionError).toHaveBeenCalledOnce();
+    expect(notePublicSectionError).toHaveBeenCalledExactlyOnceWith(
+      "note_thread",
+      expect.objectContaining({ status: 429 })
+    );
   });
 
   it.each([
@@ -210,7 +216,10 @@ describe("loadNotePageData", () => {
     mocked.getEventReplies.mockRejectedValueOnce(new Error("API 429"));
     const partial = await loadNoteThreadData(id, {}, 63);
     expect(partial.repliesReadFailed).toBe(true);
-    expect(notePublicSectionError).toHaveBeenCalledOnce();
+    expect(notePublicSectionError).toHaveBeenCalledExactlyOnceWith(
+      "thread_replies",
+      expect.any(Error)
+    );
   });
 
   it("uses a matching complete summary author and hydrates sparse metadata", async () => {

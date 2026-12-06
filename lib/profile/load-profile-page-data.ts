@@ -51,13 +51,12 @@ import { resolveContentReferences } from "@/lib/notes/resolve-content-refs";
 import { resolveReplyParent } from "@/lib/notes/thread-tree";
 import type { EventRecord, PinItem, Profile } from "@/lib/types/api";
 
-export const getProfileSummaryCached = cache(
-  async (pubkeyOrNpub: string, includeRecentNotes: boolean) =>
-    getProfileSummary(pubkeyOrNpub, "shortTtl", {
-      includeRecentNotes,
-      includeDisplay: true,
-      includeRisingProfiles: false,
-    })
+export const getProfileSummaryCached = cache(async (pubkeyOrNpub: string) =>
+  getProfileSummary(pubkeyOrNpub, "shortTtl", {
+    includeRecentNotes: false,
+    includeRisingProfiles: false,
+    includeDisplay: true,
+  })
 );
 
 function hasIdentityMetadata(profile: Profile | null | undefined): boolean {
@@ -153,14 +152,14 @@ function readActivitySearchParams(
  * no enrichment either). Callers should turn that into a real 404 response
  * rather than rendering an empty shell with a 200.
  */
-export async function loadProfileFocalData(pubkeyOrNpub: string, includeRecentNotes = true) {
+export async function loadProfileFocalData(pubkeyOrNpub: string) {
   const errors: string[] = [];
   let summary: Awaited<ReturnType<typeof getProfileSummary>> | null = null;
   let profileEnrichment: Awaited<ReturnType<typeof getProfile>> | null = null;
   let summaryNotFound = false;
 
   try {
-    summary = await getProfileSummaryCached(pubkeyOrNpub, includeRecentNotes);
+    summary = await getProfileSummaryCached(pubkeyOrNpub);
   } catch (error) {
     if (isNotFoundReason(error)) {
       summaryNotFound = true;
@@ -370,13 +369,19 @@ export async function loadProfileActivityData(
     );
   }
 
-  const notes = authoredNotesPayload?.events?.length
-    ? filterAuthoredNotes(authoredNotesPayload.events)
-    : shouldLoadNotes
-      ? filterAuthoredNotes(
-          normalizeEventRecords(summaryRecord?.recent_note_previews ?? summaryRecord?.recent_notes)
-        )
-      : [];
+  let notes = filterAuthoredNotes(authoredNotesPayload?.events ?? []);
+  if (shouldLoadNotes && !params.notesCursor && notesResult.status === "rejected") {
+    // Older APIs can include previews even on compact summaries. Only read the
+    // full first-page fallback if the authoritative feed was unavailable.
+    let previews = summaryRecord?.recent_note_previews ?? summaryRecord?.recent_notes;
+    if (!Array.isArray(previews)) {
+      const fallback = await getProfileSummary(lookupKey, "shortTtl", {
+        includeRisingProfiles: false,
+      }).catch(() => null);
+      previews = fallback?.recent_note_previews ?? fallback?.recent_notes;
+    }
+    notes = filterAuthoredNotes(normalizeEventRecords(previews));
+  }
   const replies = authoredRepliesPayload?.replies ?? [];
   const reactions = authoredReactionsPayload?.reactions ?? [];
   const zaps = authoredZapsPayload?.zaps ?? [];

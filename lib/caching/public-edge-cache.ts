@@ -6,7 +6,11 @@ import {
   DISCOVERY_WINDOW_PREFERENCE_COOKIE,
   discoveryWindowPreferenceHref,
 } from "@/lib/discover/discovery-window-session";
-import { takeSectionError, SECTION_ERROR_REQUEST_HEADER } from "@/lib/caching/section-error-signal";
+import {
+  takeSectionError,
+  SECTION_ERROR_REQUEST_HEADER,
+  type SectionFailure,
+} from "@/lib/caching/section-error-signal";
 import { RANKING_PATHS, VIEWER_ONLY_PATHS } from "@/lib/routing/ranking-paths";
 import { LANGUAGE_COOKIE, resolveLanguagePreference } from "@/lib/search-params/language";
 import type { RouteSearchParams } from "@/lib/search-params/pagination";
@@ -52,7 +56,7 @@ type CacheOutcome =
   | "bypass_flight"
   | "unavailable"
   | "error";
-type ReportOutcome = (outcome: CacheOutcome) => void;
+type ReportOutcome = (outcome: CacheOutcome, failure?: SectionFailure) => void;
 
 export function sampleDocumentCache(request: Request, url: URL): ReportOutcome | undefined {
   if (request.method !== "GET" || Math.random() >= 0.01 || !cacheControlFor(url.pathname)) return;
@@ -69,7 +73,8 @@ export function sampleDocumentCache(request: Request, url: URL): ReportOutcome |
           : "all"
         : undefined;
   const mode = request.headers.get("rsc") === "1" ? "rsc" : "html";
-  return (outcome) => console.log({ message: "document_cache", route, tab, mode, outcome });
+  return (outcome, failure) =>
+    console.log({ message: "document_cache", route, tab, mode, outcome, ...failure });
 }
 
 /** Browser and edge share 60s. A longer edge TTL would outlive the page data. */
@@ -368,13 +373,13 @@ export async function respondWithPublicEdgeCache(input: {
 
   const prepared = applyPublicEdgeCache(url, originResponse);
   if (!cache || !isStoredDocument(prepared)) {
-    report?.(
-      !cache
-        ? "unavailable"
-        : originResponse.headers.get(SECTION_ERROR_RESPONSE_HEADER) === "1"
-          ? "miss_partial"
-          : "miss_uncacheable"
-    );
+    if (!cache) report?.("unavailable");
+    else if (originResponse.headers.get(SECTION_ERROR_RESPONSE_HEADER) === "1") {
+      report?.(
+        "miss_partial",
+        takeSectionError(requestId) ?? { section: "response_header", category: "unknown" }
+      );
+    } else report?.("miss_uncacheable");
     return prepared;
   }
 
@@ -455,7 +460,8 @@ async function storeIfClean(
 ): Promise<void> {
   const failed = takeSectionError(requestId);
   if (!bytes || (entity && failed)) {
-    report?.(entity && failed ? "miss_partial" : "miss_oversize");
+    if (entity && failed) report?.("miss_partial", failed);
+    else report?.("miss_oversize");
     return;
   }
   await storeDocument(cache, key, headers, statusText, bytes);

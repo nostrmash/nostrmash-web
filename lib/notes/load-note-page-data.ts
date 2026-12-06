@@ -133,10 +133,22 @@ export async function loadNoteFocalData(eventId: string) {
     errors.push(toUserFacingErrorMessage(countsResult.reason, ""));
   }
 
-  for (const result of [eventResult, seenOnResult, countsResult]) {
-    if (result.status === "rejected") backoff ??= rateLimitNotice(result.reason);
+  if (backoff) {
+    await notePublicSectionError("note_summary", summaryFailure);
+  } else {
+    for (const [section, result] of [
+      ["note_event", eventResult],
+      ["note_seen_on", seenOnResult],
+      ["note_counts", countsResult],
+    ] as const) {
+      if (result.status !== "rejected") continue;
+      backoff = rateLimitNotice(result.reason);
+      if (backoff) {
+        await notePublicSectionError(section, result.reason);
+        break;
+      }
+    }
   }
-  if (backoff) await notePublicSectionError();
 
   const authorProfileFromSummary =
     isRecord(noteSummary?.author) && isRecord(noteSummary.author.profile)
@@ -204,6 +216,12 @@ export async function loadNoteFocalData(eventId: string) {
       ? (summarizeLoadErrors(compactErrors) ?? "")
       : "";
 
+  if (!backoff && errorMessage && !focal) {
+    if (eventResult.status === "rejected")
+      await notePublicSectionError("note_event", eventResult.reason);
+    else await notePublicSectionError("note_summary", summaryFailure);
+  }
+
   const semantics = extractNativeApiSemantics(
     noteSummary,
     eventSeenOnPayload,
@@ -266,7 +284,7 @@ export async function loadNoteThreadData(
   } catch (error) {
     const notice = rateLimitNotice(error);
     if (notice) {
-      await notePublicSectionError();
+      await notePublicSectionError("note_thread", error);
       return deferredThread(notice);
     }
     errors.push(toUserFacingErrorMessage(error, "Failed to load note thread."));
@@ -287,7 +305,10 @@ export async function loadNoteThreadData(
   else errors.push(toUserFacingErrorMessage(repliesResult.reason, "Failed to load replies."));
 
   const repliesReadFailed = repliesResult.status === "rejected";
-  if (repliesReadFailed || ancestorsResult.status === "rejected") await notePublicSectionError();
+  if (repliesResult.status === "rejected")
+    await notePublicSectionError("thread_replies", repliesResult.reason);
+  else if (ancestorsResult.status === "rejected")
+    await notePublicSectionError("thread_ancestors", ancestorsResult.reason);
 
   const ancestors = ancestorsPayload?.ancestors ?? threadPayload?.ancestors ?? [];
   // The thread normalizer excludes kind-1111 comments. The separate comment

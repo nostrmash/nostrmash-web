@@ -16,7 +16,29 @@ const TTL_MS = 60_000;
 const MAX_ENTRIES = 2000;
 const MAX_ID_LENGTH = 80;
 
-type Registry = Map<string, number>;
+export type SectionFailure = {
+  section:
+    | "note_event"
+    | "note_summary"
+    | "note_seen_on"
+    | "note_counts"
+    | "note_thread"
+    | "thread_ancestors"
+    | "thread_replies"
+    | "section_panel"
+    | "response_header";
+  category:
+    | "not_found"
+    | "rate_limited"
+    | "timeout"
+    | "upstream_challenged"
+    | "upstream_5xx"
+    | "upstream_4xx"
+    | "unknown";
+};
+
+const panelFailure: SectionFailure = { section: "section_panel", category: "unknown" };
+type Registry = Map<string, { at: number; failure: SectionFailure }>;
 
 function registry(): Registry {
   const target = globalThis as typeof globalThis & { [REGISTRY_KEY]?: Registry };
@@ -29,12 +51,15 @@ function registry(): Registry {
 
 export const SECTION_ERROR_REQUEST_HEADER = "x-nm-cache-id";
 
-export function markSectionError(requestId: string): void {
+export function markSectionError(requestId: string, failure: SectionFailure = panelFailure): void {
   if (requestId.length === 0 || requestId.length > MAX_ID_LENGTH) return;
   const map = registry();
   const now = Date.now();
+  const previous = map.get(requestId);
+  if (previous && now - previous.at <= TTL_MS && previous.failure.section !== "section_panel")
+    return;
   if (map.size > 200) {
-    for (const [id, at] of map) {
+    for (const [id, { at }] of map) {
       if (now - at > TTL_MS) map.delete(id);
     }
   }
@@ -43,13 +68,13 @@ export function markSectionError(requestId: string): void {
     if (oldest === undefined) break;
     map.delete(oldest);
   }
-  map.set(requestId, now);
+  map.set(requestId, { at: now, failure });
 }
 
-/** True when this request rendered a failed section. Clears the flag. */
-export function takeSectionError(requestId: string): boolean {
+/** Consume the first specific failure after this request finishes rendering. */
+export function takeSectionError(requestId: string): SectionFailure | undefined {
   const map = registry();
-  const at = map.get(requestId);
+  const entry = map.get(requestId);
   map.delete(requestId);
-  return at !== undefined && Date.now() - at <= TTL_MS;
+  return entry && Date.now() - entry.at <= TTL_MS ? entry.failure : undefined;
 }
