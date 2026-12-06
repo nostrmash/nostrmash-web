@@ -1,5 +1,10 @@
+import { ApiError } from "@/lib/api/errors";
 import { fetchApiJson } from "@/lib/api/http";
 import { nativeApiV1Routes, withPubkeyCandidates } from "@/lib/api/endpoints/shared";
+
+import type { ApiJsonResponse } from "@/lib/types/generated";
+
+type InsightsBundle = ApiJsonResponse<"/api/v1/authors/{pubkey}/analytics/insights">;
 
 export type AuthorInsights = {
   hours: { hour: number; posts: number }[];
@@ -124,6 +129,43 @@ export function insightsHaveContent(insights: AuthorInsights): boolean {
   );
 }
 
+async function fetchInsights(candidate: string) {
+  try {
+    const bundle = await fetchApiJson<InsightsBundle>(
+      nativeApiV1Routes.authorAnalyticsInsights(candidate),
+      { cacheClass: "requestTime" }
+    );
+    return {
+      insights: parse(
+        bundle,
+        { items: bundle.topics },
+        { items: bundle.top_notes },
+        {
+          note_count: bundle.note_count,
+          comparison: { note_count_delta: bundle.note_count_delta },
+          media_mix: bundle.media_mix,
+        }
+      ),
+      complete: bundle.partial === false,
+    };
+  } catch (error) {
+    // Older API deployments expose the four individual analytics routes.
+    if (!(error instanceof ApiError && error.isNotFound)) throw error;
+  }
+  const query = { window: "30d" };
+  const patterns = await fetchApiJson<unknown>(
+    nativeApiV1Routes.authorAnalyticsPostingPatterns(candidate),
+    { cacheClass: "requestTime", query }
+  );
+  const [topics, notes, performance] = await Promise.all([
+    readJson(nativeApiV1Routes.authorAnalyticsTopics(candidate), query),
+    readJson(nativeApiV1Routes.authorAnalyticsTopNotes(candidate), { ...query, limit: "5" }),
+    readJson(nativeApiV1Routes.authorAnalyticsPerformance(candidate), query),
+  ]);
+  const insights = parse(patterns, topics, notes, performance);
+  return { insights, complete: Boolean(patterns && topics && notes && performance) };
+}
+
 export async function loadAuthorInsights(pubkey: string): Promise<AuthorInsights | null> {
   try {
     return await withPubkeyCandidates(
@@ -132,18 +174,8 @@ export async function loadAuthorInsights(pubkey: string): Promise<AuthorInsights
         const hit = insightsByAuthor.get(candidate);
         if (hit && hit.expiresAt > Date.now()) return hit.insights;
 
-        const query = { window: "30d" };
-        const patterns = await fetchApiJson<unknown>(
-          nativeApiV1Routes.authorAnalyticsPostingPatterns(candidate),
-          { cacheClass: "requestTime", query }
-        );
-        const [topics, notes, performance] = await Promise.all([
-          readJson(nativeApiV1Routes.authorAnalyticsTopics(candidate), query),
-          readJson(nativeApiV1Routes.authorAnalyticsTopNotes(candidate), { ...query, limit: "5" }),
-          readJson(nativeApiV1Routes.authorAnalyticsPerformance(candidate), query),
-        ]);
-        const insights = parse(patterns, topics, notes, performance);
-        if (patterns && topics && notes && performance && JSON.stringify(insights).length <= 4096) {
+        const { insights, complete } = await fetchInsights(candidate);
+        if (complete && JSON.stringify(insights).length <= 4096) {
           insightsByAuthor.delete(candidate);
           if (insightsByAuthor.size >= MAX_CACHED_AUTHORS) {
             const oldest = insightsByAuthor.keys().next();
