@@ -189,6 +189,20 @@ function relayLink(href: string): { host: string } | null {
 const PREVIEW_CHARACTERS = 512;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
+function takePreviewText(raw: string, remaining: number): [string, number] {
+  const value = stripInlineMarkdown(omitUnresolvedShortcodes(raw));
+  if (!value.trim()) return [value, remaining];
+  if (value.length <= remaining && /^[\x20-\x7e]*$/u.test(value)) {
+    return [value, remaining - value.replace(/ /g, "").length];
+  }
+  for (const { segment, index } of graphemes.segment(value)) {
+    if (!segment.trim()) continue;
+    if (remaining === 0) return [value.slice(0, index) + "…", 0];
+    remaining--;
+  }
+  return [value, remaining];
+}
+
 export function NoteContent({
   tokens,
   className = "",
@@ -219,26 +233,12 @@ export function NoteContent({
   const highlight = Boolean(highlightTerms?.length);
   const handles = new Map<string, Profile | undefined>();
   let remaining = PREVIEW_CHARACTERS;
-  function renderToken(token: NoteToken, index: number) {
+  function renderToken(token: NoteToken, index: number, previewText?: string) {
     const key = `${token.type}-${index}`;
     switch (token.type) {
       case "text": {
-        let value = stripInlineMarkdown(omitUnresolvedShortcodes(token.value));
+        const value = previewText ?? stripInlineMarkdown(omitUnresolvedShortcodes(token.value));
         if (value.length === 0) return null;
-        if (clampedPreview && value.trim()) {
-          if (value.length <= remaining && /^[\x20-\x7e]*$/u.test(value)) {
-            remaining -= value.replace(/ /g, "").length;
-          } else {
-            for (const { segment, index } of graphemes.segment(value)) {
-              if (!segment.trim()) continue;
-              if (remaining === 0) {
-                value = value.slice(0, index) + "…";
-                break;
-              }
-              remaining--;
-            }
-          }
-        }
         // Text in ordinary feeds needs no element for highlight styling.
         return highlight ? (
           <HighlightedText key={key} value={value} terms={highlightTerms} />
@@ -382,7 +382,11 @@ export function NoteContent({
   const children = [];
   for (const [index, token] of tokens.entries()) {
     if (clampedPreview && remaining <= 0) break;
-    const node = renderToken(token, index);
+    let previewText: string | undefined;
+    if (clampedPreview && token.type === "text") {
+      [previewText, remaining] = takePreviewText(token.value, remaining);
+    }
+    const node = renderToken(token, index, previewText);
     if (node == null) continue;
     children.push(node);
     if (clampedPreview && token.type !== "text") {
