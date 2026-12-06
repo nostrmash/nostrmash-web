@@ -153,6 +153,22 @@ describe("loadProfilePageData", () => {
     expect(data.activeNextCursor).toBe("cursor-3");
   });
 
+  it("skips the hidden notes feed when rendering a graph tab", async () => {
+    const pubkey = "a".repeat(64);
+    const data = await loadProfileActivityData(
+      {
+        lookupKey: pubkey,
+        profile: { pubkey },
+        profileRoute: `/profiles/${pubkey}`,
+        summaryRecord: null,
+      },
+      { tab: "graph" },
+      { focused: true }
+    );
+    expect(data.selectedTab).toBe("graph");
+    expect(mocked.getAuthorEvents).not.toHaveBeenCalled();
+  });
+
   it("treats a missing media route as an empty tab", async () => {
     const pubkey = "a".repeat(64);
     mocked.getUserMedia.mockRejectedValue(new Error("API 404: not found"));

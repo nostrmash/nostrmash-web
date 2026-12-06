@@ -10,6 +10,12 @@ export type AuthorInsights = {
   mix: string | null;
 };
 
+// A profile's tabs share the same public 30-day analytics. Retain only the
+// small, completed display model in this isolate, never active fetch promises.
+const insightsByAuthor = new Map<string, { expiresAt: number; insights: AuthorInsights }>();
+const MAX_CACHED_AUTHORS = 128;
+const INSIGHTS_TTL_MS = 60_000;
+
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -123,6 +129,9 @@ export async function loadAuthorInsights(pubkey: string): Promise<AuthorInsights
     return await withPubkeyCandidates(
       pubkey,
       async (candidate) => {
+        const hit = insightsByAuthor.get(candidate);
+        if (hit && hit.expiresAt > Date.now()) return hit.insights;
+
         const query = { window: "30d" };
         const patterns = await fetchApiJson<unknown>(
           nativeApiV1Routes.authorAnalyticsPostingPatterns(candidate),
@@ -133,7 +142,16 @@ export async function loadAuthorInsights(pubkey: string): Promise<AuthorInsights
           readJson(nativeApiV1Routes.authorAnalyticsTopNotes(candidate), { ...query, limit: "5" }),
           readJson(nativeApiV1Routes.authorAnalyticsPerformance(candidate), query),
         ]);
-        return parse(patterns, topics, notes, performance);
+        const insights = parse(patterns, topics, notes, performance);
+        if (patterns && topics && notes && performance && JSON.stringify(insights).length <= 4096) {
+          insightsByAuthor.delete(candidate);
+          if (insightsByAuthor.size >= MAX_CACHED_AUTHORS) {
+            const oldest = insightsByAuthor.keys().next();
+            if (!oldest.done) insightsByAuthor.delete(oldest.value);
+          }
+          insightsByAuthor.set(candidate, { expiresAt: Date.now() + INSIGHTS_TTL_MS, insights });
+        }
+        return insights;
       },
       "Author insights lookup failed."
     );

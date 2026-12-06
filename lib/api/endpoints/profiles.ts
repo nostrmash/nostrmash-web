@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type {
   AuthorEventsApiResponse,
   AuthorEventsResponse,
@@ -441,7 +442,8 @@ export async function getAuthorZapAnalytics(
   );
 }
 
-export async function getAuthorAnalyticsSummary(
+// The engagement section and graph tab read the same summary in one render.
+export const getAuthorAnalyticsSummary = cache(async function getAuthorAnalyticsSummary(
   pubkey: string,
   cacheClass: CacheClass = "requestTime"
 ): Promise<AuthorAnalyticsSummary> {
@@ -459,7 +461,7 @@ export async function getAuthorAnalyticsSummary(
     },
     "Author analytics lookup failed."
   );
-}
+});
 
 /** 404 means the profile has no projected identity yet. Callers hide that section. */
 export async function getProfileIdentity(
