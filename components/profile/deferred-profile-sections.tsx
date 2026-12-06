@@ -56,7 +56,6 @@ function ActivityEmpty({
         target && targetLabel ? (
           <Link
             href={target.href}
-            prefetch
             className="nm-pressable border-edge-strong text-ink-soft hover:bg-surface-hover inline-flex min-h-9 items-center rounded-lg border px-3 py-1.5 text-xs font-medium"
           >
             View {targetLabel.toLowerCase()}

@@ -57,11 +57,11 @@ describe("ProfileActivityTabBar", () => {
     );
     expect(screen.getByRole("link", { name: "Recent replies" })).toHaveAttribute(
       "data-prefetch",
-      "full"
+      "off"
     );
     expect(document.querySelector('a[href="/profiles/x?activity=highlights"]')).toHaveAttribute(
       "data-prefetch",
-      "full"
+      "off"
     );
     expect(screen.getByText("More")).toBeInTheDocument();
   });

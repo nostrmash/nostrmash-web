@@ -299,16 +299,19 @@ describe("respondWithPublicEdgeCache", () => {
     expect(second.response?.headers.get("Cache-Control")).toBe(PUBLIC_EDGE_CACHE_CONTROL);
   });
 
-  it("keeps hashtag notes pagination documents within their Worker version", async () => {
-    const bucket = createCache();
-    const request = new Request("https://nostrmash.com/hashtags/bitcoin/notes?window=all");
-    const get = (cacheVersion: string, body: string) =>
-      render(request, async () => new Response(body), { cache: bucket.cache, cacheVersion });
+  it.each(["/hashtags/bitcoin/notes?window=all", "/profiles/abc?tab=replies"])(
+    "keeps pagination documents for %s within their Worker version",
+    async (path) => {
+      const bucket = createCache();
+      const request = new Request(`https://nostrmash.com${path}`);
+      const get = (cacheVersion: string, body: string) =>
+        render(request, async () => new Response(body), { cache: bucket.cache, cacheVersion });
 
-    expect((await get("build-1", "old pagination action")).body).toBe("old pagination action");
-    expect((await get("build-2", "new pagination action")).body).toBe("new pagination action");
-    expect((await get("build-2", "unexpected rerender")).body).toBe("new pagination action");
-  });
+      expect((await get("build-1", "old pagination action")).body).toBe("old pagination action");
+      expect((await get("build-2", "new pagination action")).body).toBe("new pagination action");
+      expect((await get("build-2", "unexpected rerender")).body).toBe("new pagination action");
+    }
+  );
 
   it("strips the state tree before render and shares that document", async () => {
     let seen: Request | undefined;
