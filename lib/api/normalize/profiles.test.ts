@@ -140,10 +140,13 @@ describe("normalizeProfileSummaryResponse", () => {
       pubkey: PUBKEY,
       profile: { pubkey: PUBKEY },
       trust_summary: { tier: "seed", hop_distance: 0, percentile: 0.0015 },
+      related_discovery: { related_profiles: [{ pubkey: OTHER }] },
       metadata_event_id: "67a59200716c385cd43c84dbbc5ebed783844ca56625787fdbf586bfc471ee67",
       metadata_created_at: 1789138347,
     });
 
+    expect(summary.related_discovery).toEqual({ related_profiles: [{ pubkey: OTHER }] });
+    expect(summary.profile).not.toHaveProperty("related_discovery");
     expect(summary.trust_summary).toMatchObject({
       tier: "seed",
       hop_distance: 0,

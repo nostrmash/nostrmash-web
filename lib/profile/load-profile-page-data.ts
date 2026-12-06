@@ -219,8 +219,9 @@ export async function loadProfileActivityData(
 ) {
   const params = readActivitySearchParams(resolvedSearchParams);
   const shouldLoadNotes =
-    !isProfileSurfaceTab(params.activityTab) &&
-    (options?.focused !== true || params.activityTab === "notes");
+    options?.focused === true
+      ? params.selectedTab === "notes"
+      : !isProfileSurfaceTab(params.activityTab);
   const currentSearchParams = toUrlSearchParams(resolvedSearchParams);
   const errors: string[] = [];
 
@@ -358,13 +359,13 @@ export async function loadProfileActivityData(
     );
   }
 
-  const summaryRecentNotePreviews = filterAuthoredNotes(
-    normalizeEventRecords(summaryRecord?.recent_note_previews ?? summaryRecord?.recent_notes)
-  );
-  const notes =
-    authoredNotesPayload?.events && authoredNotesPayload.events.length > 0
-      ? filterAuthoredNotes(authoredNotesPayload.events)
-      : summaryRecentNotePreviews;
+  const notes = authoredNotesPayload?.events?.length
+    ? filterAuthoredNotes(authoredNotesPayload.events)
+    : shouldLoadNotes
+      ? filterAuthoredNotes(
+          normalizeEventRecords(summaryRecord?.recent_note_previews ?? summaryRecord?.recent_notes)
+        )
+      : [];
   const replies = authoredRepliesPayload?.replies ?? [];
   const reactions = authoredReactionsPayload?.reactions ?? [];
   const zaps = authoredZapsPayload?.zaps ?? [];
@@ -380,134 +381,34 @@ export async function loadProfileActivityData(
   const mutedProfiles = muteListPayload?.profiles ?? [];
   const mutedByProfiles = await withProfileIdentity(mutedByPayload?.profiles ?? []);
 
-  const notesNextCursor = extractNativeApiSemantics(authoredNotesPayload).next_cursor;
-  const repliesNextCursor = extractNativeApiSemantics(authoredRepliesPayload).next_cursor;
-  const reactionsNextCursor = extractNativeApiSemantics(authoredReactionsPayload).next_cursor;
-  const zapsNextCursor = extractNativeApiSemantics(authoredZapsPayload).next_cursor;
-  const longFormNextCursor = extractNativeApiSemantics(longFormPayload).next_cursor;
-  const mediaNextCursor = extractNativeApiSemantics(mediaPayload).next_cursor;
-  const bookmarksNextCursor = extractNativeApiSemantics(bookmarksPayload).next_cursor;
-  const highlightsNextCursor = extractNativeApiSemantics(highlightsPayload).next_cursor;
-  const liveNextCursor = extractNativeApiSemantics(livePayload).next_cursor;
-  const pinsNextCursor = extractNativeApiSemantics(pinsPayload).next_cursor;
-  const muteListNextCursor = extractNativeApiSemantics(muteListPayload).next_cursor;
-  const mutedByNextCursor = extractNativeApiSemantics(mutedByPayload).next_cursor;
-
   const activityTabs = PROFILE_ACTIVITY_TABS.map((tab) => ({
     id: tab.id,
     label: tab.label,
     href: buildProfileActivityTabHref(profileRoute, currentSearchParams, tab.id),
   }));
-  const activityNextCursorByTab: Record<ProfileActivityTab, string | undefined> = {
-    notes: notesNextCursor,
-    replies: repliesNextCursor,
-    reactions: reactionsNextCursor,
-    zaps: zapsNextCursor,
-    long_form: longFormNextCursor,
-    media: mediaNextCursor,
-    bookmarks: bookmarksNextCursor,
-    highlights: highlightsNextCursor,
-    live: liveNextCursor,
-    pins: pinsNextCursor,
-    mute_list: muteListNextCursor,
-    muted_by: mutedByNextCursor,
-    interests: undefined,
-    lists: undefined,
-    labels: undefined,
-    identities: undefined,
-    moderation: undefined,
-    graph: undefined,
-    zap_stats: undefined,
+  const activityPayload: Partial<Record<ProfileActivityTab, unknown>> = {
+    notes: authoredNotesPayload,
+    replies: authoredRepliesPayload,
+    reactions: authoredReactionsPayload,
+    zaps: authoredZapsPayload,
+    long_form: longFormPayload,
+    media: mediaPayload,
+    bookmarks: bookmarksPayload,
+    highlights: highlightsPayload,
+    live: livePayload,
+    pins: pinsPayload,
+    mute_list: muteListPayload,
+    muted_by: mutedByPayload,
   };
-  const activityContinuationByTab: Record<ProfileActivityTab, string> = {
-    notes: buildProfileActivityContinuationHref(
-      profileRoute,
-      currentSearchParams,
-      "notes",
-      notesNextCursor
-    ),
-    replies: buildProfileActivityContinuationHref(
-      profileRoute,
-      currentSearchParams,
-      "replies",
-      repliesNextCursor
-    ),
-    reactions: buildProfileActivityContinuationHref(
-      profileRoute,
-      currentSearchParams,
-      "reactions",
-      reactionsNextCursor
-    ),
-    zaps: buildProfileActivityContinuationHref(
-      profileRoute,
-      currentSearchParams,
-      "zaps",
-      zapsNextCursor
-    ),
-    long_form: buildProfileActivityContinuationHref(
-      profileRoute,
-      currentSearchParams,
-      "long_form",
-      longFormNextCursor
-    ),
-    media: buildProfileActivityContinuationHref(
-      profileRoute,
-      currentSearchParams,
-      "media",
-      mediaNextCursor
-    ),
-    bookmarks: buildProfileActivityContinuationHref(
-      profileRoute,
-      currentSearchParams,
-      "bookmarks",
-      bookmarksNextCursor
-    ),
-    highlights: buildProfileActivityContinuationHref(
-      profileRoute,
-      currentSearchParams,
-      "highlights",
-      highlightsNextCursor
-    ),
-    live: buildProfileActivityContinuationHref(
-      profileRoute,
-      currentSearchParams,
-      "live",
-      liveNextCursor
-    ),
-    pins: buildProfileActivityContinuationHref(
-      profileRoute,
-      currentSearchParams,
-      "pins",
-      pinsNextCursor
-    ),
-    mute_list: buildProfileActivityContinuationHref(
-      profileRoute,
-      currentSearchParams,
-      "mute_list",
-      muteListNextCursor
-    ),
-    muted_by: buildProfileActivityContinuationHref(
-      profileRoute,
-      currentSearchParams,
-      "muted_by",
-      mutedByNextCursor
-    ),
-    interests: buildProfileActivityContinuationHref(profileRoute, currentSearchParams, "interests"),
-    lists: buildProfileActivityContinuationHref(profileRoute, currentSearchParams, "lists"),
-    labels: buildProfileActivityContinuationHref(profileRoute, currentSearchParams, "labels"),
-    identities: buildProfileActivityContinuationHref(
-      profileRoute,
-      currentSearchParams,
-      "identities"
-    ),
-    moderation: buildProfileActivityContinuationHref(
-      profileRoute,
-      currentSearchParams,
-      "moderation"
-    ),
-    graph: buildProfileActivityContinuationHref(profileRoute, currentSearchParams, "graph"),
-    zap_stats: buildProfileActivityContinuationHref(profileRoute, currentSearchParams, "zap_stats"),
-  };
+  const activeNextCursor = extractNativeApiSemantics(
+    activityPayload[params.activityTab]
+  ).next_cursor;
+  const activeContinuationHref = buildProfileActivityContinuationHref(
+    profileRoute,
+    currentSearchParams,
+    params.activityTab,
+    activeNextCursor
+  );
 
   const targetEventIds = [...reactions, ...zaps].flatMap((entry) => {
     const ids: string[] = [];
@@ -564,8 +465,6 @@ export async function loadProfileActivityData(
       ? { [profile.pubkey.toLowerCase()]: profile }
       : undefined;
   const activeTabMeta = PROFILE_ACTIVITY_TABS.find((tab) => tab.id === params.activityTab);
-  const activeNextCursor = activityNextCursorByTab[params.activityTab];
-  const activeContinuationHref = activityContinuationByTab[params.activityTab];
   const activeTabError = (() => {
     const failure = (result: PromiseSettledResult<unknown>, loaded: boolean, fallback: string) => {
       if (!loaded || result.status !== "rejected" || isNotFoundReason(result.reason)) return null;

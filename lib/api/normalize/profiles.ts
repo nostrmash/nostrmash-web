@@ -164,7 +164,22 @@ export function normalizeUserMutedByResponse(value: unknown): UserMutedByRespons
 
 export function normalizeProfileSummaryResponse(value: unknown): ProfileSummaryResponse {
   const record = asRecord(value) ?? {};
-  const profile = normalizeProfile(record);
+  // The summary envelope also contains whole feeds. Avatars receive the
+  // nested profile as a client prop, so keep those feeds on the summary only.
+  const profileRecord = { ...record };
+  for (const key of [
+    "recent_notes",
+    "recent_note_previews",
+    "recentNotes",
+    "related_discovery",
+    "hero",
+    "identity_details",
+    "stats",
+    "trust_summary",
+  ]) {
+    delete profileRecord[key];
+  }
+  const profile = normalizeProfile(profileRecord);
   const stats = normalizeProfileStats(record.stats);
   const recentNotePreviews = normalizeEventRecords(
     record.recent_note_previews ?? record.recentNotes ?? record.recent_notes
