@@ -1,6 +1,6 @@
 import type { z } from "zod";
 
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, isAbortError, isApiTimeoutError } from "@/lib/api/errors";
 import { forwardableClientIp, visitorForwardHeaders } from "@/lib/api/search-suggest-params";
 import {
   buildLkgKey,
@@ -17,7 +17,7 @@ import { captureApiError, isExpectedApiStatus, normalizeApiPath } from "@/lib/te
 import { traceApiCall } from "@/lib/telemetry/trace";
 import type { ApiErrorBody, ApiErrorDetails } from "@/lib/types/api";
 
-export { ApiError, isApiError } from "@/lib/api/errors";
+export { ApiError, isApiError, isApiTimeoutError } from "@/lib/api/errors";
 
 function initHeader(headers: HeadersInit | undefined, name: string): string | undefined {
   if (!headers) return undefined;
@@ -195,18 +195,6 @@ function parseErrorMessage(body: ApiErrorBody | undefined, statusText: string): 
 
 function normalizeErrorText(text: string): string {
   return text.replace(/\s+/g, " ").trim();
-}
-
-function isAbortError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const name = "name" in error ? String((error as { name?: unknown }).name) : "";
-  return name === "AbortError" || name === "TimeoutError";
-}
-
-export function isApiTimeoutError(error: unknown): boolean {
-  if (isAbortError(error)) return true;
-  if (!(error instanceof Error)) return false;
-  return /timed out|aborted|AbortError|TimeoutError/i.test(error.message);
 }
 
 function combineAbortSignals(signals: AbortSignal[]): AbortSignal {

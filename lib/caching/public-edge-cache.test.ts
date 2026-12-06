@@ -544,11 +544,20 @@ describe("sampled document-cache outcomes", () => {
         request: new Request("https://nostrmash.com/notes/" + path),
         cache,
         origin: async (req) => {
-          if (partial) markSectionError(req.headers.get(SECTION_ERROR_REQUEST_HEADER)!);
+          if (partial)
+            markSectionError(req.headers.get(SECTION_ERROR_REQUEST_HEADER)!, {
+              section: "thread_replies",
+              category: "rate_limited",
+            });
           return response(200, undefined, "rendered");
         },
         maxCacheBytes: size,
-        report: (outcome) => outcomes.push(outcome),
+        report: (outcome, failure) => {
+          outcomes.push(outcome);
+          if (outcome === "miss_partial")
+            expect(failure).toEqual({ section: "thread_replies", category: "rate_limited" });
+          else expect(failure).toBeUndefined();
+        },
         waitUntil: (p) => pending.push(p),
       });
       expect((await settle(result, pending)).body).toBe("rendered");

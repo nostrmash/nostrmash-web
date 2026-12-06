@@ -175,7 +175,10 @@ describe("loadNotePageData", () => {
     mocked.getEventReplies.mockRejectedValueOnce(new Error("API 429"));
     const partial = await loadNoteThreadData(id, {}, 63);
     expect(partial.repliesReadFailed).toBe(true);
-    expect(notePublicSectionError).toHaveBeenCalledOnce();
+    expect(notePublicSectionError).toHaveBeenCalledExactlyOnceWith(
+      "thread_replies",
+      expect.any(Error)
+    );
   });
 
   it("uses a matching complete summary author and hydrates sparse metadata", async () => {

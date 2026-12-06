@@ -51,7 +51,6 @@ import {
 } from "@/lib/api/endpoints";
 import {
   getProfileSummaryCached,
-  selectedProfileTab,
   loadProfileActivityData,
   loadProfilePageData,
 } from "@/lib/profile/load-profile-page-data";
@@ -92,19 +91,17 @@ describe("loadProfilePageData", () => {
     mocked.getRelatedProfiles.mockResolvedValue({ related_profiles: [] });
   });
 
-  it.each([
-    [{}, true],
-    [{ tab: "invalid" }, true],
-    [{ activity: "replies" }, false],
-    [{ tab: "notes", activity: "graph" }, true],
-    [{ tab: "graph", notes_cursor: "older" }, false],
-  ] as const)("selects the summary projection for %o", async (params, includeNotes) => {
+  it("uses the same compact summary for metadata and every tab", async () => {
     const key = "a".repeat(64);
-    await getProfileSummaryCached(key, selectedProfileTab(params) === "notes");
-    expect(mocked.getProfileSummary).toHaveBeenCalledWith(key, "shortTtl", includeNotes, true);
+    await getProfileSummaryCached(key);
+    expect(mocked.getProfileSummary).toHaveBeenCalledWith(key, "shortTtl", {
+      includeRecentNotes: false,
+      includeDisplay: true,
+      includeRisingProfiles: false,
+    });
   });
 
-  it("loads summary notes on the default activity tab without enrichment when identity exists", async () => {
+  it("loads the default notes feed and related profiles without an extra summary", async () => {
     const pubkey = "e".repeat(64);
     mocked.getProfileSummary.mockResolvedValue({
       pubkey,
@@ -116,7 +113,10 @@ describe("loadProfilePageData", () => {
       related_discovery: {
         related_profiles: [{ pubkey: "f".repeat(64), display_name: "Related" }],
       },
-      recent_note_previews: [
+    });
+    mocked.getAuthorEvents.mockResolvedValue({
+      next_cursor: "page-two",
+      events: [
         {
           id: "1".repeat(64),
           pubkey,
@@ -132,6 +132,8 @@ describe("loadProfilePageData", () => {
     expect(data.errorMessage).toBe("");
     expect(data.profile?.display_name).toBe("Ada");
     expect(data.notes).toHaveLength(1);
+    expect(data.activeNextCursor).toBe("page-two");
+    expect(mocked.getProfileSummary).toHaveBeenCalledTimes(1);
     expect(data.relatedProfiles).toHaveLength(1);
     expect(mocked.getProfile).not.toHaveBeenCalled();
     // kind=1 keeps reposts/reactions/long-form from consuming the notes budget.
@@ -141,6 +143,56 @@ describe("loadProfilePageData", () => {
       expect.objectContaining({ kind: 1 })
     );
   });
+
+  it("reads summary previews only when the first-page feed fails", async () => {
+    const key = "a".repeat(64);
+    const focal = {
+      lookupKey: key,
+      profile: { pubkey: key },
+      profileRoute: "/profiles/" + key,
+      summaryRecord: null,
+    };
+    mocked.getAuthorEvents.mockRejectedValueOnce(new Error("unavailable"));
+    mocked.getProfileSummary.mockResolvedValueOnce({
+      recent_note_previews: [{ id: "b".repeat(64), pubkey: key, kind: 1, content: "fallback" }],
+    });
+    const result = await loadProfileActivityData(focal, {}, { focused: true });
+    expect(result.notes.map((note) => note.content)).toEqual(["fallback"]);
+    expect(mocked.getProfileSummary).toHaveBeenCalledExactlyOnceWith(key, "shortTtl", {
+      includeRisingProfiles: false,
+    });
+  });
+
+  it.each([undefined, "older"])(
+    "keeps an empty successful notes feed empty at cursor %s",
+    async (cursor) => {
+      const key = "a".repeat(64);
+      const focal = {
+        lookupKey: key,
+        profile: { pubkey: key },
+        profileRoute: "/profiles/" + key,
+        summaryRecord: { recent_note_previews: [{ id: "b".repeat(64), pubkey: key, kind: 1 }] },
+      };
+      const result = await loadProfileActivityData(
+        focal,
+        { notes_cursor: cursor },
+        { focused: true }
+      );
+      expect(result.notes).toEqual([]);
+      expect(result.activeNextCursor).toBeUndefined();
+      if (cursor) {
+        mocked.getAuthorEvents.mockRejectedValueOnce(new Error("cursor unavailable"));
+        const failed = await loadProfileActivityData(
+          focal,
+          { notes_cursor: cursor },
+          { focused: true }
+        );
+        expect(failed.notes).toEqual([]);
+        expect(failed.activeTabError).toBeTruthy();
+      }
+      expect(mocked.getProfileSummary).not.toHaveBeenCalled();
+    }
+  );
 
   it("loads only the requested tab when fetching another activity page", async () => {
     const pubkey = "a".repeat(64);
