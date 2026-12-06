@@ -229,9 +229,9 @@ export function applyPublicEdgeCache(url: URL, response: Response): Response {
 export function documentCacheRequest(request: Request, cacheVersion?: string): Request {
   const url = new URL(request.url);
   url.hash = "";
-  // Hashtag notes HTML and RSC carry the pagination action for the Worker
-  // that rendered them. A new build must render its own action reference.
-  if (cacheVersion && /^\/hashtags\/[^/]+\/notes\/?$/.test(url.pathname)) {
+  // These documents contain build-specific pagination actions and router
+  // state. A new deployment must render its own copy.
+  if (cacheVersion && /^\/(?:hashtags\/[^/]+\/notes|profiles\/[^/]+)\/?$/.test(url.pathname)) {
     url.searchParams.set("__nm_worker_version", cacheVersion);
   }
   url.searchParams.set("__nm_rsc", request.headers.get("rsc") ?? "");

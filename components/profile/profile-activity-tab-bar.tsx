@@ -13,7 +13,7 @@ import {
 
 import { NotesListSkeleton } from "@/components/ui/skeleton";
 import { TabBar, TabLinkContent } from "@/components/ui/tabs";
-import { tabLinkPrefetch, type TabBarOverflow, type TabItem } from "@/components/ui/tab-styles";
+import type { TabBarOverflow, TabItem } from "@/components/ui/tab-styles";
 
 const SITE_HEADER_SELECTOR = "header.sticky";
 /** py-2 + the min-h-11 header row + border, until the header is measured. */
@@ -85,9 +85,8 @@ function isPlainLeftClick(event: MouseEvent<HTMLAnchorElement>): boolean {
  * the server payload streams in, and the page does not scroll. Modifier and
  * middle clicks fall through to the browser so "open in new tab" still works.
  *
- * The profile route is dynamic and has no loading boundary, so a plain link
- * does not prefetch it. Inactive tabs request the full page first; the
- * replace below then paints from that cache.
+ * Each tab renders a dynamic profile. Fetch it on selection so reading one
+ * panel does not render every other tab that scrolls into view.
  */
 export function ProfileActivityTabBar({
   items,
@@ -159,7 +158,6 @@ export function ProfileActivityTabBar({
           renderLink={(tab, className, options) => (
             <Link
               href={tab.href}
-              prefetch={tabLinkPrefetch(true, tab.active)}
               onClick={select(tab)}
               role={options?.role}
               aria-current={tab.active ? "page" : undefined}
