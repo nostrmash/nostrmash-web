@@ -54,24 +54,17 @@ export async function fetchProfilesByPubkey(
   if (normalizedPubkeys.length === 0) return {};
   const profiles = await getProfilesBatch(normalizedPubkeys, cacheClass);
   const hydratedByPubkey = mapProfilesByPubkey(profiles);
-  const missingOrSparsePubkeys = normalizedPubkeys.filter((pubkey) =>
-    needsProfileHydration(hydratedByPubkey[pubkey])
-  );
-
-  if (missingOrSparsePubkeys.length === 0) {
-    return hydratedByPubkey;
-  }
-
+  // A returned batch row is authoritative even when the author has no avatar.
+  // A degraded backend returns missing rows, which still get a direct lookup.
+  const missingPubkeys = normalizedPubkeys.filter((pubkey) => !hydratedByPubkey[pubkey]);
   const fallbackProfiles = await Promise.allSettled(
-    missingOrSparsePubkeys.map((pubkey) => getProfile(pubkey, cacheClass))
+    missingPubkeys.map((pubkey) => getProfile(pubkey, cacheClass))
   );
   for (const result of fallbackProfiles) {
     if (result.status !== "fulfilled") continue;
     const profile = result.value;
     if (typeof profile.pubkey !== "string" || profile.pubkey.length === 0) continue;
-    const key = profile.pubkey.toLowerCase();
-    const existing = hydratedByPubkey[key];
-    hydratedByPubkey[key] = existing ? mergeHydratedProfile(existing, profile) : profile;
+    hydratedByPubkey[profile.pubkey.toLowerCase()] = profile;
   }
 
   return hydratedByPubkey;

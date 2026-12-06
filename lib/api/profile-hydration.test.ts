@@ -98,19 +98,17 @@ describe("fetchProfilesByPubkey", () => {
     mockedGetProfile.mockReset();
   });
 
-  it("loads a picture when the batch row only has a name", async () => {
+  it("only retries missing rows, including when a returned author has no avatar", async () => {
+    const missing = "ef".repeat(32);
     mockedGetProfilesBatch.mockResolvedValue([{ pubkey, display_name: "Derek" }]);
-    mockedGetProfile.mockResolvedValue({
-      pubkey,
-      display_name: "Derek",
-      picture: "https://cdn.example/derek.jpg",
-    });
+    mockedGetProfile.mockResolvedValue({ pubkey: missing, name: "Ada" });
 
-    const profiles = await fetchProfilesByPubkey([pubkey]);
+    const profiles = await fetchProfilesByPubkey([pubkey, missing, missing]);
 
-    expect(mockedGetProfile).toHaveBeenCalledWith(pubkey, "shortTtl");
-    expect(profiles[pubkey]?.picture).toBe("https://cdn.example/derek.jpg");
-    expect(profiles[pubkey]?.display_name).toBe("Derek");
+    expect(mockedGetProfile).toHaveBeenCalledTimes(1);
+    expect(mockedGetProfile).toHaveBeenCalledWith(missing, "shortTtl");
+    expect(profiles[pubkey]).toEqual({ pubkey, display_name: "Derek" });
+    expect(profiles[missing]?.name).toBe("Ada");
   });
 });
 
