@@ -10,6 +10,7 @@ vi.mock("@/lib/api/http", async (importOriginal) => {
 
 vi.mock("@/lib/api/endpoints/notes", () => ({
   getNoteSummary: vi.fn(),
+  getEventCounts: vi.fn(),
 }));
 
 vi.mock("@/lib/api/endpoints/profiles", () => ({
@@ -17,7 +18,7 @@ vi.mock("@/lib/api/endpoints/profiles", () => ({
 }));
 
 import { fetchApiJson } from "@/lib/api/http";
-import { getNoteSummary } from "@/lib/api/endpoints/notes";
+import { getEventCounts, getNoteSummary } from "@/lib/api/endpoints/notes";
 import { getProfile } from "@/lib/api/endpoints/profiles";
 import { getSearch } from "@/lib/api/endpoints/search";
 
@@ -196,6 +197,40 @@ describe("getSearch", () => {
     expect(result.totals_source).toBe("page");
     expect(result.section_totals?.notes).toBe(1);
     expect(result.profile_suggestions).toEqual([]);
+  });
+
+  it("uses the exact bundle for both direct cards and fetches only missing counts", async () => {
+    mockedFetch.mockResolvedValueOnce({
+      events: [{ id: noteId, pubkey, kind: 1, content: "exact", created_at: 1 }],
+      profiles: [{ pubkey: noteId, display_name: "Exact profile" }],
+      include: ["suggest"],
+    });
+    vi.mocked(getEventCounts).mockResolvedValueOnce({ counts: { reply_count: 7 } });
+    const result = await getSearch({ q: "nostr:" + noteId.toUpperCase(), limit: 20 });
+    expect(result.direct_note).toMatchObject({ id: noteId, reply_count: 7 });
+    expect(result.direct_profile).toMatchObject({ pubkey: noteId, display_name: "Exact profile" });
+    expect(mockedFetch).toHaveBeenCalledTimes(1);
+    expect(getEventCounts).toHaveBeenCalledTimes(1);
+    expect(mockedGetNoteSummary).not.toHaveBeenCalled();
+    expect(mockedGetProfile).not.toHaveBeenCalled();
+  });
+
+  it("finishes an exact miss without querying note or profile details", async () => {
+    mockedFetch.mockResolvedValueOnce({ events: [], profiles: [], include: ["suggest"] });
+    const result = await getSearch({ q: noteId });
+    expect(result.direct_note).toBeUndefined();
+    expect(result.direct_profile).toBeUndefined();
+    expect(mockedFetch).toHaveBeenCalledTimes(1);
+    expect(mockedGetProfile).not.toHaveBeenCalled();
+    expect(mockedGetNoteSummary).not.toHaveBeenCalled();
+    expect(getEventCounts).not.toHaveBeenCalled();
+  });
+
+  it("does not reinsert the direct profile on an empty continuation page", async () => {
+    mockedFetch.mockResolvedValueOnce({ profiles: [], offset: 1 });
+    const result = await getSearch({ q: pubkey, tab: "profiles", cursor: "after-exact" });
+    expect(result.profiles).toEqual([]);
+    expect(mockedGetProfile).not.toHaveBeenCalled();
   });
 
   it("ignores section totals that only echo a full page", async () => {
