@@ -209,6 +209,8 @@ export function NoteContent({
   chips?: boolean;
 }) {
   const hiddenLinks = new Set(hideLinkPreviewUrls);
+  const highlight = Boolean(highlightTerms?.length);
+  const handles = new Map<string, Profile | undefined>();
   return (
     <Tag className={`break-words ${SIZE_CLASS[size]} ${className}`}>
       {tokens.map((token, index) => {
@@ -217,7 +219,12 @@ export function NoteContent({
           case "text": {
             const value = stripInlineMarkdown(omitUnresolvedShortcodes(token.value));
             if (value.length === 0) return null;
-            return <HighlightedText key={key} value={value} terms={highlightTerms} />;
+            // Text in ordinary feeds needs no element for highlight styling.
+            return highlight ? (
+              <HighlightedText key={key} value={value} terms={highlightTerms} />
+            ) : (
+              value
+            );
           }
           case "url": {
             const relay = relayLink(token.href);
@@ -262,7 +269,11 @@ export function NoteContent({
                     : "text-link hover:text-link-hover font-medium whitespace-nowrap"
                 }
               >
-                <HighlightedText value={`#${token.tag}`} terms={highlightTerms} />
+                {highlight ? (
+                  <HighlightedText value={`#${token.tag}`} terms={highlightTerms} />
+                ) : (
+                  `#${token.tag}`
+                )}
               </Link>
             );
           case "mention": {
@@ -279,11 +290,15 @@ export function NoteContent({
             );
           }
           case "handle": {
-            const profile = lookupProfileByHandle(token.handle, resolution?.profilesByPubkey);
-            const pubkey = typeof profile?.pubkey === "string" ? profile.pubkey : "";
-            if (!pubkey) {
-              return <span key={key}>{token.value}</span>;
+            if (!handles.has(token.handle)) {
+              handles.set(
+                token.handle,
+                lookupProfileByHandle(token.handle, resolution?.profilesByPubkey)
+              );
             }
+            const profile = handles.get(token.handle);
+            const pubkey = typeof profile?.pubkey === "string" ? profile.pubkey : "";
+            if (!pubkey) return token.value;
             const npub = hexToNpub(pubkey) ?? pubkey;
             return (
               <Link

@@ -405,6 +405,39 @@ describe("respondWithPublicEdgeCache", () => {
     expect(bucket?.size()).toBe(0);
   });
 
+  it("keeps cache reads behind a slow client and cancels an abandoned render", async () => {
+    let pulls = 0;
+    let cancelled = false;
+    const bucket = createCache();
+    const pending: Promise<unknown>[] = [];
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(Uint8Array.of(++pulls));
+        if (pulls === 32) controller.close();
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+
+    const result = await respondWithPublicEdgeCache({
+      request: new Request("https://nostrmash.com/hashtags/bitcoin/notes"),
+      cache: bucket.cache,
+      origin: async () => new Response(body),
+      waitUntil: (promise) => pending.push(promise),
+      maxCacheBytes: 4,
+    });
+
+    const reader = result!.body!.getReader();
+    expect(await reader.read()).toEqual({ value: Uint8Array.of(1), done: false });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(pulls).toBeLessThanOrEqual(4);
+    await reader.cancel();
+    await Promise.all(pending);
+    expect(cancelled).toBe(true);
+    expect(bucket.size()).toBe(0);
+  });
+
   it("follows a saved discovery window instead of serving the default ranking", async () => {
     let renders = 0;
     const origin = () => {

@@ -63,10 +63,6 @@ export function parseAddressPointer(
   return { kind, pubkey: pubkey.toLowerCase(), identifier };
 }
 
-function overlaps(matches: Match[], start: number, end: number): boolean {
-  return matches.some((existing) => start < existing.end && end > existing.start);
-}
-
 function entityToToken(raw: string, decoded: Nip19Decoded): NoteToken | null {
   switch (decoded.type) {
     case "nsec":
@@ -144,6 +140,23 @@ function markdownLinkHref(raw: string): string | null {
 
 function collectMatches(content: string, tags: string[][]): Match[] {
   const matches: Match[] = [];
+  // Each pattern scans left to right. Marking source positions keeps the
+  // precedence between patterns without comparing each match to every earlier one.
+  let occupied: Uint8Array | undefined;
+
+  function add(match: Match) {
+    occupied ??= new Uint8Array(content.length);
+    occupied.fill(1, match.start, match.end);
+    matches.push(match);
+  }
+
+  function overlaps(start: number, end: number): boolean {
+    if (!occupied) return false;
+    for (let index = start; index < end; index++) {
+      if (occupied[index]) return true;
+    }
+    return false;
+  }
 
   for (const match of content.matchAll(new RegExp(MARKDOWN_LINK_PATTERN.source, "g"))) {
     const start = match.index ?? 0;
@@ -151,7 +164,7 @@ function collectMatches(content: string, tags: string[][]): Match[] {
     const label = (match[1] ?? "").trim();
     const href = markdownLinkHref(match[2] ?? "");
     if (href && label) {
-      matches.push({
+      add({
         start,
         end,
         token: { type: "url", value: href, href, label },
@@ -159,7 +172,7 @@ function collectMatches(content: string, tags: string[][]): Match[] {
       continue;
     }
     if (label) {
-      matches.push({ start, end, token: { type: "text", value: label } });
+      add({ start, end, token: { type: "text", value: label } });
     }
   }
 
@@ -167,7 +180,7 @@ function collectMatches(content: string, tags: string[][]): Match[] {
     const start = match.index ?? 0;
     const { href } = trimUrlTrailingPunctuation(match[0]);
     if (!href) continue;
-    matches.push({
+    add({
       start,
       end: start + href.length,
       token: { type: "url", value: href, href },
@@ -181,8 +194,8 @@ function collectMatches(content: string, tags: string[][]): Match[] {
     const { href } = trimUrlTrailingPunctuation(match[0]);
     if (!href) continue;
     const end = start + href.length;
-    if (overlaps(matches, start, end)) continue;
-    matches.push({
+    if (overlaps(start, end)) continue;
+    add({
       start,
       end,
       token: { type: "url", value: href, href },
@@ -195,11 +208,11 @@ function collectMatches(content: string, tags: string[][]): Match[] {
     const start = match.index ?? 0;
     const { href: rawHost } = trimUrlTrailingPunctuation(match[0]);
     if (!rawHost) continue;
+    const end = start + rawHost.length;
+    if (overlaps(start, end)) continue;
     const href = toAbsoluteHttpUrl(rawHost);
     if (!href) continue;
-    const end = start + rawHost.length;
-    if (overlaps(matches, start, end)) continue;
-    matches.push({
+    add({
       start,
       end,
       token: { type: "url", value: rawHost, href },
@@ -210,36 +223,37 @@ function collectMatches(content: string, tags: string[][]): Match[] {
     const raw = match[0];
     let start = match.index ?? 0;
     const end = start + raw.length;
+    if (overlaps(start, end)) continue;
     const decoded = decodeNip19(raw);
     if (!decoded) continue;
     const token = entityToToken(raw, decoded);
     if (!token) continue;
     // Consume a leading @ so `@npub1…` does not render as `@@Alice`.
     if (start > 0 && content[start - 1] === "@" && isMentionEntity(decoded)) {
+      if (overlaps(start - 1, start)) continue;
       start -= 1;
     }
-    if (overlaps(matches, start, end)) continue;
-    matches.push({ start, end, token });
+    add({ start, end, token });
   }
 
   for (const match of content.matchAll(new RegExp(NIP08_PATTERN.source, NIP08_PATTERN.flags))) {
     const start = match.index ?? 0;
     const end = start + match[0].length;
-    if (overlaps(matches, start, end)) continue;
+    if (overlaps(start, end)) continue;
     const index = Number(match[1]);
     if (!Number.isInteger(index) || index < 0) continue;
     const token = tagToToken(tags[index], match[0]);
     if (!token) continue;
-    matches.push({ start, end, token });
+    add({ start, end, token });
   }
 
   for (const match of content.matchAll(new RegExp(HASHTAG_PATTERN.source, HASHTAG_PATTERN.flags))) {
     const start = match.index ?? 0;
     const end = start + match[0].length;
-    if (overlaps(matches, start, end)) continue;
+    if (overlaps(start, end)) continue;
     const tag = (match[1] ?? "").toLowerCase();
     if (!tag) continue;
-    matches.push({
+    add({
       start,
       end,
       token: { type: "hashtag", value: match[0], tag },
@@ -252,8 +266,8 @@ function collectMatches(content: string, tags: string[][]): Match[] {
     if (!handle || BECH32_ENTITY_PREFIX.test(handle)) continue;
     const start = match.index ?? 0;
     const end = start + 1 + handle.length;
-    if (overlaps(matches, start, end)) continue;
-    matches.push({
+    if (overlaps(start, end)) continue;
+    add({
       start,
       end,
       token: { type: "handle", value: `@${handle}`, handle },

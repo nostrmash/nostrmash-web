@@ -246,55 +246,19 @@ function isStoredDocument(response: Response): boolean {
   return cacheControl === PUBLIC_EDGE_CACHE_CONTROL || cacheControl === ENTITY_EDGE_CACHE_CONTROL;
 }
 
-async function readBody(
-  stream: ReadableStream<Uint8Array>,
-  maxBytes: number
-): Promise<Uint8Array | null> {
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  let oversize = false;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value || oversize) continue;
-      if (total + value.byteLength > maxBytes) {
-        oversize = true;
-        chunks.length = 0;
-        continue;
-      }
-      chunks.push(value);
-      total += value.byteLength;
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  if (oversize) return null;
-  const body = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return body;
-}
-
 async function storeDocument(
   cache: DocumentCache,
   key: Request,
   headers: Headers,
   statusText: string,
-  bytes: Uint8Array
+  bytes: ArrayBuffer
 ): Promise<void> {
   const stored = new Headers(headers);
   stored.delete("transfer-encoding");
-  const payload = new ArrayBuffer(bytes.byteLength);
-  new Uint8Array(payload).set(bytes);
-  stored.set("content-length", String(payload.byteLength));
+  stored.set("content-length", String(bytes.byteLength));
   await cache.put(
     key,
-    new Response(payload, {
+    new Response(bytes, {
       status: 200,
       statusText,
       headers: stored,
@@ -354,11 +318,11 @@ export async function respondWithPublicEdgeCache(input: {
   const clientHeaders = new Headers(prepared.headers);
   if (entity) clientHeaders.set("Cache-Control", LIVE_ENTITY_CACHE_CONTROL);
 
-  const remember = (bytes: Uint8Array | null) =>
+  const remember = (bytes: ArrayBuffer | null) =>
     storeIfClean(cache, key, prepared.headers, prepared.statusText, bytes, requestId, entity);
 
   if (!prepared.body) {
-    waitUntil(remember(new Uint8Array()).catch(() => undefined));
+    waitUntil(remember(new ArrayBuffer(0)).catch(() => undefined));
     return new Response(null, {
       status: prepared.status,
       statusText: prepared.statusText,
@@ -366,16 +330,38 @@ export async function respondWithPublicEdgeCache(input: {
     });
   }
 
-  const [clientBody, cacheBody] = prepared.body.tee();
+  // A fast cache reader on a tee can queue the whole page for a slow client.
+  // Copy only the bounded cache candidate as the client consumes the stream.
+  let chunks: Uint8Array[] | null = [];
+  let total = 0;
+  const clientBody = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      total += chunk.byteLength;
+      if (total > maxCacheBytes) chunks = null;
+      chunks?.push(chunk);
+      controller.enqueue(chunk);
+    },
+  });
+  const cacheWrite = prepared.body.pipeTo(clientBody.writable).then(async () => {
+    if (!chunks) return remember(null);
+    const bytes = new ArrayBuffer(total);
+    const body = new Uint8Array(bytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      body.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    chunks = null;
+    await remember(bytes);
+  });
   waitUntil(
-    readBody(cacheBody, maxCacheBytes)
-      .then((bytes) => remember(bytes))
-      .catch(() => {
-        takeSectionError(requestId);
-      })
+    cacheWrite.catch(() => {
+      chunks = null;
+      takeSectionError(requestId);
+    })
   );
 
-  return new Response(clientBody, {
+  return new Response(clientBody.readable, {
     status: prepared.status,
     statusText: prepared.statusText,
     headers: clientHeaders,
@@ -387,7 +373,7 @@ async function storeIfClean(
   key: Request,
   headers: Headers,
   statusText: string,
-  bytes: Uint8Array | null,
+  bytes: ArrayBuffer | null,
   requestId: string,
   entity: boolean
 ): Promise<void> {
