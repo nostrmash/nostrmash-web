@@ -17,20 +17,20 @@ async function engagementLineResolution(
 ): Promise<NoteContentResolution | undefined> {
   const inputs =
     data.activityTab === "replies"
-      ? [...data.replies, ...Object.values(data.replyParentsById)]
+      ? Object.values(data.replyParentsById)
       : data.activityTab === "reactions" || data.activityTab === "zaps"
         ? Object.values(data.targetNotesById)
         : [];
   if (inputs.length === 0) return undefined;
-  const resolution = await resolveContentReferences(inputs).catch(() => undefined);
-  if (!resolution) return undefined;
-  resolution.profilesByPubkey = {
-    ...resolution.profilesByPubkey,
-    ...data.notesAuthorMap,
-    ...data.replyParentAuthorsByPubkey,
-    ...data.targetNoteAuthorsByPubkey,
+  const known = {
+    profilesByPubkey: {
+      ...data.notesAuthorMap,
+      ...data.replyParentAuthorsByPubkey,
+      ...data.targetNoteAuthorsByPubkey,
+    },
+    eventsById: { ...data.replyParentsById, ...data.targetNotesById },
   };
-  return resolution;
+  return resolveContentReferences(inputs, { known }).catch(() => known);
 }
 
 /** One page of the active profile activity tab. Empty tabs render nothing. */

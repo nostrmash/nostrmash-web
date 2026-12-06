@@ -1,3 +1,5 @@
+import { withSearchEngagementCounts } from "@/lib/api/endpoints/search/engagement";
+import { isHiddenNoteKind } from "@/lib/api/normalize";
 import { NotesList } from "@/components/data/renderers";
 import type { EventRecord, Profile } from "@/lib/types/api";
 
@@ -11,9 +13,13 @@ export async function SearchHitList({
   authorsByPubkey?: Record<string, Profile>;
   highlightTerms?: string[];
 }) {
+  const visibleNotes = await withSearchEngagementCounts(
+    notes.filter((note) => !isHiddenNoteKind(note)),
+    "requestTime"
+  );
   return (
     <NotesList
-      notes={notes}
+      notes={visibleNotes}
       authorsByPubkey={authorsByPubkey}
       compactMedia
       suppressEmbeds

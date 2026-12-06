@@ -33,6 +33,7 @@ import {
 } from "@/components/explorer/utils";
 import { EventKindSwitch } from "@/components/explorer/event-kind-switch";
 import { isLongFormEvent } from "@/components/explorer/article-meta";
+import { extractNoteLinkUrls } from "@/lib/notes/links";
 import { NoteLinkPreviews } from "@/components/explorer/note-link-previews";
 import { NoteMedia } from "@/components/explorer/note-media";
 import {
@@ -342,7 +343,7 @@ function EditorialNote({
             <div className="mt-4 max-w-32">
               <NoteMedia content={note.content as string} tags={note.tags} variant="compact" />
             </div>
-            <NoteLinkPreviews content={note.content as string} limit={1} />
+            <NoteLinkPreviews urls={extractNoteLinkUrls(note.content as string, 1)} />
           </>
         ) : null}
         {hasContent ? (

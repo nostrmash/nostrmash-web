@@ -7,10 +7,7 @@ import {
   type SearchQuery,
 } from "@/lib/api/endpoints/shared";
 import { resolveReportedTotals } from "@/lib/search/totals";
-import {
-  lookupNoteWithEngagement,
-  withSearchEngagementCounts,
-} from "@/lib/api/endpoints/search/engagement";
+import { lookupNoteWithEngagement } from "@/lib/api/endpoints/search/engagement";
 import { fetchSearchNotes } from "@/lib/api/endpoints/search/fetchers";
 
 export async function searchNotesTab(
@@ -33,10 +30,7 @@ export async function searchNotesTab(
   >;
 
   const notesResponse = await fetchSearchNotes(searchQuery, cacheClass);
-  const notes = await withSearchEngagementCounts(
-    normalizeEventRecords(notesResponse.notes),
-    cacheClass
-  );
+  const notes = normalizeEventRecords(notesResponse.notes);
   const currentOffset =
     typeof notesResponse.offset === "number" ? notesResponse.offset : (query.offset ?? 0);
   const nextOffset =

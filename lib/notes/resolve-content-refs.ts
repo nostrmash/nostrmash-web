@@ -63,32 +63,40 @@ export function collectContentReferences(inputs: ContentRefInput[]): {
 
 export async function resolveContentReferences(
   inputs: ContentRefInput[],
-  options?: { maxPubkeys?: number; maxEvents?: number }
+  options?: { maxPubkeys?: number; maxEvents?: number; known?: NoteContentResolution }
 ): Promise<NoteContentResolution> {
   const refs = collectContentReferences(inputs);
   const maxPubkeys = options?.maxPubkeys ?? 40;
   const maxEvents = options?.maxEvents ?? 20;
 
+  const pubkeys = refs.pubkeys
+    .filter((key) => !options?.known?.profilesByPubkey?.[key])
+    .slice(0, maxPubkeys);
+  const eventIds = refs.eventIds
+    .filter((id) => !options?.known?.eventsById?.[id])
+    .slice(0, maxEvents);
   const [profiles, eventsResult] = await Promise.all([
-    refs.pubkeys.length > 0
-      ? getProfilesBatch(refs.pubkeys.slice(0, maxPubkeys), "shortTtl").catch(() => [] as Profile[])
+    pubkeys.length > 0
+      ? getProfilesBatch(pubkeys, "shortTtl").catch(() => [] as Profile[])
       : Promise.resolve([] as Profile[]),
-    refs.eventIds.length > 0
-      ? getEventsBatch(refs.eventIds.slice(0, maxEvents), "shortTtl").catch(() => ({
+    eventIds.length > 0
+      ? getEventsBatch(eventIds, "shortTtl").catch(() => ({
           events: [] as EventRecord[],
           missing: [] as string[],
         }))
       : Promise.resolve({ events: [] as EventRecord[], missing: [] as string[] }),
   ]);
 
-  const profilesByPubkey: Record<string, Profile | undefined> = {};
+  const profilesByPubkey: Record<string, Profile | undefined> = {
+    ...options?.known?.profilesByPubkey,
+  };
   for (const profile of profiles) {
     if (typeof profile.pubkey === "string" && profile.pubkey) {
       profilesByPubkey[profile.pubkey.toLowerCase()] = profile;
     }
   }
 
-  const eventsById: Record<string, EventRecord | undefined> = {};
+  const eventsById: Record<string, EventRecord | undefined> = { ...options?.known?.eventsById };
   for (const event of eventsResult.events) {
     const id =
       (typeof event.id === "string" && event.id) ||

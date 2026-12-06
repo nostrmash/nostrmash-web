@@ -459,14 +459,12 @@ export async function loadProfileActivityData(
       : {};
 
   const replyParentsById = await loadReplyParents(replies);
-  const replyParentAuthorsByPubkey =
-    Object.keys(replyParentsById).length > 0
-      ? await fetchProfilesByPubkey(
-          extractEventAuthorPubkeys(Object.values(replyParentsById)),
-          "shortTtl"
-        )
-      : {};
-
+  const parentAuthorKeys = extractEventAuthorPubkeys(Object.values(replyParentsById)).filter(
+    (key) => key.toLowerCase() !== profile?.pubkey?.toLowerCase()
+  );
+  const replyParentAuthorsByPubkey = parentAuthorKeys.length
+    ? await fetchProfilesByPubkey(parentAuthorKeys, "shortTtl")
+    : {};
   const notesAuthorMap =
     profile?.pubkey && profile.pubkey.length > 0
       ? { [profile.pubkey.toLowerCase()]: profile }
@@ -597,18 +595,25 @@ async function loadReplyParents(replies: EventRecord[]): Promise<Record<string, 
     )
   );
   if (parentIds.length === 0) return {};
-  try {
-    const { events } = await getEventsBatch(parentIds, "shortTtl");
-    const byId: Record<string, EventRecord> = {};
-    for (const event of events) {
-      if (typeof event.id === "string" && event.id.length > 0) {
-        byId[event.id.toLowerCase()] = event;
-      }
+  const onPage = new Map(
+    replies
+      .filter((reply) => reply.id && typeof reply.content === "string" && reply.pubkey)
+      .map((reply) => [reply.id.toLowerCase(), reply])
+  );
+  const byId: Record<string, EventRecord> = {};
+  const missing = parentIds.filter((id) => {
+    const parent = onPage.get(id.toLowerCase());
+    if (!parent) return true;
+    byId[id.toLowerCase()] = parent;
+    return false;
+  });
+  if (missing.length) {
+    const result = await getEventsBatch(missing, "shortTtl").catch(() => undefined);
+    for (const event of result?.events ?? []) {
+      if (event.id) byId[event.id.toLowerCase()] = event;
     }
-    return byId;
-  } catch {
-    return {};
   }
+  return byId;
 }
 
 export async function loadProfileDiscoveryData(
