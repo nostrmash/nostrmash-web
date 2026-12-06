@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
-import { getProfile } from "@/lib/api/endpoints/profiles";
+import { normalizeProfile } from "@/lib/api/normalize";
+import { fetchRelayOrigin } from "@/lib/api/relay-origin";
 import { ApiError, fetchApiJson } from "@/lib/api/http";
 import {
   optimizeRequestSchema,
@@ -73,15 +74,8 @@ export async function GET(request: NextRequest, { params }: Context) {
     case "profile": {
       const pubkey = pubkeySchema.safeParse(query.get("pubkey"));
       if (!pubkey.success) return errorResponse(400, "invalid_request");
-      if (operation === "profile") {
-        try {
-          const profile = await getProfile(pubkey.data, "requestTime");
-          return Response.json(profile, { headers: noStore });
-        } catch (error) {
-          return upstreamError(error);
-        }
-      }
-      path = `/api/v1/profiles/${pubkey.data}/relay-${operation}`;
+      path = `/api/v1/profiles/${pubkey.data}`;
+      if (operation !== "profile") path += `/relay-${operation}`;
       if (operation === "recommendations") {
         const preset = presetSchema.safeParse(query.get("preset") ?? "balanced");
         if (!preset.success) return errorResponse(400, "invalid_request");
@@ -93,10 +87,15 @@ export async function GET(request: NextRequest, { params }: Context) {
       return errorResponse(404, "not_found");
   }
   try {
-    const payload = await fetchApiJson(path, { query: upstreamQuery, init: { signal } });
-    // The backend already bounds and caches the public GETs. Keep these
-    // wrappers revalidatable on demand and out of the durable entity cache.
-    return Response.json(payload, { headers: noStore });
+    const payload = await fetchApiJson(path, {
+      query: upstreamQuery,
+      sensitive: true,
+      fetcher: fetchRelayOrigin,
+      init: { signal },
+    });
+    const data = operation === "profile" ? normalizeProfile(payload) : payload;
+    if (operation === "profile" && !data) return errorResponse(502, "invalid_response");
+    return Response.json(data, { headers: noStore });
   } catch (error) {
     return upstreamError(error);
   }
@@ -144,6 +143,7 @@ export async function POST(request: NextRequest, { params }: Context) {
   try {
     const payload = await fetchApiJson(`/api/v1/relays/${operation}`, {
       sensitive: true,
+      fetcher: fetchRelayOrigin,
       timeoutMs: 25_000,
       init: {
         method: "POST",

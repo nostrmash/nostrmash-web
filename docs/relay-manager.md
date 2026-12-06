@@ -28,21 +28,21 @@ The frontend uses the backend `relay-config-v1` contract. The verified source an
 
 The same-origin handler accepts a fixed operation allowlist. Optimizer and verifier POSTs are limited to 64 KiB, use no-store and reject redirects in a Workerd-compatible way. Request payloads and signed sources stay out of request tracing and error telemetry. Browser signer operations use direct relay WebSockets.
 
-On December 2, the standalone hosted smoke reproduced a Worker JSON HTTP 403 for the verifier. Its outer Ray was `a63b2bd24d876aeb-DFW`. Cloudflare Security Events recorded a Bot Fight Mode managed challenge on `api.nostrmash.com/api/v1/relays/verify` at 16:55:05 Riga time, Ray `a63b2bae6bd0b65c`. Both same-origin POSTs returned HTTP 200 and no-store in Chromium and from the controlled workstation validator. [Hosted rerun](https://github.com/nostrmash/nostrmash-web/actions/runs/46065906753/job/143556079255) · [Bot Fight Mode limitations](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/#limitations)
+### Production connection and checks
 
-For release validation, run the focused check from an operator-approved controlled machine with working egress to the deployed Worker.
+Cloudflare Bot Fight Mode challenged the production Worker's public API requests. The production Worker now uses the `RELAY_MANAGER_ORIGIN` VPC service for its fixed Relay Manager operations. Browser requests still enter through the public website. Node development and branch previews use their configured public or fixture API. A failed private call returns an error to the caller. [Cloudflare VPC services](https://developers.cloudflare.com/workers-vpc/configuration/vpc-services/)
+
+The origin runs the [connector and gateway](../deploy/relay-manager/compose.yaml) under `/opt/nostrmash-relay-manager`. The connector opens an outbound tunnel. The gateway listens on the connector network and allows the listed methods and paths through to the Coolify project's `edge:8080` service. Docker DNS tracks the edge across releases. The gateway forwards the website's visitor address for API rate limiting. Its access log contains the method, status and elapsed time.
+
+To update the origin, copy `compose.yaml` and `nginx.conf` into that directory and run `docker compose up -d` there. The on-host `.env` supplies `NOSTRMASH_ORIGIN_NETWORK`. The tunnel credential lives in `tunnel.token`, readable by the connector user (UID 65532, mode 0400). Check connector status in Cloudflare and gateway responses with `docker compose logs --tail 20 gateway`. The production binding in `wrangler.jsonc` points to the service on port 8080.
+
+The **Relay Manager production probe** checks account lookup, optimization, exact draft validation and signature verification on the deployed website. The verifier fixture uses an invalid signature so it cannot dial relays. To run the same first-attempt checks locally:
 
 ```sh
-node scripts/prod-validate.mjs https://nostrmash.com --relay-posts-only
+node scripts/prod-validate.mjs https://nostrmash.com --relay-flow-only
 ```
 
-Add `--require-relay-manager-v2` to check a candidate release as a pair. This checks the
-frontend contract marker and the backend's scoped validation of an exact public relay draft.
-The same check runs after the main-branch deployment. It does not sign or publish an event.
-
-The **Relay Manager production probe** runs every 15 minutes and records first-attempt timings for account lookup, recommendations, exact draft validation and signature verification. Operators can run the same check from a controlled network with `node scripts/prod-validate.mjs https://nostrmash.com --relay-flow-only`. The GitHub workflow uses `RELAY_MANAGER_PROBE_RUNNER` when configured and includes the measured results in its summary. Track success and latency across runs before declaring an availability or latency target met. A runner that encounters a Cloudflare challenge reports the failure and its Ray IDs.
-
-The check uses an optimizer preview and a deliberately invalid verifier signature that cannot dial relays. It fails on HTTP 403 and logs outer and upstream Ray IDs where available. The normal hosted smoke stays in CI. Automating the alternate path requires the production owner to provision the controlled runner and approve its egress. Standard Bot Fight Mode does not support a path-specific WAF Skip rule. Keep controlled execution separate from untrusted pull request code.
+The main-branch deployment runs the full site validator with `--require-relay-manager-v2`. Both validators report HTTP 403 immediately with available Ray IDs. Check the outer Ray on the website, any upstream Ray on the public API, and connector health for private service failures.
 
 ## Cross-repository release gate
 

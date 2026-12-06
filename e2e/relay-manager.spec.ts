@@ -138,6 +138,34 @@ test.beforeEach(async ({ page, browserName, baseURL, request }) => {
   );
 });
 
+test("loads the ranking catalog and results when their section opens", async ({ page }) => {
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/relay-manager/roles" || path === "/api/relay-manager/rankings")
+      calls.push(path);
+  });
+  await page.goto("/relays/manager");
+  // Submit a local invalid account to establish that the workspace is hydrated.
+  await page.getByText("Inspect a public account", { exact: true }).click();
+  await page.getByRole("textbox", { name: "Inspect an account" }).fill("invalid");
+  await page.getByRole("button", { name: "Inspect account", exact: true }).click();
+  await expect(
+    page.getByText("Enter a valid npub, nprofile or 64-character public key.")
+  ).toBeVisible();
+  expect(calls).toEqual([]);
+
+  const rankings = page.getByText("Explore relay rankings", { exact: true });
+  const result = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/relay-manager/rankings" && response.ok()
+  );
+  await rankings.click();
+  await result;
+  await expect(page.getByRole("combobox", { name: "Ranking role" })).toBeVisible();
+  expect(calls).toEqual(["/api/relay-manager/roles", "/api/relay-manager/rankings"]);
+});
+
 test("keeps signed list inspection and an unsigned draft available during an index outage", async ({
   page,
 }) => {

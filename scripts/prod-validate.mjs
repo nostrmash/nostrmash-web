@@ -21,7 +21,7 @@ const baseUrl = (
 
 const VALIDATE_TOKEN = process.env.PROD_VALIDATE_TOKEN ?? "";
 const MAX_ATTEMPTS = relayFlowOnly ? 1 : 5;
-const RETRYABLE = new Set([403, 429, 502, 503, 504]);
+const RETRYABLE = new Set([429, 502, 503, 504]);
 
 const failures = [];
 
