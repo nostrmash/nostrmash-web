@@ -128,7 +128,8 @@ async function mergeAllTabResults(args: {
   profilesResult?: Settled<Awaited<ReturnType<typeof fetchSearchProfiles>>>;
   suggestResult?: Settled<Awaited<ReturnType<typeof fetchSearchSuggest>>>;
   directProfileResult: Settled<Awaited<ReturnType<typeof getProfile>> | null>;
-  directNoteResult: Settled<EventRecord | null>;
+  directNoteResult?: Settled<EventRecord | null>;
+  exactBundleKey?: string;
 }): Promise<SearchResponse> {
   const {
     query,
@@ -139,6 +140,7 @@ async function mergeAllTabResults(args: {
     suggestResult,
     directProfileResult,
     directNoteResult,
+    exactBundleKey,
   } = args;
 
   const notesFromSearch =
@@ -148,7 +150,7 @@ async function mergeAllTabResults(args: {
   const notesFromNotesSurface =
     notesResult?.status === "fulfilled" ? normalizeEventRecords(notesResult.value.notes) : [];
   const directNoteMatch =
-    directNoteResult.status === "fulfilled" && directNoteResult.value
+    directNoteResult?.status === "fulfilled" && directNoteResult.value
       ? [directNoteResult.value]
       : [];
   const notes = await withSearchEngagementCounts(
@@ -194,10 +196,14 @@ async function mergeAllTabResults(args: {
       : searchResult.status === "fulfilled"
         ? normalizeRelayHints(searchResult.value?.relays)
         : [];
-  const directProfileMatch =
-    directProfileResult.status === "fulfilled" && directProfileResult.value
-      ? [directProfileResult.value]
-      : [];
+  const directProfile = exactBundleKey
+    ? [...profilesFromSearch, ...profileSuggestions].find(
+        (profile) => profile.pubkey.toLowerCase() === exactBundleKey
+      )
+    : directProfileResult.status === "fulfilled"
+      ? directProfileResult.value
+      : null;
+  const directProfileMatch = directProfile ? [directProfile] : [];
   const mergedProfiles = dedupeProfiles([...profiles, ...directProfileMatch]);
   const uniqueSuggestions = dedupeProfiles(profileSuggestions);
   const promotedSuggestions =
@@ -319,7 +325,9 @@ async function mergeAllTabResults(args: {
     totals_source: reported.totals_source,
     section_totals: reported.section_totals,
     corrected_query: correctedQuery,
-    direct_note: directNoteMatch[0],
+    direct_note: exactBundleKey
+      ? notes.find((note) => note.id.toLowerCase() === exactBundleKey)
+      : directNoteMatch[0],
     direct_profile: directProfileMatch[0],
     errors: errors.length > 0 ? errors : undefined,
   } satisfies SearchResponse;
@@ -331,7 +339,10 @@ export async function searchAllTab(
   normalizedProfileQueryText: string,
   cacheClass: CacheClass
 ): Promise<SearchResponse> {
-  const [bundleResult, directProfileResult, directNoteResult] = await Promise.allSettled([
+  const exactBundleKey = looksLikeEventIdentifier(normalizedQueryText)
+    ? normalizedQueryText.toLowerCase()
+    : undefined;
+  const [bundleResult, directProfileResult] = await Promise.allSettled([
     fetchSearch(
       {
         q: normalizedQueryText,
@@ -341,11 +352,8 @@ export async function searchAllTab(
       },
       cacheClass
     ),
-    looksLikeProfileIdentifier(normalizedProfileQueryText)
+    !exactBundleKey && looksLikeProfileIdentifier(normalizedProfileQueryText)
       ? getProfile(normalizedProfileQueryText, cacheClass)
-      : Promise.resolve(null),
-    looksLikeEventIdentifier(normalizedQueryText)
-      ? lookupNoteWithEngagement(normalizedQueryText, cacheClass)
       : Promise.resolve(null),
   ]);
 
@@ -355,7 +363,7 @@ export async function searchAllTab(
       cacheClass,
       searchResult: bundleResult,
       directProfileResult,
-      directNoteResult,
+      exactBundleKey,
     });
   }
 
@@ -366,7 +374,6 @@ export async function searchAllTab(
       cacheClass,
       searchResult: bundleResult,
       directProfileResult,
-      directNoteResult,
     });
   }
 

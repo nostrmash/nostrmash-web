@@ -40,7 +40,12 @@ export async function searchProfilesTab(
       : undefined;
 
   let directProfileMatch: Profile[] = [];
-  if (profiles.length === 0 && looksLikeProfileIdentifier(normalizedProfileQueryText)) {
+  if (
+    profiles.length === 0 &&
+    currentOffset === 0 &&
+    !query.cursor &&
+    looksLikeProfileIdentifier(normalizedProfileQueryText)
+  ) {
     try {
       const profile = await getProfile(normalizedProfileQueryText, cacheClass);
       directProfileMatch = [profile];
