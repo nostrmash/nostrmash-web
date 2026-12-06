@@ -479,6 +479,26 @@ const server = http.createServer(async (req, res) => {
   const manager = await managerFixture(url, () => readBody(req));
   if (manager) return json(res, 200, manager);
 
+  if (path === "/api/v1/relays/popular") {
+    const scope = url.searchParams.get("scope");
+    const fixtures = new Map([
+      ["public", ["public-adoption.example", 31]],
+      ["public_inbox", ["inbox-adoption.example", 23]],
+      ["public_outbox", ["outbox-adoption.example", 17]],
+      ["dm_inbox", ["dm-adoption.example", 11]],
+    ]);
+    if (scope === "public_inbox") {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    }
+    const [host, count] = fixtures.get(scope) ?? ["discovery-adoption.example", 61];
+    return json(res, 200, {
+      ...(scope ? { scope } : {}),
+      relays: [{ normalized_url: `wss://${host}`, distinct_users: count, in_registry: false }],
+      total: 1,
+      limit: Number(url.searchParams.get("limit") ?? 50),
+    });
+  }
+
   if (path === "/api/v1/discovery/home") {
     const fixture = url.searchParams.get("fixture");
     const computedAt =

@@ -70,7 +70,7 @@ export default async function RelaysPage({ searchParams }: { searchParams: Searc
     await Promise.allSettled([
       getRelayStats("shortTtl", window),
       getRelayHealth("shortTtl", { cursor: healthCursor }),
-      getPopularRelays("shortTtl", { limit: 100 }),
+      getPopularRelays("shortTtl", { limit: 100, scope: "public" }),
       getRelayPropagation("shortTtl", window),
       getRelayOverlap("shortTtl", window),
     ]);
