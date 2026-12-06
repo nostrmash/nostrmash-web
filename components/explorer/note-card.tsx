@@ -237,7 +237,6 @@ function NoteCardBody({
       : hasMedia
         ? ""
         : "(no content)";
-  const preview = getNotePreviewPresentation(note);
   const linkPreviewLimit = showFullContent ? 2 : 1;
   const linkPreviewUrls =
     !suppressEmbeds && !showFullContent && typeof note.content === "string"
@@ -271,9 +270,9 @@ function NoteCardBody({
         raw: relayHost,
         label: truncateIdentifier(relayHost, "relay", "primary"),
       }));
-  const reasonCandidates = mapNoteWhyNow(note);
   const listThumb =
     !showFullContent && density === "list" && mediaVariant === "compact" && hasMedia;
+  const prefersMediaFirst = !listThumb && getNotePreviewPresentation(note).prefersMediaFirst;
   const rankLabel = typeof rank === "number" ? String(rank).padStart(2, "0") : null;
   const contentSize = contentSizeProp ?? (isDetail ? "detail" : isReply ? "reply" : "list");
   const metaTextClass = density === "list" ? "text-xs" : "text-[13px]";
@@ -442,9 +441,7 @@ function NoteCardBody({
                 variant={mediaVariant}
               />
             ) : null}
-            {preview.prefersMediaFirst &&
-            typeof note.content === "string" &&
-            note.content.length > 0 ? (
+            {prefersMediaFirst && typeof note.content === "string" && note.content.length > 0 ? (
               <>
                 <NoteMedia
                   content={note.content ?? ""}
@@ -469,9 +466,7 @@ function NoteCardBody({
                 highlightTerms={highlightTerms}
               />
             ) : null}
-            {!preview.prefersMediaFirst &&
-            typeof note.content === "string" &&
-            note.content.length > 0 ? (
+            {!prefersMediaFirst && typeof note.content === "string" && note.content.length > 0 ? (
               <>
                 <NoteMedia
                   content={note.content ?? ""}
@@ -547,7 +542,7 @@ function NoteCardBody({
         ) : null}
 
         {discoverySignals ? (
-          <WhyNow reasons={reasonCandidates} showLabel={false} className="mt-2.5 sm:mt-3" />
+          <WhyNow reasons={mapNoteWhyNow(note)} showLabel={false} className="mt-2.5 sm:mt-3" />
         ) : null}
 
         <PostEngagement

@@ -212,7 +212,7 @@ describe("NoteContent", () => {
 
   it("links a resolved @handle and leaves unknown handles as text", () => {
     const tokens = tokenizeNoteContent("Hi @Zapstore and @nobody");
-    render(
+    const { container } = render(
       <NoteContent
         tokens={tokens}
         resolution={{
@@ -227,7 +227,7 @@ describe("NoteContent", () => {
       `/profiles/${encodeURIComponent(NPUB)}`
     );
     expect(screen.queryByRole("link", { name: "@nobody" })).not.toBeInTheDocument();
-    expect(screen.getByText("@nobody")).toBeInTheDocument();
+    expect(container).toHaveTextContent("Hi @Zapstore and @nobody");
   });
 
   it("does not nest the quote body inside the quote header link", () => {
