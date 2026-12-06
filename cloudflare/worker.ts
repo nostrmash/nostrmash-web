@@ -5,7 +5,11 @@ import nextWorker, {
   DOShardedTagCache,
 } from "../.open-next/worker.js";
 
-import { applyPublicEdgeCache, respondWithPublicEdgeCache } from "../lib/caching/public-edge-cache";
+import {
+  applyPublicEdgeCache,
+  isNoteOrProfileFlight,
+  respondWithPublicEdgeCache,
+} from "../lib/caching/public-edge-cache";
 import { videoFrameCacheResponse } from "../lib/caching/video-frame-cache";
 
 export { BucketCachePurge, DOQueueHandler, DOShardedTagCache };
@@ -19,6 +23,12 @@ function documentCache(): Cache | null {
 
 const worker = {
   async fetch(request: Request, env: WorkerEnv, ctx: Parameters<typeof nextWorker.fetch>[2]) {
+    const url = new URL(request.url);
+    // Let Next handle these navigation responses with their original headers
+    // and Vary. The shared document cache strips router headers, which makes
+    // Next redirect to a hash that the browser's router cannot reuse.
+    if (isNoteOrProfileFlight(request, url.pathname)) return nextWorker.fetch(request, env, ctx);
+
     const cached = await respondWithPublicEdgeCache({
       request,
       cache: documentCache(),
@@ -32,9 +42,9 @@ const worker = {
 
     const response = await nextWorker.fetch(request, env, ctx);
     if (request.method !== "GET") return response;
-    if (new URL(request.url).pathname === "/video-frame") return videoFrameCacheResponse(response);
+    if (url.pathname === "/video-frame") return videoFrameCacheResponse(response);
 
-    return applyPublicEdgeCache(new URL(request.url), response);
+    return applyPublicEdgeCache(url, response);
   },
 };
 

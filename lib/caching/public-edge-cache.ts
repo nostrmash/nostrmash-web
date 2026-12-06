@@ -80,6 +80,15 @@ export type DocumentCache = {
   put(request: Request, response: Response): Promise<void>;
 };
 
+/** Next validates the flight URL against the original router headers. */
+export function isNoteOrProfileFlight(request: Request, pathname: string): boolean {
+  return (
+    request.method === "GET" &&
+    request.headers.get("rsc") === "1" &&
+    /^\/(?:notes|profiles)\/[^/]+\/?$/.test(pathname)
+  );
+}
+
 function cacheControlFor(pathname: string): string | null {
   if (pathname === "/relays/manager") return null;
   if (SHARED_EXACT_PATHS.has(pathname) || pathname.startsWith("/stats/")) {
