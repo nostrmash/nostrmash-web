@@ -393,7 +393,11 @@ export default async function NotePage({
             <div className="space-y-2">
               {isReplyNote ? (
                 <Suspense fallback={<Skeleton className="h-16 w-full rounded-xl" />}>
-                  <DeferredNoteAncestors eventId={eventId} searchParams={resolvedSearchParams} />
+                  <DeferredNoteAncestors
+                    eventId={eventId}
+                    searchParams={resolvedSearchParams}
+                    replyCount={replyCount}
+                  />
                 </Suspense>
               ) : null}
 

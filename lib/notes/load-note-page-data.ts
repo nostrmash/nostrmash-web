@@ -25,6 +25,7 @@ import {
   mergeHydratedProfile,
 } from "@/lib/api/profile-hydration";
 import { summarizeLoadErrors, toUserFacingErrorMessage } from "@/lib/errors/user-message";
+import { notePublicSectionError } from "@/lib/caching/note-section-error";
 import { readReactionBreakdown } from "@/lib/notes/reaction-breakdown";
 import { resolveContentReferences } from "@/lib/notes/resolve-content-refs";
 import type { ThreadActivityStats } from "@/lib/notes/thread-activity";
@@ -203,7 +204,8 @@ export async function loadNoteFocalData(eventId: string) {
 
 export async function loadNoteThreadData(
   eventId: string,
-  resolvedSearchParams: Record<string, string | string[] | undefined>
+  resolvedSearchParams: Record<string, string | string[] | undefined>,
+  reportedReplyCount?: number
 ) {
   const { repliesCursor } = readContextFlags(resolvedSearchParams);
   const errors: string[] = [];
@@ -218,7 +220,10 @@ export async function loadNoteThreadData(
   }
   const needsAncestors = !threadPayload?.ancestors || !("missing_ancestor_ids" in threadPayload);
   const needsReplies =
-    Boolean(repliesCursor) || !threadPayload?.replies || !("next_cursor" in threadPayload);
+    Boolean(repliesCursor) ||
+    !threadPayload?.replies ||
+    !("next_cursor" in threadPayload) ||
+    (threadPayload.replies.length === 0 && (reportedReplyCount ?? 0) > 0);
   const [ancestorsResult, repliesResult] = await Promise.allSettled([
     needsAncestors ? getEventAncestors(eventId, "shortTtl") : null,
     needsReplies ? getEventReplies(eventId, "shortTtl", { cursor: repliesCursor }) : null,
@@ -227,6 +232,9 @@ export async function loadNoteThreadData(
   else errors.push(toUserFacingErrorMessage(ancestorsResult.reason, "Failed to load ancestors."));
   if (repliesResult.status === "fulfilled") repliesPayload = repliesResult.value;
   else errors.push(toUserFacingErrorMessage(repliesResult.reason, "Failed to load replies."));
+
+  const repliesReadFailed = repliesResult.status === "rejected";
+  if (repliesReadFailed || ancestorsResult.status === "rejected") await notePublicSectionError();
 
   const ancestors = ancestorsPayload?.ancestors ?? threadPayload?.ancestors ?? [];
   // The thread normalizer excludes kind-1111 comments. The separate comment
@@ -277,6 +285,7 @@ export async function loadNoteThreadData(
     missingAncestorIds,
     replies,
     repliesNextCursor,
+    repliesReadFailed,
     repliesPayload,
     rootEventId,
     threadPayload,

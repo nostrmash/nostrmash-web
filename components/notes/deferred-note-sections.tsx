@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/explorer/empty-state";
 import { OnDemandSection } from "@/components/notes/on-demand-section";
 import { ThreadAncestors } from "@/components/thread/thread-node";
 import { ThreadView } from "@/components/thread/thread-view";
+import { SoftRefreshNote } from "@/components/ui/status-panels";
 import { SectionCard } from "@/components/ui/section-card";
 import { partitionRelatedNotes } from "@/lib/notes/related-notes";
 import {
@@ -31,11 +32,13 @@ const loadThreadOnce = cache(loadNoteThreadData);
 export async function DeferredNoteAncestors({
   eventId,
   searchParams,
+  replyCount,
 }: {
   eventId: string;
+  replyCount?: number;
   searchParams: Record<string, string | string[] | undefined>;
 }) {
-  const data = await loadThreadOnce(eventId, searchParams);
+  const data = await loadThreadOnce(eventId, searchParams, replyCount);
   if (data.ancestors.length === 0 && data.missingAncestorIds.length === 0) return null;
   return (
     <ThreadAncestors
@@ -63,7 +66,7 @@ export async function DeferredNoteThread({
   // only when this page is the root. A reply's own "1 reply" is a different scope.
   const isThreadRoot = eventId.toLowerCase() === rootEventId.toLowerCase();
   const [data, stats, commentPage] = await Promise.all([
-    loadThreadOnce(eventId, searchParams),
+    loadThreadOnce(eventId, searchParams, replyCount),
     isThreadRoot ? loadThreadActivityStats(rootEventId) : Promise.resolve(null),
     loadNoteComments(eventId),
   ]);
@@ -81,9 +84,10 @@ export async function DeferredNoteThread({
         : null;
   const activityLine = stats ? formatThreadActivityLine(stats) : null;
   const accounted = accountedConversationCount(data.replies, comments, eventId);
-  const missingLine = nextCursor
-    ? null
-    : formatUnindexedReplyLine(unindexedReplyCount(accounted, replyCount));
+  const missingLine =
+    nextCursor || data.repliesReadFailed
+      ? null
+      : formatUnindexedReplyLine(unindexedReplyCount(accounted, replyCount));
 
   if (
     !title &&
@@ -131,6 +135,9 @@ export async function DeferredNoteThread({
           }
         />
       )}
+      {data.repliesReadFailed && (data.replies.length > 0 || comments.length > 0) ? (
+        <SoftRefreshNote message="Some replies could not be loaded. Refresh to try again." />
+      ) : null}
       {missingLine ? <p className="text-ink-dim py-2 text-[13px]">{missingLine}</p> : null}
     </div>
   );

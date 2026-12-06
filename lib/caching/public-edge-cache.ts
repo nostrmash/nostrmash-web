@@ -231,7 +231,10 @@ export function documentCacheRequest(request: Request, cacheVersion?: string): R
   url.hash = "";
   // These documents contain build-specific pagination actions and router
   // state. A new deployment must render its own copy.
-  if (cacheVersion && /^\/(?:hashtags\/[^/]+\/notes|profiles\/[^/]+)\/?$/.test(url.pathname)) {
+  if (
+    cacheVersion &&
+    /^\/(?:hashtags\/[^/]+\/notes|(?:profiles|notes)\/[^/]+)\/?$/.test(url.pathname)
+  ) {
     url.searchParams.set("__nm_worker_version", cacheVersion);
   }
   url.searchParams.set("__nm_rsc", request.headers.get("rsc") ?? "");
