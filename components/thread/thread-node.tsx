@@ -5,6 +5,7 @@ import { OnDemandSection } from "@/components/notes/on-demand-section";
 import { EventReadingSurface } from "@/components/explorer/event-reading-surface";
 import type { NoteContentResolution } from "@/components/explorer/note-content";
 import { AncestorReveal } from "@/components/thread/ancestor-reveal";
+import { ConfirmedReply } from "@/components/thread/confirmed-reply";
 import { FocusFocalNote } from "@/components/thread/focus-focal-note";
 import { lookupProfileByPubkey, profileHref, profileLabel } from "@/components/explorer/utils";
 import type { ReplyNode } from "@/lib/notes/thread-tree";
@@ -101,22 +102,29 @@ export function ThreadNode({
   const canExpand =
     Boolean(loadDirectReplies) && replyId.length > 0 && children.length === 0 && replyCount > 0;
   const flattenUnder = depth === 0 ? "" : typeof reply.pubkey === "string" ? reply.pubkey : "";
+  const article = (
+    <article aria-label={depth === 0 ? "Reply" : "Nested reply"}>
+      <ReplyContext
+        replyingToPubkey={replyingToPubkey}
+        duplicateCount={duplicateCount}
+        resolution={contentResolution}
+        authorsByPubkey={authorsByPubkey}
+      />
+      <EventReadingSurface
+        event={reply}
+        author={getAuthorByPubkey(authorsByPubkey, reply.pubkey)}
+        contentResolution={contentResolution}
+        density="reply"
+      />
+    </article>
+  );
   return (
     <li className="min-w-0">
-      <article aria-label={depth === 0 ? "Reply" : "Nested reply"}>
-        <ReplyContext
-          replyingToPubkey={replyingToPubkey}
-          duplicateCount={duplicateCount}
-          resolution={contentResolution}
-          authorsByPubkey={authorsByPubkey}
-        />
-        <EventReadingSurface
-          event={reply}
-          author={getAuthorByPubkey(authorsByPubkey, reply.pubkey)}
-          contentResolution={contentResolution}
-          density="reply"
-        />
-      </article>
+      {reply.moderator_confirmed_spam === true ? (
+        <ConfirmedReply>{article}</ConfirmedReply>
+      ) : (
+        article
+      )}
       {children.length > 0 ? (
         <ul className="border-ink-faint mt-1 ml-5 space-y-1 border-l pl-3 sm:ml-6">
           {children.map((child, index) => (

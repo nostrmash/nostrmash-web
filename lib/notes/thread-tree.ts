@@ -84,6 +84,8 @@ export function collapseDuplicateReplies(nodes: ReplyNode[]): ReplyNode[] {
       previous &&
       typeof previous.reply.pubkey === "string" &&
       previous.reply.pubkey === node.reply.pubkey &&
+      (previous.reply.moderator_confirmed_spam === true) ===
+        (node.reply.moderator_confirmed_spam === true) &&
       normalizeContent(previous.reply) === normalizeContent(node.reply) &&
       normalizeContent(node.reply).length > 0
     ) {

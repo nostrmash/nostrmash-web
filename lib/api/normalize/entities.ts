@@ -55,6 +55,7 @@ export function normalizeEventRecord(value: unknown): EventRecord | null {
   const normalized = {
     ...record,
     id,
+    moderator_confirmed_spam: record.moderator_confirmed_spam === true ? true : undefined,
     pubkey: asString(record.pubkey) ?? asString(record.author_pubkey),
     reply_count:
       asNumber(record.reply_count) ?? asNumber(record.replies) ?? asNumber(counts?.reply_count),
