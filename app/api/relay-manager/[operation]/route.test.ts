@@ -5,7 +5,6 @@ import { GET, POST } from "./route";
 import { ApiError, fetchApiJson } from "@/lib/api/http";
 import { managerPubkey, sourceEvent } from "../../../../e2e/relay-manager-fixture.mjs";
 
-vi.mock("@/lib/api/endpoints/profiles", () => ({ getProfile: vi.fn() }));
 vi.mock(import("@/lib/api/http"), async (importActual) => ({
   ...(await importActual()),
   fetchApiJson: vi.fn(),
@@ -36,6 +35,21 @@ describe("relay manager route", () => {
     ).toBe(400);
     expect((await GET(new NextRequest(`${base}/other`), context("other"))).status).toBe(404);
     expect(fetchApiJson).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks a profile once with the same cancellation and no-store handling as account configuration", async () => {
+    const request = new NextRequest(`${base}/profile?pubkey=${managerPubkey}`);
+    vi.mocked(fetchApiJson).mockResolvedValueOnce({ pubkey: managerPubkey, name: "Example" });
+    const response = await GET(request, context("profile"));
+    expect(fetchApiJson).toHaveBeenCalledExactlyOnceWith(
+      `/api/v1/profiles/${managerPubkey}`,
+      expect.objectContaining({
+        sensitive: true,
+        fetcher: expect.any(Function),
+        init: { signal: request.signal },
+      })
+    );
+    expect(await response.json()).toMatchObject({ pubkey: managerPubkey });
   });
 
   it("bounds the body, rejects cross-site submissions and validates signed event fields", async () => {

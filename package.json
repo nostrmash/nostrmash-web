@@ -36,7 +36,7 @@
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "wrangler dev",
     "cf:deploy": "wrangler deploy --keep-vars",
-    "cf:typegen": "wrangler types",
+    "cf:typegen": "wrangler types cloudflare/bindings.d.ts --env-interface CloudflareEnv --include-runtime=false --include-main-module=false",
     "prod:validate": "node scripts/prod-validate.mjs",
     "audit:deps": "node scripts/dependency-audit.mjs",
     "generate-icons": "tsx scripts/generate-icons.ts",

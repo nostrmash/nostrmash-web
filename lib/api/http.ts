@@ -246,6 +246,7 @@ export async function fetchApiJson<T>(
     init?: RequestInit;
     schema?: z.ZodTypeAny;
     sensitive?: boolean;
+    fetcher?: (url: string, init: RequestInit) => Promise<Response>;
   }
 ): Promise<T> {
   const query = new URLSearchParams();
@@ -298,7 +299,7 @@ export async function fetchApiJson<T>(
   const performFetch = async () => {
     const forwarded = await visitorRateLimitHeaders(options?.init?.headers);
     const request = () =>
-      fetch(buildApiUrl(path, query), {
+      (options?.fetcher ?? fetch)(buildApiUrl(path, query), {
         method: "GET",
         ...toNextFetchConfig(cacheClass),
         ...options?.init,

@@ -148,7 +148,11 @@ export function RelayManager() {
   const [signerError, setSignerError] = useState("");
   const [authorizationUrl, setAuthorizationUrl] = useState<string>();
   const [roleRevision, setRoleRevision] = useState(0);
-  const roles = useRelayData(relayManagerApi.roles, roleRevision);
+  const [rankingsOpened, setRankingsOpened] = useState(false);
+  const roles = useRelayData(
+    pubkey || rankingsOpened ? relayManagerApi.roles : undefined,
+    roleRevision
+  );
   const workRef = useRef<AbortController>(undefined);
   const authorizationLink = useRef<HTMLAnchorElement>(null);
   const lookup = useRef<SignerAttempt>(undefined);
@@ -353,7 +357,7 @@ export function RelayManager() {
               </p>
             ) : null}
           </section>
-          <Disclosure title="Explore relay rankings">
+          <Disclosure title="Explore relay rankings" onOpen={() => setRankingsOpened(true)}>
             {roles.error ? (
               <Button
                 size="sm"
@@ -363,7 +367,7 @@ export function RelayManager() {
                 Retry role catalog
               </Button>
             ) : (
-              <RoleRankings roles={roles.data?.roles ?? []} relay={relay} />
+              rankingsOpened && <RoleRankings roles={roles.data?.roles ?? []} relay={relay} />
             )}
           </Disclosure>
         </>

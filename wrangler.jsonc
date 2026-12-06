@@ -39,6 +39,13 @@
       "service": "nostrmash-web",
     },
   ],
+  // Only the production Worker can call the private Relay Manager origin.
+  "vpc_services": [
+    {
+      "binding": "RELAY_MANAGER_ORIGIN",
+      "service_id": "01a24cba-053f-73a0-8fd3-32ecee248644",
+    },
+  ],
   "r2_buckets": [
     {
       "binding": "NEXT_INC_CACHE_R2_BUCKET",
