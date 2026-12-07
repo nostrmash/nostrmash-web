@@ -741,15 +741,14 @@ export default async function ProfilePage({
           <Suspense fallback={null}>
             {!hasFreshZeroReports(summary) && <ProfileReports pubkey={lookupKey} />}
           </Suspense>
-          <Suspense fallback={<Skeleton className="h-48 w-full rounded-xl" />}>
-            <DeferredProfileActivity
-              lookupKey={lookupKey}
-              profile={profile}
-              profileRoute={profileRoute}
-              summaryRecord={summaryRecord}
-              searchParams={resolvedSearchParams}
-            />
-          </Suspense>
+          {/* Keep the activity and cursor link in the initial document. */}
+          <DeferredProfileActivity
+            lookupKey={lookupKey}
+            profile={profile}
+            profileRoute={profileRoute}
+            summaryRecord={summaryRecord}
+            searchParams={resolvedSearchParams}
+          />
 
           <Suspense fallback={<Skeleton className="h-28 w-full rounded-xl" />}>
             <DeferredProfileDiscovery

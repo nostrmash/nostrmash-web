@@ -20,9 +20,16 @@ export function linkHostFromUrl(value: string): string | null {
 
 /** Non-media https links eligible for Open Graph preview cards. */
 export function extractNoteLinkUrls(text: string, limit = 2): string[] {
-  return extractUrls(text)
-    .filter((url) => isHttpsUrl(url) && !isNoteMediaUrl(url))
-    .slice(0, Math.max(0, limit));
+  const urls: string[] = [];
+  const count = Math.trunc(Math.max(0, limit));
+  if (!count) return urls;
+  for (const url of extractUrls(text)) {
+    if (isHttpsUrl(url) && !isNoteMediaUrl(url)) {
+      urls.push(url);
+      if (urls.length >= count) break;
+    }
+  }
+  return urls;
 }
 
 function escapeRegExp(value: string): string {

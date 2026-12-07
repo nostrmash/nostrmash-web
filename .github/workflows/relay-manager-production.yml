@@ -23,5 +23,3 @@ jobs:
     with:
       mode: ${{ inputs.full && 'full' || 'relay' }}
       primary_runner: ${{ vars.RELAY_MANAGER_PROBE_RUNNER || 'ubuntu-latest' }}
-    secrets:
-      PROD_VALIDATE_TOKEN: ${{ secrets.PROD_VALIDATE_TOKEN }}

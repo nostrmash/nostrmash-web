@@ -44,6 +44,8 @@ it.each([
   ["http-error", "198.51.100.0/24", 1, "Application checks failed"],
 ] as const)("corroborates only the affected check (%s, %s)", (outcome, prefix, status, message) => {
   const mock = `globalThis.fetch = async (url, init) => {
+    const headers = new Headers(init.headers);
+    if(headers.has("authorization") || headers.has("x-nostrmash-validate")) throw new Error("expected an anonymous probe");
     const path = new URL(url).pathname;
     if(path === "/cdn-cgi/trace") return new Response("ip=203.0.113.1\\ncolo=SFO\\n");
     if(path === "/data/network-info/data.json") {
@@ -67,7 +69,6 @@ it.each([
       encoding: "utf8",
       env: {
         ...process.env,
-        PROD_VALIDATE_TOKEN: "fixture",
         PRIMARY_EDGE_REPORT: JSON.stringify({
           network: { asns: ["64501"], prefix: "192.0.2.0/24", colo: "SEA" },
           challenges: ["robots.txt"],

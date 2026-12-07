@@ -177,6 +177,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec tsx scripts/cloudflare-deploy-preflight.ts --live
 
+      - name: Tag the Worker with the release commit
+        run: echo "RELEASE_TAG=${GITHUB_SHA:0:16}" >> "$GITHUB_ENV"
+
       - name: Deploy to Cloudflare Workers
         uses: cloudflare/wrangler-action@v4
         env:
@@ -187,7 +190,26 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy --keep-vars
+          command: deploy --keep-vars --tag ${{ env.RELEASE_TAG }}
+
+  release-health:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [deploy]
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Check the deployed render and API with the release identity
+        run: node scripts/release-health.mjs
 
   prod-validate:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -195,5 +217,3 @@ jobs:
     uses: ./.github/workflows/public-edge-probe.yml
     with:
       mode: full
-    secrets:
-      PROD_VALIDATE_TOKEN: ${{ secrets.PROD_VALIDATE_TOKEN }}

@@ -1,3 +1,4 @@
+import { cache } from "react";
 /** Shared URL / hashtag extraction so tokenize, previews, and footer chips agree. */
 
 export const URL_PATTERN = /https?:\/\/[^\s<>"'`]+/gi;
@@ -118,7 +119,7 @@ export function toAbsoluteHttpUrl(raw: string): string | null {
 }
 
 /** Deduped http(s) URLs with trailing punctuation removed. Scheme required. */
-export function extractUrls(text: string): string[] {
+export const extractUrls = cache((text: string): string[] => {
   if (!text) return [];
   const matches = text.match(cloneGlobalPattern(URL_PATTERN)) ?? [];
   const deduped = new Set<string>();
@@ -127,7 +128,7 @@ export function extractUrls(text: string): string[] {
     if (href.length > 0) deduped.add(href);
   }
   return Array.from(deduped);
-}
+});
 
 /** Scheme URLs plus schemeless hosts rewritten to `https://`. */
 export function extractLinkableUrls(text: string): string[] {

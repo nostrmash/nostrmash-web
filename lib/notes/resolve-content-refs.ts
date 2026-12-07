@@ -46,7 +46,9 @@ export function collectContentReferences(inputs: ContentRefInput[]): {
     const { content, tags, repostTargetId, repostTargetPubkey } = asContentInput(input);
     if (repostTargetId) eventIds.add(repostTargetId);
     if (repostTargetPubkey) pubkeys.add(repostTargetPubkey);
-    if (!content) continue;
+    // A reference must start with a NIP-19 prefix, a NIP-08 tag index,
+    // or a handle. Plain prose, hashtags and ordinary links need no lookup.
+    if (!/(?:n(?:pub|profile|ote|event|addr)1|#\[|@)/i.test(content)) continue;
     const tokens = tokenizeNoteContent(content, { tags });
     const refs = collectTokenReferences(tokens);
     refs.pubkeys.forEach((pubkey) => pubkeys.add(pubkey));

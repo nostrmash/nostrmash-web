@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { encodeNprofile, hexToNote, hexToNpub } from "@/lib/nostr/nip19";
 
-import { activitySnippet, getEditorialNoteText } from "./note-preview";
+import {
+  activitySnippet,
+  getEditorialNoteText,
+  getNotePreviewPresentation,
+  notePrefersMediaFirst,
+} from "./note-preview";
 
 const PUBKEY = "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d";
 const EVENT_ID = "b3e392b11f5d4f28321cedd09303a748acfd0487aea5a7450b3481c60b6e4f87";
@@ -143,5 +148,20 @@ describe("getEditorialNoteText", () => {
 
     expect(text).toBe("GM ☕️");
     expect(text).not.toContain("blossom.primal.net");
+  });
+});
+
+describe("card media layout", () => {
+  it.each([
+    { content: "" },
+    { content: "Ordinary text #nostr" },
+    { content: "Photo https://example.com/image.jpg" },
+    { content: JSON.stringify({ picture: "https://example.com/image.jpg" }) },
+    { content: `${PUBKEY} ${EVENT_ID} https://example.com/image.jpg` },
+    { content: "Caption only", preview: { mode: "media_led_preview" } },
+    { content: "https://example.com/image.jpg", preview: { mode: "standard_text_preview" } },
+  ])("preserves the full preview's layout decision", (fields) => {
+    const note = { id: EVENT_ID, ...fields };
+    expect(notePrefersMediaFirst(note)).toBe(getNotePreviewPresentation(note).prefersMediaFirst);
   });
 });

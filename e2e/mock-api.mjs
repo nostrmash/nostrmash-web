@@ -869,6 +869,29 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
+  if (path === `/api/v1/authors/${AUTHOR_PK}/reactions`) {
+    const next = url.searchParams.get("cursor") === "mock_reactions_2";
+    const target = {
+      ...trendingNotes[0],
+      id: (next ? "6a" : "7b").repeat(32),
+      tags: [],
+      created_at: 1700000000,
+      content: next ? "Mock reactions page two" : "Mock reactions page one",
+    };
+    return json(res, 200, {
+      reactions: [
+        {
+          event_id: (next ? "1" : "2").repeat(64),
+          reaction: "+",
+          target_event_id: target.id,
+          target_event: target,
+        },
+      ],
+      next_cursor: next ? null : "mock_reactions_2",
+      consistency: "eventual",
+    });
+  }
+
   if (path.startsWith("/api/v1/authors/")) {
     return json(res, 200, {
       events: trendingNotes,

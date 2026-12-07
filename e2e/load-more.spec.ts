@@ -30,3 +30,21 @@ test.describe("hashtag notes Show more", () => {
     await expect(showMore).toBeHidden();
   });
 });
+
+test.describe("keyboard pagination without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+  for (const [section, path, nextPage] of [
+    ["notes", "/hashtags/nostr/notes", "Mock hashtag pagination page 2"],
+    ["reactions", `/profiles/${"b".repeat(64)}?tab=reactions`, "Mock reactions page two"],
+  ] as const) {
+    test(`continues ${section} through the visible link`, async ({ page }) => {
+      await page.goto(path);
+      const link = page.getByRole("link", { name: `Continue ${section}`, exact: true });
+      await expect(link).toBeVisible();
+      await link.focus();
+      await link.press("Enter");
+      await expect(page.getByText(nextPage).first()).toBeVisible();
+      await expect(page).toHaveURL(/cursor=/);
+    });
+  }
+});
