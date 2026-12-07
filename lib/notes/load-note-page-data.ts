@@ -36,9 +36,11 @@ import { resolveReplyParent, resolveReplyRoot } from "@/lib/notes/thread-tree";
 import { readSearchParam, toUrlSearchParams } from "@/lib/search-params/pagination";
 import type { EventRecord, Profile } from "@/lib/types/api";
 
-export const getNoteSummaryCached = cache(async (eventId: string) =>
-  getNoteSummary(eventId, "shortTtl")
-);
+export const getNoteSummaryCached = cache(async (eventId: string) => {
+  const summary = await getNoteSummary(eventId, "shortTtl", { includeActivity: false });
+  if (summary?.partial === true) await notePublicSectionError("note_summary", "upstream_partial");
+  return summary;
+});
 
 function rateLimitNotice(error: unknown): string | undefined {
   if (!isApiError(error) || !error.isRateLimited) return undefined;

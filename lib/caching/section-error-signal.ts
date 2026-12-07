@@ -28,6 +28,7 @@ export type SectionFailure = {
     | "section_panel"
     | "response_header";
   category:
+    | "upstream_partial"
     | "not_found"
     | "rate_limited"
     | "timeout"

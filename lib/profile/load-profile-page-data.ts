@@ -646,27 +646,31 @@ export async function loadProfileDiscoveryData(
     : null;
   const summaryRelatedProfiles = normalizeProfiles(summaryRelatedDiscovery?.related_profiles);
 
-  const shouldLoadRelatedProfilesFallback =
-    typeof relatedProfilesCursor === "string" || summaryRelatedProfiles.length === 0;
+  const confirmedEmpty =
+    summaryRecord?.partial === false &&
+    Array.isArray(summaryRelatedDiscovery?.related_profiles) &&
+    summaryRelatedDiscovery.related_profiles.length === 0;
+  const usingFallbackEndpoint =
+    typeof relatedProfilesCursor === "string" ||
+    (summaryRelatedProfiles.length === 0 && !confirmedEmpty);
 
   let relatedProfilesFallbackPayload: Awaited<ReturnType<typeof getRelatedProfiles>> | null = null;
 
   const [relatedFallbackResult] = await Promise.allSettled([
-    shouldLoadRelatedProfilesFallback
+    usingFallbackEndpoint
       ? getRelatedProfiles(lookupKey, "shortTtl", { cursor: relatedProfilesCursor })
       : Promise.resolve(null),
   ]);
 
   if (relatedFallbackResult.status === "fulfilled") {
     relatedProfilesFallbackPayload = relatedFallbackResult.value;
-  } else if (shouldLoadRelatedProfilesFallback && !isNotFoundReason(relatedFallbackResult.reason)) {
+  } else if (usingFallbackEndpoint && !isNotFoundReason(relatedFallbackResult.reason)) {
     errors.push(
       toUserFacingErrorMessage(relatedFallbackResult.reason, "Failed to load related profiles.")
     );
   }
 
   const fallbackSemantics = extractNativeApiSemantics(relatedProfilesFallbackPayload);
-  const usingFallbackEndpoint = summaryRelatedProfiles.length === 0;
   // The /related endpoint tells us when it substituted a generic list (today:
   // trending) for genuine adjacency. Surface that so the UI never presents a
   // fallback as "related".

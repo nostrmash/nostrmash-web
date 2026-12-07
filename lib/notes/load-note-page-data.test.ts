@@ -73,6 +73,14 @@ describe("loadNotePageData", () => {
     vi.clearAllMocks();
   });
 
+  it("requests a focal summary without activity and marks a partial render", async () => {
+    const id = "a".repeat(64);
+    mocked.getNoteSummary.mockResolvedValueOnce({ partial: true });
+    await loadNoteFocalData(id);
+    expect(mocked.getNoteSummary).toHaveBeenCalledWith(id, "shortTtl", { includeActivity: false });
+    expect(notePublicSectionError).toHaveBeenCalledWith("note_summary", "upstream_partial");
+  });
+
   it("keeps the canonical note and defers optional reads after a summary 429", async () => {
     const id = "a".repeat(64);
     mocked.getNoteSummary.mockRejectedValueOnce(

@@ -9,6 +9,7 @@ import {
 } from "@/lib/caching/section-error-signal";
 
 export function sectionFailureCategory(error: unknown): SectionFailure["category"] {
+  if (error === "upstream_partial") return "upstream_partial";
   if (isApiError(error)) {
     if (error.code === "upstream_challenged") return "upstream_challenged";
     if (error.status === 404) return "not_found";

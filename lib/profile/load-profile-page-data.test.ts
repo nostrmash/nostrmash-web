@@ -52,6 +52,7 @@ import {
 import {
   getProfileSummaryCached,
   loadProfileActivityData,
+  loadProfileDiscoveryData,
   loadProfilePageData,
 } from "@/lib/profile/load-profile-page-data";
 
@@ -302,6 +303,47 @@ describe("loadProfilePageData", () => {
         profile: { pubkey, display_name: "Subject" },
         related_discovery: { related_profiles: [] },
       });
+    });
+
+    it.each([
+      [false, [], 0],
+      [true, [], 1],
+      [false, undefined, 1],
+      [false, [{}], 1],
+    ] as const)(
+      "checks related coverage for partial=%s and related=%j",
+      async (partial, related, calls) => {
+        const data = await loadProfileDiscoveryData(
+          {
+            lookupKey: pubkey,
+            profileRoute: "/profiles/" + pubkey,
+            summaryRecord: { partial, related_discovery: { related_profiles: related } },
+          },
+          {}
+        );
+        expect(mocked.getRelatedProfiles).toHaveBeenCalledTimes(calls);
+        expect(data.relatedSource).toBe(calls ? "related" : "summary");
+      }
+    );
+
+    it("shows the requested continuation when the summary has first-page results", async () => {
+      const next = { pubkey: "e".repeat(64) };
+      mocked.getRelatedProfiles.mockResolvedValue({ related_profiles: [next] });
+      const data = await loadProfileDiscoveryData(
+        {
+          lookupKey: pubkey,
+          profileRoute: "/profiles/" + pubkey,
+          summaryRecord: {
+            partial: false,
+            related_discovery: { related_profiles: [{ pubkey: "d".repeat(64) }] },
+          },
+        },
+        { related_profiles_cursor: "page2" }
+      );
+      expect(mocked.getRelatedProfiles).toHaveBeenCalledWith(pubkey, "shortTtl", {
+        cursor: "page2",
+      });
+      expect(data.relatedProfiles).toEqual([next]);
     });
 
     it("reports the summary as the source and keeps adjacency reasons", async () => {
