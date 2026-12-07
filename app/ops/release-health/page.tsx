@@ -19,7 +19,8 @@ export default async function ReleaseHealthPage() {
   // database readiness. No incoming headers are forwarded.
   const response = await fetch(new URL("/ready", appConfig.apiBaseUrl), {
     cache: "no-store",
-    redirect: "error",
+    // Reject redirects via response.ok on the current Workers compatibility date.
+    redirect: "manual",
     signal: AbortSignal.timeout(8_000),
   });
   if (!response.ok || (await response.json()).status !== "ready") {
