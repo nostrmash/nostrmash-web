@@ -10,7 +10,7 @@ import { NoteLinkPreviews } from "@/components/explorer/note-link-previews";
 import { NoteMedia, type NoteMediaVariant } from "@/components/explorer/note-media";
 import { extractNoteMediaAttachments } from "@/lib/notes/media";
 import { extractImetaAttachments } from "@/lib/notes/media-event";
-import { getNotePreviewPresentation } from "@/components/explorer/note-preview";
+import { notePrefersMediaFirst } from "@/components/explorer/note-preview";
 import { ProfileAvatar } from "@/components/explorer/profile-avatar";
 import { Timestamp } from "@/components/explorer/timestamp";
 import {
@@ -257,22 +257,24 @@ function NoteCardBody({
   const metrics = postEngagementStats(note);
   const replyCount = metrics.find((stat) => stat.label === "reply_count")?.value ?? 0;
   const isTopRank = typeof rank === "number" && rank <= 3;
-  const noteDomains = isReply
-    ? []
-    : extractDomainsFromNote(note, 2).map((domain) => ({
-        raw: domain,
-        label: truncateIdentifier(normalizeDomainLabel(domain), "domain", "primary"),
-      }));
+  const noteDomains =
+    isReply || suppressEmbeds
+      ? []
+      : extractDomainsFromNote(note, 2).map((domain) => ({
+          raw: domain,
+          label: truncateIdentifier(normalizeDomainLabel(domain), "domain", "primary"),
+        }));
   const noteHashtags = isReply ? [] : extractHashtagsFromNote(note, 2);
-  const relayHosts = isReply
-    ? []
-    : extractRelayHostsFromNote(note, 2).map((relayHost) => ({
-        raw: relayHost,
-        label: truncateIdentifier(relayHost, "relay", "primary"),
-      }));
+  const relayHosts =
+    isReply || suppressEmbeds
+      ? []
+      : extractRelayHostsFromNote(note, 2).map((relayHost) => ({
+          raw: relayHost,
+          label: truncateIdentifier(relayHost, "relay", "primary"),
+        }));
   const listThumb =
     !showFullContent && density === "list" && mediaVariant === "compact" && hasMedia;
-  const prefersMediaFirst = !listThumb && getNotePreviewPresentation(note).prefersMediaFirst;
+  const prefersMediaFirst = !listThumb && notePrefersMediaFirst(note);
   const rankLabel = typeof rank === "number" ? String(rank).padStart(2, "0") : null;
   const contentSize = contentSizeProp ?? (isDetail ? "detail" : isReply ? "reply" : "list");
   const metaTextClass = density === "list" ? "text-xs" : "text-[13px]";

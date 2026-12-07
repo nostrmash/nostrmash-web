@@ -9,9 +9,6 @@ on:
       primary_runner:
         type: string
         default: ubuntu-latest
-    secrets:
-      PROD_VALIDATE_TOKEN:
-        required: false
 
 permissions:
   contents: read
@@ -32,7 +29,6 @@ jobs:
           node-version: 22
       - id: probe
         env:
-          PROD_VALIDATE_TOKEN: ${{ secrets.PROD_VALIDATE_TOKEN }}
           MODE: ${{ inputs.mode }}
         run: |
           case "$MODE" in
@@ -58,7 +54,6 @@ jobs:
       - name: Repeat the challenged checks
         env:
           PRIMARY_EDGE_REPORT: ${{ needs.primary.outputs.report }}
-          PROD_VALIDATE_TOKEN: ${{ secrets.PROD_VALIDATE_TOKEN }}
           MODE: ${{ inputs.mode }}
         run: |
           flag=--require-relay-manager-v2

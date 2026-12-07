@@ -14,31 +14,17 @@ const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".av
 const VIDEO_EXTENSIONS = new Set([".mp4", ".webm", ".mov", ".m4v", ".m3u8"]);
 const AUDIO_EXTENSIONS = new Set([".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac"]);
 
-function isHttpsUrl(value: string): boolean {
-  try {
-    return new URL(value).protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
 /** Classify a URL as renderable note media, or null when it should stay a normal link. */
 export function classifyNoteMediaUrl(value: string): NoteMediaKind | null {
-  if (!isHttpsUrl(value)) return null;
-
   try {
     const url = new URL(value);
+    if (url.protocol !== "https:") return null;
     const pathname = url.pathname.toLowerCase();
 
-    for (const extension of IMAGE_EXTENSIONS) {
-      if (pathname.endsWith(extension)) return "image";
-    }
-    for (const extension of VIDEO_EXTENSIONS) {
-      if (pathname.endsWith(extension)) return "video";
-    }
-    for (const extension of AUDIO_EXTENSIONS) {
-      if (pathname.endsWith(extension)) return "audio";
-    }
+    const extension = pathname.slice(pathname.lastIndexOf("."));
+    if (IMAGE_EXTENSIONS.has(extension)) return "image";
+    if (VIDEO_EXTENSIONS.has(extension)) return "video";
+    if (AUDIO_EXTENSIONS.has(extension)) return "audio";
   } catch {
     return null;
   }

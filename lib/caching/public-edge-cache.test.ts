@@ -40,8 +40,8 @@ async function settle(
   result: Response | null,
   pending: Promise<unknown>[]
 ): Promise<{ response: Response | null; body: string }> {
-  const bodyPromise = result?.text() ?? Promise.resolve("");
-  const [, body] = await Promise.all([Promise.all(pending), bodyPromise]);
+  const body = (await result?.text()) ?? "";
+  await Promise.all(pending);
   return { response: result, body };
 }
 
@@ -449,6 +449,8 @@ describe("respondWithPublicEdgeCache", () => {
       },
       cancel() {
         cancelled = true;
+        // A renderer's stalled cleanup must not keep the client stream open.
+        return new Promise<void>(() => {});
       },
     });
 
@@ -467,6 +469,54 @@ describe("respondWithPublicEdgeCache", () => {
     await reader.cancel();
     await Promise.all(pending);
     expect(cancelled).toBe(true);
+    expect(bucket.size()).toBe(0);
+  });
+
+  it("releases a disconnected request before headers and cancels a late render", async () => {
+    const abort = new AbortController();
+    const cancel = vi.fn();
+    const waitUntil = vi.fn();
+    let deliver!: (response: Response) => void;
+    let started!: () => void;
+    const rendering = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const pending = respondWithPublicEdgeCache({
+      request: new Request("https://nostrmash.com/notes/example", { signal: abort.signal }),
+      origin: () =>
+        new Promise((resolve) => {
+          deliver = resolve;
+          started();
+        }),
+      cache: createCache().cache,
+      waitUntil,
+    });
+    await rendering;
+    abort.abort();
+    expect((await pending)?.status).toBe(499);
+    deliver(new Response(new ReadableStream({ cancel })));
+    await Promise.resolve();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(waitUntil).not.toHaveBeenCalled();
+  });
+
+  it("settles a pending body read when the request disconnects before the first byte", async () => {
+    const abort = new AbortController();
+    const cancel = vi.fn();
+    const originBody = new ReadableStream<Uint8Array>({ cancel });
+    const waitUntil = vi.fn();
+    const bucket = createCache();
+    const response = await respondWithPublicEdgeCache({
+      request: new Request("https://nostrmash.com/notes/abc", { signal: abort.signal }),
+      origin: async () => new Response(originBody),
+      cache: bucket.cache,
+      waitUntil,
+    });
+    const read = response!.body!.getReader().read();
+    abort.abort();
+    await expect(read).rejects.toMatchObject({ name: "AbortError" });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(waitUntil).not.toHaveBeenCalled();
     expect(bucket.size()).toBe(0);
   });
 

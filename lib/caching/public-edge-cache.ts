@@ -56,7 +56,18 @@ type CacheOutcome =
   | "bypass_flight"
   | "unavailable"
   | "error";
-type ReportOutcome = (outcome: CacheOutcome, failure?: SectionFailure) => void;
+type StreamStage =
+  | "render_started"
+  | "origin_headers"
+  | "first_byte"
+  | "body_complete"
+  | "client_disconnected"
+  | "body_error"
+  | "cache_written";
+type ReportOutcome = {
+  (outcome: CacheOutcome, failure?: SectionFailure): void;
+  stage?: (stage: StreamStage) => void;
+};
 
 export function sampleDocumentCache(request: Request, url: URL): ReportOutcome | undefined {
   if (request.method !== "GET" || Math.random() >= 0.01 || !cacheControlFor(url.pathname)) return;
@@ -73,8 +84,23 @@ export function sampleDocumentCache(request: Request, url: URL): ReportOutcome |
           : "all"
         : undefined;
   const mode = request.headers.get("rsc") === "1" ? "rsc" : "html";
-  return (outcome, failure) =>
-    console.log({ message: "document_cache", route, tab, mode, outcome, ...failure });
+  const surface = /^\/hashtags\/[^/]+\/notes\/?$/.test(url.pathname)
+    ? { surface: "hashtag_notes" }
+    : {};
+  const started = Date.now();
+  const report: ReportOutcome = (outcome, failure) =>
+    console.log({ message: "document_cache", route, ...surface, tab, mode, outcome, ...failure });
+  report.stage = (stage) =>
+    console.log({
+      message: "document_stream",
+      route,
+      ...surface,
+      tab,
+      mode,
+      stage,
+      elapsedMs: Date.now() - started,
+    });
+  return report;
 }
 
 /** Browser and edge share 60s. A longer edge TTL would outlive the page data. */
@@ -292,7 +318,33 @@ function originRequest(request: Request, requestId: string): Request {
   const headers = new Headers(request.headers);
   for (const name of ROUTER_HEADERS_STRIPPED) headers.delete(name);
   headers.set(SECTION_ERROR_REQUEST_HEADER, requestId);
-  return new Request(request, { headers });
+  return new Request(request, { headers, signal: request.signal });
+}
+
+// A render can ignore the request signal before returning headers. Settle the
+// caller on disconnect and dispose of any body the renderer produces later.
+function renderUntilDisconnect(request: Request, origin: (request: Request) => Promise<Response>) {
+  const { signal } = request;
+  signal.throwIfAborted();
+  return new Promise<Response>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    const render = async () => {
+      try {
+        const response = await origin(request);
+        if (signal.aborted) {
+          void response.body?.cancel(signal.reason).catch(() => undefined);
+        } else {
+          resolve(response);
+        }
+      } catch (error) {
+        reject(error);
+      } finally {
+        signal.removeEventListener("abort", abort);
+      }
+    };
+    void render();
+  });
 }
 
 function isStoredDocument(response: Response): boolean {
@@ -364,9 +416,16 @@ export async function respondWithPublicEdgeCache(input: {
   const requestId = crypto.randomUUID();
   let originResponse: Response;
   try {
-    originResponse = await origin(originRequest(request, requestId));
+    request.signal.throwIfAborted();
+    report?.stage?.("render_started");
+    originResponse = await renderUntilDisconnect(originRequest(request, requestId), origin);
+    report?.stage?.("origin_headers");
   } catch (error) {
     takeSectionError(requestId);
+    if (request.signal.aborted) {
+      report?.stage?.("client_disconnected");
+      return new Response(null, { status: 499, headers: { "cache-control": "no-store" } });
+    }
     report?.("error");
     throw error;
   }
@@ -409,39 +468,80 @@ export async function respondWithPublicEdgeCache(input: {
     });
   }
 
-  // A fast cache reader on a tee can queue the whole page for a slow client.
-  // Copy only the bounded cache candidate as the client consumes the stream.
+  // Pull from the origin only while a reader wants data. A disconnected
+  // reader must never keep the render alive via a background cache write.
+  const reader = prepared.body.getReader();
   let chunks: Uint8Array[] | null = [];
   let total = 0;
-  const clientBody = new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, controller) {
-      total += chunk.byteLength;
-      if (total > maxCacheBytes) chunks = null;
-      chunks?.push(chunk);
-      controller.enqueue(chunk);
-    },
-  });
-  const cacheWrite = prepared.body.pipeTo(clientBody.writable).then(async () => {
-    if (!chunks) return remember(null);
-    const bytes = new ArrayBuffer(total);
-    const body = new Uint8Array(bytes);
-    let offset = 0;
-    for (const chunk of chunks) {
-      body.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
+  let finished = false;
+  const signal = request.signal;
+  let output: ReadableStreamDefaultController<Uint8Array>;
+  const finish = () => {
+    finished = true;
+    signal.removeEventListener("abort", onAbort);
+  };
+  const cancel = (reason: unknown) => {
+    if (finished) return;
+    finish();
     chunks = null;
-    await remember(bytes);
-  });
-  waitUntil(
-    cacheWrite.catch(() => {
-      chunks = null;
-      takeSectionError(requestId);
-      report?.("error");
-    })
+    takeSectionError(requestId);
+    report?.stage?.("client_disconnected");
+    void reader.cancel(reason).catch(() => undefined);
+  };
+  const onAbort = () => {
+    output.error(signal.reason);
+    cancel(signal.reason);
+  };
+  const body = new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        output = controller;
+        if (signal.aborted) onAbort();
+        else signal.addEventListener("abort", onAbort, { once: true });
+      },
+      async pull(controller) {
+        try {
+          const { done, value } = await reader.read();
+          if (finished) return;
+          if (!done) {
+            if (total === 0 && value.byteLength) report?.stage?.("first_byte");
+            total += value.byteLength;
+            if (total > maxCacheBytes) chunks = null;
+            chunks?.push(value);
+            controller.enqueue(value);
+            return;
+          }
+          finish();
+          controller.close();
+          report?.stage?.("body_complete");
+          // Only a completed response is eligible for background work.
+          let bytes: ArrayBuffer | null = null;
+          if (chunks) {
+            bytes = new ArrayBuffer(total);
+            const target = new Uint8Array(bytes);
+            let offset = 0;
+            for (const chunk of chunks) {
+              target.set(chunk, offset);
+              offset += chunk.byteLength;
+            }
+          }
+          chunks = null;
+          waitUntil(remember(bytes).catch(() => report?.("error")));
+        } catch (error) {
+          if (finished) return;
+          finish();
+          chunks = null;
+          takeSectionError(requestId);
+          report?.stage?.("body_error");
+          controller.error(error);
+        }
+      },
+      cancel,
+    },
+    { highWaterMark: 0 }
   );
 
-  return new Response(clientBody.readable, {
+  return new Response(body, {
     status: prepared.status,
     statusText: prepared.statusText,
     headers: clientHeaders,
@@ -465,5 +565,6 @@ async function storeIfClean(
     return;
   }
   await storeDocument(cache, key, headers, statusText, bytes);
+  report?.stage?.("cache_written");
   report?.("miss_stored");
 }

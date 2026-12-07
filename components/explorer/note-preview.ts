@@ -226,6 +226,15 @@ function classifyFallback(content: string): NotePreviewPresentation {
   };
 }
 
+/** Cards only need the layout choice; avoid building the editorial preview text. */
+export function notePrefersMediaFirst(note: EventRecord): boolean {
+  const content = typeof note.content === "string" ? note.content.trim() : "";
+  if (!content) return false;
+  if (asString(extractNotePreviewPayload(note)?.mode) === "media_led_preview") return true;
+  const urls = extractUrls(content);
+  return hasMediaUrls(urls) && !isConfigLike(content, urls) && !isIdentifierHeavy(content);
+}
+
 export function getNotePreviewPresentation(note: EventRecord): NotePreviewPresentation {
   const content = typeof note.content === "string" ? note.content.trim() : "";
   if (content.length === 0) {

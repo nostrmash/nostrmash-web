@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { decodeNip19, type Nip19Decoded } from "@/lib/nostr/nip19";
 import {
   BARE_HOST_PATTERN,
@@ -282,11 +283,21 @@ export const MAX_NOTE_CHARS = 100_000;
 
 /** Tokenize note content into linkified / redacted segments. */
 export function tokenizeNoteContent(content: string, options?: TokenizeOptions): NoteToken[] {
+  // Long notes can expand into thousands of tokens. Keeping their parsed
+  // trees until the end of a render raises peak heap on concurrent feeds.
+  return content.length <= 2048
+    ? cachedTokens(content, options?.tags)
+    : tokenizeWithTags(content, options?.tags);
+}
+
+// The resolver and server-rendered cards share tokens within a single render.
+const cachedTokens = cache(tokenizeWithTags);
+function tokenizeWithTags(content: string, tags: unknown): NoteToken[] {
   if (!content) return [{ type: "text", value: "" }];
   const truncated = content.length > MAX_NOTE_CHARS;
   const source = truncated ? content.slice(0, MAX_NOTE_CHARS) : content;
 
-  const matches = collectMatches(source, normalizeEventTags(options?.tags));
+  const matches = collectMatches(source, normalizeEventTags(tags));
   const tokens: NoteToken[] = [];
   let cursor = 0;
 

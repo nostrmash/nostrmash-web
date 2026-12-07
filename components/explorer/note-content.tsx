@@ -126,20 +126,22 @@ export function MentionedNoteCards({
   resolution?: NoteContentResolution;
   className?: string;
 }) {
+  if (!resolution?.eventsById) return null;
   const seen = new Set<string>();
-  const cards = tokenizeNoteContent(content, { tags }).flatMap((token) => {
-    if (token.type !== "event") return [];
+  const cards = [];
+  for (const token of tokenizeNoteContent(content, { tags })) {
+    if (token.type !== "event") continue;
     const id = token.id.toLowerCase();
-    if (seen.has(id)) return [];
+    if (seen.has(id)) continue;
     const event = resolution?.eventsById?.[token.id] ?? resolution?.eventsById?.[id];
-    if (!event || isHiddenNoteKind(event)) return [];
+    if (!event || isHiddenNoteKind(event)) continue;
     seen.add(id);
     const author =
       typeof event.pubkey === "string"
         ? lookupProfileByPubkey(event.pubkey, resolution?.profilesByPubkey)
         : undefined;
-    return [<QuoteCard key={id} event={event} author={author} resolution={resolution} />];
-  });
+    cards.push(<QuoteCard key={id} event={event} author={author} resolution={resolution} />);
+  }
   if (cards.length === 0) return null;
   return <div className={className}>{cards}</div>;
 }
@@ -388,12 +390,14 @@ export function NoteContent({
     let parts: PreviewLayoutPart[] = [];
     for (let index = start; index < end; index++) {
       const token = tokens[index]!;
+      if (token.type === "hashtag" && !chips && !highlight) {
+        parts.push(["hashtag", `#${token.tag}`]);
+        continue;
+      }
       const node = renderToken(token, index);
       if (node == null) continue;
       if (typeof node === "string") {
         parts.push(node);
-      } else if (token.type === "hashtag" && !chips && !highlight) {
-        parts.push(["hashtag", `#${token.tag}`]);
       } else if (node.type === "a" && typeof node.props.children === "string") {
         parts.push(["link", node.props.children]);
       } else {

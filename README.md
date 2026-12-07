@@ -150,7 +150,6 @@ Repository secrets were not copied when this repository moved to the `nostrmash`
    - `CLOUDFLARE_API_TOKEN`
    - `CLOUDFLARE_ACCOUNT_ID` (the 32-character account id from the Workers overview)
 4. Optional build secrets, if Sentry source maps should upload: `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`, `NEXT_PUBLIC_SENTRY_DSN`.
-5. Optional production check: `PROD_VALIDATE_TOKEN`.
 
 Create the token at `https://dash.cloudflare.com/profile/api-tokens` as an **account-owned** custom token limited to this one account. `wrangler login` cannot express these scopes. Minimum permissions:
 
@@ -161,7 +160,7 @@ Create the token at `https://dash.cloudflare.com/profile/api-tokens` as an **acc
 
 Do not grant every account. Do not put the token in the repository. Zone, Workers Routes, Write is required only if a later deploy adds or changes a route. The checked-in `wrangler.jsonc` has no routes.
 
-GitHub Actions deploys `main` to production once quality, the Cloudflare build, and the browser tests pass. The deploy job requires the production environment credentials above. After deployment, `prod-validate` checks `https://nostrmash.com`. Cloudflare Workers Builds runs branch previews with `npx wrangler preview`. Set its production deploy command to `npx wrangler deploy --dry-run` so only GitHub Actions promotes traffic.
+GitHub Actions deploys `main` to production once quality, the Cloudflare build, and the browser tests pass. The deploy job requires the production environment credentials above. After deployment, `release-health` uses a short-lived GitHub Actions identity to verify the deployed commit renders and its API is ready. In parallel, `prod-validate` checks the public site anonymously and reports Cloudflare challenges separately. Cloudflare Workers Builds runs branch previews with `npx wrangler preview`. Set its production deploy command to `npx wrangler deploy --dry-run` so only GitHub Actions promotes traffic.
 
 ## Contributing
 

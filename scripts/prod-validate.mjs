@@ -21,7 +21,6 @@ const baseUrl = (
   "https://nostrmash.com"
 ).replace(/\/$/, "");
 
-const VALIDATE_TOKEN = process.env.PROD_VALIDATE_TOKEN ?? "";
 const MAX_ATTEMPTS = relayFlowOnly ? 1 : 5;
 const RETRYABLE = new Set([429, 502, 503, 504]);
 
@@ -34,16 +33,10 @@ const challenges = [];
 
 class EdgeChallenge extends Error {}
 
-function requestHeaders(url) {
-  const headers = {
-    Accept: "*/*",
-    "User-Agent": "Mozilla/5.0 (compatible; NostrMash-ProdValidate/1.0; +https://nostrmash.com)",
-  };
-  if (VALIDATE_TOKEN && new URL(url).origin === new URL(baseUrl).origin) {
-    headers["x-nostrmash-validate"] = VALIDATE_TOKEN;
-  }
-  return headers;
-}
+const publicHeaders = {
+  Accept: "*/*",
+  "User-Agent": "Mozilla/5.0 (compatible; NostrMash-ProdValidate/1.0; +https://nostrmash.com)",
+};
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -54,7 +47,7 @@ async function fetchWithRetry(url, init = {}) {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     const response = await fetch(url, {
       ...init,
-      headers: { ...requestHeaders(url), ...(init.headers ?? {}) },
+      headers: { ...publicHeaders, ...(init.headers ?? {}) },
       redirect: "manual",
       signal: AbortSignal.timeout(30_000),
     });
