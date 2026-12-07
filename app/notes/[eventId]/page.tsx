@@ -1,3 +1,4 @@
+import { hasFreshZeroReports } from "@/lib/notes/reports";
 import type { Metadata } from "next";
 import Link from "@/components/app-link";
 import { notFound } from "next/navigation";
@@ -449,7 +450,7 @@ export default async function NotePage({
                   />
                 </Suspense>
               )}
-              {!rateLimited && (
+              {!rateLimited && !hasFreshZeroReports(noteSummary) && (
                 <Suspense fallback={null}>
                   <EventReports eventId={eventId} />
                 </Suspense>

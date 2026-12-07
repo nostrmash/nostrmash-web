@@ -37,7 +37,10 @@ import { readSearchParam, toUrlSearchParams } from "@/lib/search-params/paginati
 import type { EventRecord, Profile } from "@/lib/types/api";
 
 export const getNoteSummaryCached = cache(async (eventId: string) => {
-  const summary = await getNoteSummary(eventId, "shortTtl", { includeActivity: false });
+  const summary = await getNoteSummary(eventId, "shortTtl", {
+    includeActivity: false,
+    includeReportCount: true,
+  });
   if (summary?.partial === true) await notePublicSectionError("note_summary", "upstream_partial");
   return summary;
 });
@@ -345,12 +348,9 @@ export async function loadNoteThreadData(
   const contentResolution = await resolveContentReferences(
     [...ancestors, ...replies, threadPayload?.root].filter((note): note is EventRecord =>
       Boolean(note)
-    )
-  ).catch(() => ({ profilesByPubkey: {}, eventsById: {} }));
-  contentResolution.profilesByPubkey = {
-    ...contentResolution.profilesByPubkey,
-    ...authorsByPubkey,
-  };
+    ),
+    { known: { profilesByPubkey: authorsByPubkey } }
+  ).catch(() => ({ profilesByPubkey: authorsByPubkey, eventsById: {} }));
 
   return {
     ancestors,

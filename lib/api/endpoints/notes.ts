@@ -217,13 +217,16 @@ export async function getRelatedNotes(
 export async function getNoteSummary(
   eventId: string,
   cacheClass: CacheClass = "shortTtl",
-  options?: { includeActivity?: boolean }
+  options?: { includeActivity?: boolean; includeReportCount?: boolean }
 ) {
   const response = await fetchApiJson<NoteSummaryApiResponse>(
     nativeApiV1Routes.noteSummaryByEventId(eventId),
     {
       cacheClass,
-      query: options?.includeActivity === false ? { include_activity: "false" } : undefined,
+      query: {
+        ...(options?.includeActivity === false ? { include_activity: "false" } : {}),
+        ...(options?.includeReportCount ? { include_report_count: "true" } : {}),
+      },
     }
   );
   return normalizeNoteSummaryResponse(response);

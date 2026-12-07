@@ -1,3 +1,4 @@
+import { readSummaryReportStatus } from "@/lib/notes/reports";
 import { normalizeProfileStatus, normalizeProfileBadges } from "@/lib/api/normalize/surfaces";
 import {
   normalizeAuthorAnalyticsSummary,
@@ -178,6 +179,7 @@ export function normalizeProfileSummaryResponse(value: unknown): ProfileSummaryR
     "recent_note_previews",
     "recentNotes",
     "related_discovery",
+    "report_status",
     "hero",
     "identity_details",
     "display",
@@ -206,6 +208,9 @@ export function normalizeProfileSummaryResponse(value: unknown): ProfileSummaryR
     ...record,
     ...(profile ?? {}),
     ...(stats ?? {}),
+    // Only the API envelope can authorize skipping a moderation lookup.
+    report_status: readSummaryReportStatus(record.report_status),
+    partial: asBoolean(record.partial),
     pubkey: asString(record.pubkey) ?? profile?.pubkey,
     profile: profile ?? undefined,
     stats,

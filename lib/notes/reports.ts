@@ -1,3 +1,4 @@
+import { CACHE_REVALIDATE_SECONDS } from "@/lib/caching/policies";
 import { eventTagRows } from "@/lib/notes/event-tags";
 import { REPORT_KIND } from "@/lib/notes/kinds";
 
@@ -10,6 +11,37 @@ export const REPORT_TYPES = [
   "impersonation",
   "other",
 ] as const;
+
+export interface SummaryReportStatus {
+  count: number;
+  checked_at: string;
+}
+
+export function readSummaryReportStatus(value: unknown): SummaryReportStatus | undefined {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("count" in value) ||
+    typeof value.count !== "number" ||
+    !Number.isSafeInteger(value.count) ||
+    value.count < 0 ||
+    !("checked_at" in value) ||
+    typeof value.checked_at !== "string"
+  )
+    return undefined;
+  return { count: value.count, checked_at: value.checked_at };
+}
+
+/** A zero is useful only within the detail endpoint's normal freshness window. */
+export function hasFreshZeroReports(
+  summary: { report_status?: SummaryReportStatus; partial?: unknown } | null | undefined,
+  now = Date.now()
+): boolean {
+  const status = summary?.report_status;
+  if (summary?.partial === true || status?.count !== 0) return false;
+  const age = now - Date.parse(status.checked_at);
+  return age >= 0 && age < Number(CACHE_REVALIDATE_SECONDS.shortTtl) * 1000;
+}
 
 export type ReportType = (typeof REPORT_TYPES)[number];
 

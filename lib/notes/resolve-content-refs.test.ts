@@ -60,3 +60,34 @@ it("fetches only uncached references and retains the parent event and its author
   expect(result.profilesByPubkey?.[PUBKEY]).toBe(author);
   expect(result.eventsById?.[OTHER]).toBe(parent);
 });
+
+it("uses complete events already on the page and still fetches incomplete references", async () => {
+  vi.clearAllMocks();
+  const present = {
+    id: OTHER,
+    pubkey: PUBKEY,
+    content: "already present",
+    tags: [],
+    kind: 1,
+    created_at: 1,
+  };
+  const abbreviated = { id: PUBKEY, content: "partial" };
+  vi.mocked(getEventsBatch).mockResolvedValueOnce({
+    events: [{ ...present, id: PUBKEY }],
+    missing: [],
+  });
+  const result = await resolveContentReferences([
+    present,
+    abbreviated,
+    {
+      content: "@reader",
+      tags: [
+        ["e", OTHER],
+        ["e", PUBKEY],
+      ],
+    },
+  ]);
+  expect(getEventsBatch).toHaveBeenCalledExactlyOnceWith([PUBKEY], "shortTtl");
+  expect(result.eventsById?.[OTHER]).toBe(present);
+  expect(result.eventsById?.[PUBKEY]?.content).toBe("already present");
+});

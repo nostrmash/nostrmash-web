@@ -1,3 +1,4 @@
+import type { SummaryReportStatus } from "@/lib/notes/reports";
 import type { ProfileStatusResponse, ProfileBadgesResponse } from "./surfaces";
 import type { GeneratedBatchEventsResponse } from "@/lib/types/generated";
 
@@ -582,6 +583,7 @@ export interface RelatedNotesResponse extends NativeApiSemantics {
 }
 
 export interface NoteSummaryResponse extends NativeApiSemantics {
+  report_status?: SummaryReportStatus;
   note?: EventRecord;
   event?: EventRecord;
   author?: {
@@ -599,6 +601,7 @@ export interface NoteSummaryResponse extends NativeApiSemantics {
 }
 
 export interface ProfileSummaryResponse extends NativeApiSemantics {
+  report_status?: SummaryReportStatus;
   display?: {
     status?: ProfileStatusResponse;
     badges?: ProfileBadgesResponse;

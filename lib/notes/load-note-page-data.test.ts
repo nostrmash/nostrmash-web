@@ -77,7 +77,10 @@ describe("loadNotePageData", () => {
     const id = "a".repeat(64);
     mocked.getNoteSummary.mockResolvedValueOnce({ partial: true });
     await loadNoteFocalData(id);
-    expect(mocked.getNoteSummary).toHaveBeenCalledWith(id, "shortTtl", { includeActivity: false });
+    expect(mocked.getNoteSummary).toHaveBeenCalledWith(id, "shortTtl", {
+      includeActivity: false,
+      includeReportCount: true,
+    });
     expect(notePublicSectionError).toHaveBeenCalledWith("note_summary", "upstream_partial");
   });
 

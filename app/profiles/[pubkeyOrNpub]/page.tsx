@@ -1,3 +1,4 @@
+import { hasFreshZeroReports } from "@/lib/notes/reports";
 import type { Metadata } from "next";
 import Link from "@/components/app-link";
 import { notFound } from "next/navigation";
@@ -738,7 +739,7 @@ export default async function ProfilePage({
       {profile || !errorMessage ? (
         <>
           <Suspense fallback={null}>
-            <ProfileReports pubkey={lookupKey} />
+            {!hasFreshZeroReports(summary) && <ProfileReports pubkey={lookupKey} />}
           </Suspense>
           <Suspense fallback={<Skeleton className="h-48 w-full rounded-xl" />}>
             <DeferredProfileActivity

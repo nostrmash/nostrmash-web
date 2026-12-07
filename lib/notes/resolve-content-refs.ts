@@ -61,6 +61,22 @@ export function collectContentReferences(inputs: ContentRefInput[]): {
   return { pubkeys: [...pubkeys], eventIds: [...eventIds] };
 }
 
+// Only complete event payloads can replace the batch response used for quote cards.
+export function isReusableEvent(event: ContentRefInput | undefined): event is EventRecord {
+  if (!event || typeof event === "string" || !("id" in event)) return false;
+  const note = event as EventRecord;
+  return (
+    typeof note.id === "string" &&
+    note.id.length > 0 &&
+    typeof note.pubkey === "string" &&
+    note.pubkey.length > 0 &&
+    typeof note.content === "string" &&
+    Number.isFinite(note.kind) &&
+    Number.isFinite(note.created_at) &&
+    Array.isArray(note.tags)
+  );
+}
+
 export async function resolveContentReferences(
   inputs: ContentRefInput[],
   options?: { maxPubkeys?: number; maxEvents?: number; known?: NoteContentResolution }
@@ -72,9 +88,16 @@ export async function resolveContentReferences(
   const pubkeys = refs.pubkeys
     .filter((key) => !options?.known?.profilesByPubkey?.[key])
     .slice(0, maxPubkeys);
-  const eventIds = refs.eventIds
-    .filter((id) => !options?.known?.eventsById?.[id])
-    .slice(0, maxEvents);
+  const eventsById: Record<string, EventRecord | undefined> = { ...options?.known?.eventsById };
+  if (refs.eventIds.length) {
+    const referenced = new Set(refs.eventIds);
+    for (const event of inputs) {
+      if (!isReusableEvent(event)) continue;
+      const id = event.id.toLowerCase();
+      if (referenced.has(id)) eventsById[id] ??= event;
+    }
+  }
+  const eventIds = refs.eventIds.filter((id) => !eventsById[id]).slice(0, maxEvents);
   const [profiles, eventsResult] = await Promise.all([
     pubkeys.length > 0
       ? getProfilesBatch(pubkeys, "shortTtl").catch(() => [] as Profile[])
@@ -96,7 +119,6 @@ export async function resolveContentReferences(
     }
   }
 
-  const eventsById: Record<string, EventRecord | undefined> = { ...options?.known?.eventsById };
   for (const event of eventsResult.events) {
     const id =
       (typeof event.id === "string" && event.id) ||

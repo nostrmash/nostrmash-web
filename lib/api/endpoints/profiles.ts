@@ -122,10 +122,12 @@ export async function getProfileSummary(
   {
     includeRecentNotes = true,
     includeDisplay = false,
+    includeReportCount = false,
     includeRisingProfiles = true,
   }: {
     includeRecentNotes?: boolean;
     includeDisplay?: boolean;
+    includeReportCount?: boolean;
     includeRisingProfiles?: boolean;
   } = {}
 ) {
@@ -139,6 +141,7 @@ export async function getProfileSummary(
           query: {
             ...(includeRecentNotes ? {} : { include_recent_notes: "false" }),
             ...(includeRisingProfiles ? {} : { include_rising_profiles: "false" }),
+            ...(includeReportCount ? { include_report_count: "true" } : {}),
             ...(includeDisplay ? { include_display: "true" } : {}),
           },
         }
