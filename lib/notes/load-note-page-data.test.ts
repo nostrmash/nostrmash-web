@@ -46,11 +46,14 @@ import {
   getThreadActivity,
   getThreadSummary,
 } from "@/lib/api/endpoints";
+vi.mock("@/lib/api/endpoints/profiles", () => ({ getProfilesBatch: vi.fn() }));
+import { getProfilesBatch } from "@/lib/api/endpoints/profiles";
 import { fetchEventsById, fetchProfilesByPubkey } from "@/lib/api/profile-hydration";
 import {
   loadNoteFocalData,
   loadNoteThreadData,
   loadNoteComments,
+  loadRepliesPage,
   loadNotePageData,
 } from "@/lib/notes/load-note-page-data";
 
@@ -204,6 +207,28 @@ describe("loadNotePageData", () => {
     expect(second.repliesNextCursor).toBeUndefined();
     expect(mocked.getEventAncestors).not.toHaveBeenCalled();
     expect(mocked.getEventReplies).toHaveBeenCalledTimes(1);
+  });
+
+  it("resolves mentions on a replies cursor page using authors already loaded", async () => {
+    const author = { pubkey: "b".repeat(64), name: "Ada" };
+    const id = "a".repeat(64);
+    mocked.getEventReplies.mockResolvedValueOnce({
+      replies: [
+        {
+          id: "c".repeat(64),
+          pubkey: author.pubkey,
+          content: "Hi #[0]",
+          tags: [["p", author.pubkey]],
+        },
+      ],
+      next_cursor: "page3",
+    });
+    vi.mocked(fetchProfilesByPubkey).mockResolvedValueOnce({ [author.pubkey]: author });
+    const data = await loadRepliesPage(id, "page2");
+    expect(mocked.getEventReplies).toHaveBeenCalledWith(id, "shortTtl", { cursor: "page2" });
+    expect(data.repliesNextCursor).toBe("page3");
+    expect(data.contentResolution.profilesByPubkey?.[author.pubkey]).toBe(author);
+    expect(getProfilesBatch).not.toHaveBeenCalled();
   });
 
   it("checks a contradictory empty bundle and prevents caching a failed reply read", async () => {

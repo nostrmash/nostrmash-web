@@ -65,6 +65,15 @@ function hasCanonicalPayloadFields(note: EventRecord | undefined, eventId: strin
   return typeof note.kind === "number" && Number.isFinite(note.kind);
 }
 
+function resolveReferencesWithAuthors(
+  notes: EventRecord[],
+  authorsByPubkey: Record<string, Profile>
+) {
+  return resolveContentReferences(notes, { known: { profilesByPubkey: authorsByPubkey } }).catch(
+    () => ({ profilesByPubkey: authorsByPubkey, eventsById: {} })
+  );
+}
+
 function readContextFlags(resolvedSearchParams: Record<string, string | string[] | undefined>) {
   const repliesCursor = readSearchParam(resolvedSearchParams, "replies_cursor");
   const activityCursor = readSearchParam(resolvedSearchParams, "activity_cursor");
@@ -188,12 +197,8 @@ export async function loadNoteFocalData(eventId: string) {
 
   const contentResolution =
     !backoff && focal
-      ? await resolveContentReferences([focal]).catch(() => ({ ...EMPTY_RESOLUTION }))
-      : { ...EMPTY_RESOLUTION };
-  contentResolution.profilesByPubkey = {
-    ...contentResolution.profilesByPubkey,
-    ...authorsByPubkey,
-  };
+      ? await resolveReferencesWithAuthors([focal], authorsByPubkey)
+      : { profilesByPubkey: authorsByPubkey, eventsById: {} };
 
   // Prefer the index's thread context; fall back to the event's own NIP-10
   // tags so replies are still recognised when the summary omits it.
@@ -345,12 +350,12 @@ export async function loadNoteThreadData(
     authorsByPubkey = {};
   }
 
-  const contentResolution = await resolveContentReferences(
+  const contentResolution = await resolveReferencesWithAuthors(
     [...ancestors, ...replies, threadPayload?.root].filter((note): note is EventRecord =>
       Boolean(note)
     ),
-    { known: { profilesByPubkey: authorsByPubkey } }
-  ).catch(() => ({ profilesByPubkey: authorsByPubkey, eventsById: {} }));
+    authorsByPubkey
+  );
 
   return {
     ancestors,
@@ -502,14 +507,7 @@ export async function loadRepliesPage(eventId: string, cursor?: string) {
     authorsByPubkey = {};
   }
 
-  const contentResolution = await resolveContentReferences(replies).catch(() => ({
-    profilesByPubkey: {},
-    eventsById: {},
-  }));
-  contentResolution.profilesByPubkey = {
-    ...contentResolution.profilesByPubkey,
-    ...authorsByPubkey,
-  };
+  const contentResolution = await resolveReferencesWithAuthors(replies, authorsByPubkey);
 
   return {
     authorsByPubkey,
@@ -575,14 +573,7 @@ export async function loadNoteActivityData(
   } catch {
     authorsByPubkey = {};
   }
-  const contentResolution = await resolveContentReferences(activity).catch(() => ({
-    profilesByPubkey: {},
-    eventsById: {},
-  }));
-  contentResolution.profilesByPubkey = {
-    ...contentResolution.profilesByPubkey,
-    ...authorsByPubkey,
-  };
+  const contentResolution = await resolveReferencesWithAuthors(activity, authorsByPubkey);
 
   return {
     activity,
@@ -630,14 +621,7 @@ export async function loadNoteRelatedData(
   } catch {
     authorsByPubkey = {};
   }
-  const contentResolution = await resolveContentReferences(relatedNotes).catch(() => ({
-    profilesByPubkey: {},
-    eventsById: {},
-  }));
-  contentResolution.profilesByPubkey = {
-    ...contentResolution.profilesByPubkey,
-    ...authorsByPubkey,
-  };
+  const contentResolution = await resolveReferencesWithAuthors(relatedNotes, authorsByPubkey);
 
   return {
     authorsByPubkey,
