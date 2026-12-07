@@ -25,7 +25,7 @@ for (let attempt = 1; attempt <= 5; attempt++) {
     if (!html.includes(marker)) throw new Error("missing readiness marker for this commit");
     const version = html.match(/data-worker-version="([0-9a-f-]{36})"/)?.[1];
     if (!version) throw new Error("missing deployed Worker version");
-    console.log(`Rendered commit ${process.env.GITHUB_SHA} on Worker ${version} with a ready API.`);
+    console.log(`Rendered commit ${process.env.GITHUB_SHA} on Worker ${version}.`);
     break;
   } catch (error) {
     if (attempt === 5) throw error;

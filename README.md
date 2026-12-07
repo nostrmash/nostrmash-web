@@ -160,7 +160,7 @@ Create the token at `https://dash.cloudflare.com/profile/api-tokens` as an **acc
 
 Do not grant every account. Do not put the token in the repository. Zone, Workers Routes, Write is required only if a later deploy adds or changes a route. The checked-in `wrangler.jsonc` has no routes.
 
-GitHub Actions deploys `main` to production once quality, the Cloudflare build, and the browser tests pass. The deploy job requires the production environment credentials above. After deployment, `release-health` uses a short-lived GitHub Actions identity to verify the deployed commit renders and its API is ready. In parallel, `prod-validate` checks the public site anonymously and reports Cloudflare challenges separately. Cloudflare Workers Builds runs branch previews with `npx wrangler preview`. Set its production deploy command to `npx wrangler deploy --dry-run` so only GitHub Actions promotes traffic.
+GitHub Actions deploys `main` to production once quality, the Cloudflare build, and the browser tests pass. The deploy job requires the production environment credentials above. After deployment, `release-health` uses a short-lived GitHub Actions identity to verify the deployed commit renders. In parallel, `prod-validate` checks the public site and API anonymously and reports Cloudflare challenges. Cloudflare Workers Builds runs branch previews with `npx wrangler preview`. Set its production deploy command to `npx wrangler deploy --dry-run` so only GitHub Actions promotes traffic.
 
 ## Contributing
 
