@@ -78,13 +78,9 @@ export async function NotesList({
   /** Profile lists read at 16px. Omitted on Discover, which stays compact. */
   contentSize?: NoteContentSize;
 }) {
-  const contentResolution = await resolveContentReferences(notes).catch(() => undefined);
-  if (contentResolution && authorsByPubkey) {
-    contentResolution.profilesByPubkey = {
-      ...contentResolution.profilesByPubkey,
-      ...authorsByPubkey,
-    };
-  }
+  const contentResolution = await resolveContentReferences(notes, {
+    known: { profilesByPubkey: authorsByPubkey },
+  }).catch(() => undefined);
 
   return (
     <ul className="min-w-0">
@@ -139,13 +135,9 @@ export async function ArticlesList({
   /** Items skipped before this page. See `NotesList`. */
   rankOffset?: number;
 }) {
-  const contentResolution = await resolveContentReferences(articles).catch(() => undefined);
-  if (contentResolution && authorsByPubkey) {
-    contentResolution.profilesByPubkey = {
-      ...contentResolution.profilesByPubkey,
-      ...authorsByPubkey,
-    };
-  }
+  const contentResolution = await resolveContentReferences(articles, {
+    known: { profilesByPubkey: authorsByPubkey },
+  }).catch(() => undefined);
 
   return (
     <ul className="min-w-0">

@@ -1,3 +1,4 @@
+import { readSummaryReportStatus } from "@/lib/notes/reports";
 import type {
   EventAncestorsResponse,
   EventCountsResponse,
@@ -160,6 +161,7 @@ export function normalizeNoteSummaryResponse(value: unknown): NoteSummaryRespons
 
   return {
     ...record,
+    report_status: readSummaryReportStatus(record.report_status),
     event: event ?? undefined,
     note: event ?? undefined,
     author: author

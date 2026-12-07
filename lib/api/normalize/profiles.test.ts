@@ -245,3 +245,20 @@ describe("normalizeUserMutedByResponse", () => {
     expect(result.profiles?.map((profile) => profile.pubkey)).toEqual([OTHER]);
   });
 });
+
+it("takes report status only from the summary envelope", () => {
+  const checked_at = new Date().toISOString();
+  const profile = {
+    pubkey: "b".repeat(64),
+    report_status: { count: 0, checked_at },
+    partial: false,
+  };
+  expect(normalizeProfileSummaryResponse({ profile }).report_status).toBeUndefined();
+  const summary = normalizeProfileSummaryResponse({
+    profile,
+    partial: true,
+    report_status: { count: 2, checked_at },
+  });
+  expect(summary.report_status?.count).toBe(2);
+  expect(summary.partial).toBe(true);
+});

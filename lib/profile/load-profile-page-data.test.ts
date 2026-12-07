@@ -49,6 +49,7 @@ import {
   getUserMutedBy,
   getUserPins,
 } from "@/lib/api/endpoints";
+import { fetchEventsById } from "@/lib/api/profile-hydration";
 import {
   getProfileSummaryCached,
   loadProfileActivityData,
@@ -98,6 +99,7 @@ describe("loadProfilePageData", () => {
     expect(mocked.getProfileSummary).toHaveBeenCalledWith(key, "shortTtl", {
       includeRecentNotes: false,
       includeDisplay: true,
+      includeReportCount: true,
       includeRisingProfiles: false,
     });
   });
@@ -398,4 +400,45 @@ describe("loadProfilePageData", () => {
       expect(data.relatedProfiles.map((entry) => entry.pubkey)).toEqual(["f".repeat(64)]);
     });
   });
+});
+
+it("reuses embedded targets while completing abbreviated or absent profile reaction targets", async () => {
+  vi.clearAllMocks();
+  const pubkey = "b".repeat(64),
+    completeId = "a".repeat(64),
+    partialId = "c".repeat(64),
+    missingId = "d".repeat(64);
+  const event = {
+    id: completeId,
+    pubkey,
+    kind: 1,
+    created_at: 10,
+    content: "full content",
+    tags: [],
+  };
+  const partial = { id: partialId, content: "short" };
+  vi.mocked(getAuthorReactions).mockResolvedValueOnce({
+    reactions: [
+      { target_event: event },
+      { target_event_id: partialId, target_event: partial },
+      { target_event_id: missingId },
+    ],
+  });
+  vi.mocked(fetchEventsById).mockResolvedValueOnce({
+    [partialId]: { ...event, id: partialId },
+    [missingId]: { ...event, id: missingId },
+  });
+  const page = await loadProfileActivityData(
+    {
+      lookupKey: pubkey,
+      profile: { pubkey },
+      profileRoute: "/profiles/" + pubkey,
+      summaryRecord: null,
+    },
+    { tab: "reactions" },
+    { focused: true }
+  );
+  expect(fetchEventsById).toHaveBeenCalledExactlyOnceWith([partialId, missingId], "shortTtl");
+  expect(page.targetNotesById[completeId]).toBe(event);
+  expect(page.targetNotesById[partialId]?.content).toBe("full content");
 });

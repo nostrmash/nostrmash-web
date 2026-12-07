@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeReportRecord, reportTypeFromTags } from "@/lib/notes/reports";
+import {
+  hasFreshZeroReports,
+  normalizeReportRecord,
+  readSummaryReportStatus,
+  reportTypeFromTags,
+} from "@/lib/notes/reports";
 
 const EVENT_ID = "a".repeat(64);
 const REPORTER = "b".repeat(64);
@@ -41,5 +46,31 @@ describe("normalizeReportRecord", () => {
         tags: [["e", EVENT_ID, "malware"]],
       })?.report_type
     ).toBe("malware");
+  });
+});
+
+describe("summary report freshness", () => {
+  const now = Date.parse("2026-01-03T10:00:00Z");
+  const checked = (age: number) => new Date(now - age).toISOString();
+  it("skips only a fresh, complete, explicitly zero count", () => {
+    expect(
+      hasFreshZeroReports({ report_status: { count: 0, checked_at: checked(59999) } }, now)
+    ).toBe(true);
+    for (const summary of [
+      undefined,
+      {},
+      { partial: true, report_status: { count: 0, checked_at: checked(0) } },
+      ...[
+        {},
+        { count: 0 },
+        { count: "0", checked_at: checked(0) },
+        { count: 1, checked_at: checked(0) },
+        { count: 0, checked_at: "invalid" },
+        { count: 0, checked_at: checked(60000) },
+        { count: 0, checked_at: checked(-1000) },
+      ].map((value) => ({ report_status: readSummaryReportStatus(value) })),
+    ]) {
+      expect(hasFreshZeroReports(summary, now)).toBe(false);
+    }
   });
 });

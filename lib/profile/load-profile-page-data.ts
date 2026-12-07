@@ -47,7 +47,7 @@ import {
   toUrlSearchParams,
 } from "@/lib/search-params/pagination";
 import { getLivePresentation } from "@/lib/notes/live-activity";
-import { resolveContentReferences } from "@/lib/notes/resolve-content-refs";
+import { isReusableEvent, resolveContentReferences } from "@/lib/notes/resolve-content-refs";
 import { resolveReplyParent } from "@/lib/notes/thread-tree";
 import type { EventRecord, PinItem, Profile } from "@/lib/types/api";
 
@@ -56,6 +56,7 @@ export const getProfileSummaryCached = cache(async (pubkeyOrNpub: string) =>
     includeRecentNotes: false,
     includeRisingProfiles: false,
     includeDisplay: true,
+    includeReportCount: true,
   })
 );
 
@@ -426,19 +427,21 @@ export async function loadProfileActivityData(
     activeNextCursor
   );
 
-  const targetEventIds = [...reactions, ...zaps].flatMap((entry) => {
-    const ids: string[] = [];
-    if (typeof entry.target_event_id === "string" && entry.target_event_id.length > 0) {
-      ids.push(entry.target_event_id);
-    }
+  const embeddedTargets: Record<string, EventRecord> = {};
+  const targetIds = new Set<string>();
+  for (const entry of [...reactions, ...zaps]) {
     const embedded = entry.target_event ?? entry.target_note;
-    if (embedded && typeof embedded.id === "string" && embedded.id.length > 0) {
-      ids.push(embedded.id);
+    if (embedded?.id) {
+      const id = embedded.id.toLowerCase();
+      targetIds.add(id);
+      if (isReusableEvent(embedded)) embeddedTargets[id] = embedded;
     }
-    return ids;
-  });
-  const targetNotesById =
-    targetEventIds.length > 0 ? await fetchEventsById(targetEventIds, "shortTtl") : {};
+    if (entry.target_event_id) targetIds.add(entry.target_event_id.toLowerCase());
+  }
+  const missingIds = [...targetIds].filter((id) => !embeddedTargets[id]);
+  const targetNotesById = missingIds.length
+    ? { ...embeddedTargets, ...(await fetchEventsById(missingIds, "shortTtl")) }
+    : embeddedTargets;
   const targetNoteAuthorsByPubkey =
     Object.keys(targetNotesById).length > 0
       ? await fetchProfilesByPubkey(

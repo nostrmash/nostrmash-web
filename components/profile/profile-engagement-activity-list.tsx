@@ -16,7 +16,7 @@ function resolveTargetNote(
 ): EventRecord | null {
   const embedded = entry.target_event ?? entry.target_note;
   if (embedded && typeof embedded.id === "string" && embedded.id.length > 0) {
-    return embedded;
+    return targetNotesById[embedded.id.toLowerCase()] ?? embedded;
   }
   const targetEventId = entry.target_event_id;
   if (typeof targetEventId !== "string" || targetEventId.length === 0) return null;

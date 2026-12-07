@@ -578,6 +578,8 @@ export interface paths {
     get: {
       parameters: {
         query?: {
+          /** @description Include an optional report_status with an exact NIP-56 target count and RFC 3339 checked_at time. A missing status means the reports endpoint must be consulted. */
+          include_report_count?: boolean;
           include_activity?: boolean;
         };
         header?: never;
@@ -6243,6 +6245,8 @@ export interface paths {
     get: {
       parameters: {
         query?: {
+          /** @description Include an optional report_status with an exact NIP-56 target count and RFC 3339 checked_at time. A missing status means the reports endpoint must be consulted. */
+          include_report_count?: boolean;
           /** @description Set to false to skip the global ranking and omit related_discovery.rising_profiles. Related profiles are still returned. */
           include_rising_profiles?: boolean;
           /** @description Include compact status, badges, identity, and engagement fields for the profile page. Missing sections can be read from their individual endpoints. */
