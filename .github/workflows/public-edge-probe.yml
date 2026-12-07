@@ -1,0 +1,74 @@
+name: Public edge probe
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        required: true
+      primary_runner:
+        type: string
+        default: ubuntu-latest
+    secrets:
+      PROD_VALIDATE_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  primary:
+    name: Primary public checks
+    runs-on: ${{ inputs.primary_runner }}
+    timeout-minutes: 10
+    outputs:
+      report: ${{ steps.probe.outputs.report }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: probe
+        env:
+          PROD_VALIDATE_TOKEN: ${{ secrets.PROD_VALIDATE_TOKEN }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          case "$MODE" in
+            full) flag=--require-relay-manager-v2 ;;
+            relay) flag=--relay-flow-only ;;
+            *) exit 1 ;;
+          esac
+          node scripts/prod-validate.mjs https://nostrmash.com "$flag" --corroborate
+
+  confirm:
+    name: Independent public-edge confirmation
+    needs: primary
+    if: needs.primary.outputs.report != ''
+    runs-on: ${{ vars.PUBLIC_EDGE_CONFIRM_RUNNER || 'macos-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Repeat the challenged checks
+        env:
+          PRIMARY_EDGE_REPORT: ${{ needs.primary.outputs.report }}
+          PROD_VALIDATE_TOKEN: ${{ secrets.PROD_VALIDATE_TOKEN }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          flag=--require-relay-manager-v2
+          if [ "$MODE" = relay ]; then flag=--relay-flow-only; fi
+          status=0
+          node scripts/prod-validate.mjs https://nostrmash.com "$flag" || status=$?
+          case "$status" in
+            0) echo 'Affected checks passed from a second public network.' >> "$GITHUB_STEP_SUMMARY" ;;
+            1) echo 'An application check failed. Inspect the response and Ray ID.' >> "$GITHUB_STEP_SUMMARY" ;;
+            2) echo 'Cloudflare challenged the same check from both networks.' >> "$GITHUB_STEP_SUMMARY" ;;
+            3) echo 'Monitoring coverage is inconclusive. Check runner egress and network lookup availability.' >> "$GITHUB_STEP_SUMMARY" ;;
+          esac
+          exit "$status"
