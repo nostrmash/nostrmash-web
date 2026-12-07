@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
+    inputs:
+      full:
+        description: Check all public surfaces
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,18 +19,9 @@ concurrency:
 
 jobs:
   relay-flow:
-    runs-on: ${{ vars.RELAY_MANAGER_PROBE_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - name: Check account lookup, recommendations, exact review, and verification
-        env:
-          PROD_VALIDATE_TOKEN: ${{ secrets.PROD_VALIDATE_TOKEN }}
-        run: |
-          set -o pipefail
-          node scripts/prod-validate.mjs https://nostrmash.com --relay-flow-only 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+    uses: ./.github/workflows/public-edge-probe.yml
+    with:
+      mode: ${{ inputs.full && 'full' || 'relay' }}
+      primary_runner: ${{ vars.RELAY_MANAGER_PROBE_RUNNER || 'ubuntu-latest' }}
+    secrets:
+      PROD_VALIDATE_TOKEN: ${{ secrets.PROD_VALIDATE_TOKEN }}
