@@ -7,6 +7,8 @@
  * Include the edge and upstream correlation IDs when reporting failures.
  */
 import { createHash } from "node:crypto";
+import { appendFileSync } from "node:fs";
+import { independentNetworks, probeNetwork } from "./probe-network.mjs";
 
 const args = process.argv.slice(2);
 const relayPostsOnly = args.includes("--relay-posts-only");
@@ -23,6 +25,10 @@ const VALIDATE_TOKEN = process.env.PROD_VALIDATE_TOKEN ?? "";
 const MAX_ATTEMPTS = relayFlowOnly ? 1 : 5;
 const RETRYABLE = new Set([429, 502, 503, 504]);
 
+const primary = process.env.PRIMARY_EDGE_REPORT
+  ? JSON.parse(process.env.PRIMARY_EDGE_REPORT)
+  : null;
+const checked = new Set();
 const failures = [];
 const challenges = [];
 
@@ -76,6 +82,8 @@ async function fetchWithRetry(url, init = {}) {
 }
 
 async function check(name, fn) {
+  if (primary && !primary.challenges.includes(name)) return;
+  checked.add(name);
   const started = performance.now();
   const elapsed = () => `${Math.round(performance.now() - started)}ms`;
   try {
@@ -304,17 +312,48 @@ await checkSite("CSP nonce on home", async () => {
   }
 });
 
-if (challenges.length > 0) {
+if (failures.length) {
   console.error(
-    `\n${challenges.length} public-edge check(s) challenged. The application response was unavailable for those checks. Correlate the Ray IDs with Cloudflare Security Events.`
+    `\nApplication checks failed: ${failures.length}. See the individual FAIL results above.`
   );
-}
-if (failures.length > 0 || challenges.length > 0) {
-  if (failures.length > 0)
-    console.error(`\n${failures.length} other prod-validate check(s) failed against ${baseUrl}`);
-  process.exit(failures.length > 0 ? 1 : 2);
+  process.exit(1);
 }
 
-console.log(
-  `\nAll ${relayPostsOnly ? "Relay Manager POST" : "prod-validate"} checks passed against ${baseUrl}`
-);
+if (primary || (challenges.length && args.includes("--corroborate"))) {
+  const network = await probeNetwork(baseUrl).catch((error) => {
+    console.warn(`Could not identify the probe network: ${error.message}`);
+    return null;
+  });
+  if (primary) {
+    if (
+      !independentNetworks(primary.network, network) ||
+      !primary.challenges.length ||
+      !primary.challenges.every((name) => checked.has(name))
+    ) {
+      console.error("MONITOR INCONCLUSIVE: could not independently check every affected route.");
+      process.exit(3);
+    }
+    console.log(`Public networks: ${primary.network.prefix} and ${network.prefix}`);
+    if (challenges.length) {
+      console.error(`CONFIRMED PUBLIC-EDGE CHALLENGE on both networks: ${challenges.join(", ")}`);
+      process.exit(2);
+    }
+    console.log(
+      `Single-network edge challenge. All ${checked.size} affected checks passed independently.`
+    );
+  } else {
+    if (!process.env.GITHUB_OUTPUT) throw new Error("--corroborate requires GitHub step outputs");
+    const report = JSON.stringify({ network, challenges });
+    appendFileSync(process.env.GITHUB_OUTPUT, `report=${report}\n`);
+    console.warn(
+      `::warning::Cloudflare challenged ${challenges.length} public checks. Requesting independent confirmation.`
+    );
+  }
+} else if (challenges.length) {
+  console.error(
+    `\n${challenges.length} public-edge check(s) challenged. See Cloudflare Ray IDs above.`
+  );
+  process.exit(2);
+} else {
+  console.log(`\nAll prod-validate checks passed against ${baseUrl}`);
+}
