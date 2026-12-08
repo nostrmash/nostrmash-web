@@ -33,7 +33,7 @@ function normalizeQuery(raw: string): string {
     .trim();
 }
 
-export function useSearchSuggest(query: string, debounceMs = 220) {
+export function useSearchSuggest(query: string, debounceMs = 220, enabled = true) {
   const [result, setResult] = useState<SuggestResult>(EMPTY);
   const [loading, setLoading] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -41,6 +41,7 @@ export function useSearchSuggest(query: string, debounceMs = 220) {
 
   const normalizedQuery = useMemo(() => normalizeQuery(query), [query]);
   const tooShort = normalizedQuery.length < 2;
+  const active = enabled && !tooShort;
 
   const clear = useCallback(() => {
     setResult(EMPTY);
@@ -51,7 +52,7 @@ export function useSearchSuggest(query: string, debounceMs = 220) {
     if (timerRef.current) clearTimeout(timerRef.current);
     abortRef.current?.abort();
 
-    if (tooShort) return;
+    if (!active) return;
 
     timerRef.current = setTimeout(() => {
       const controller = new AbortController();
@@ -86,10 +87,10 @@ export function useSearchSuggest(query: string, debounceMs = 220) {
       if (timerRef.current) clearTimeout(timerRef.current);
       abortRef.current?.abort();
     };
-  }, [normalizedQuery, debounceMs, tooShort]);
+  }, [active, normalizedQuery, debounceMs]);
 
-  const effective = tooShort ? EMPTY : result;
+  const effective = active ? result : EMPTY;
   const hasResults = effective.profiles.length > 0 || effective.hashtags.length > 0;
 
-  return { ...effective, loading: tooShort ? false : loading, hasResults, clear };
+  return { ...effective, loading: active && loading, hasResults, clear };
 }

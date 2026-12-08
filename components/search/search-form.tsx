@@ -151,7 +151,7 @@ export function SearchForm({
     hashtags: suggestedHashtags,
     loading: suggestLoading,
     clear: clearSuggest,
-  } = useSearchSuggest(query);
+  } = useSearchSuggest(query, 220, open);
   const profiles = useMemo(() => dedupeSuggestProfiles(suggestedProfiles), [suggestedProfiles]);
   const hashtags = useMemo(() => filterSuggestHashtags(suggestedHashtags), [suggestedHashtags]);
   const actions = useMemo(() => stableSearchActions(query, hashtags), [query, hashtags]);

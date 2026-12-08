@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const push = vi.fn();
 const pathname = vi.hoisted(() => ({ current: "/" }));
@@ -20,6 +20,17 @@ import { SearchForm } from "@/components/search/search-form";
 describe("SearchForm", () => {
   beforeEach(() => {
     push.mockClear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ profiles: [], hashtags: [] }),
+      })
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("clears the header search after submitting", () => {
@@ -46,6 +57,21 @@ describe("SearchForm", () => {
     rerender(<SearchForm variant="global" />);
 
     expect(input).toHaveValue("");
+  });
+
+  it("requests suggestions after the field opens, not when a results page renders", async () => {
+    pathname.current = "/search";
+    render(<SearchForm initialQuery="bitcoin" />);
+    await new Promise((resolve) => setTimeout(resolve, 280));
+    expect(fetch).not.toHaveBeenCalled();
+
+    fireEvent.focus(screen.getByRole("combobox"));
+    await new Promise((resolve) => setTimeout(resolve, 280));
+
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/search/suggest?q=bitcoin&limit=8",
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
   });
 
   it("keeps the query on the results-page search form", () => {

@@ -61,7 +61,7 @@
       // Unique per Cloudflare account; integer encoded as string.
       "namespace_id": "1001",
       "simple": {
-        "limit": 60,
+        "limit": 120,
         "period": 60,
       },
     },
@@ -99,7 +99,7 @@
         "name": "SUGGEST_RATE_LIMITER",
         "namespace_id": "1002",
         "simple": {
-          "limit": 60,
+          "limit": 120,
           "period": 60,
         },
       },
