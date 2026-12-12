@@ -47,7 +47,7 @@ NostrMash maintains several standalone Nostr developer utilities. They can be us
 | `/stats`                           | Network and content stats             |
 | `/methodology`                     | How to interpret the index            |
 | `/about`                           | About NostrMash                       |
-| `/developers`                      | Developer introduction                |
+| `/developers`                      | Public API and Open Ranking           |
 | `/me`                              | Your view                             |
 | `/day/[date]`                      | Notes for one day                     |
 | `/badges/[address]`                | Badge detail                          |

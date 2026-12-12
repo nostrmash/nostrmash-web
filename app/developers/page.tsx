@@ -4,10 +4,14 @@ import { PageHero } from "@/components/explorer/page-hero";
 
 export const metadata: Metadata = {
   title: "Developers",
-  description: "The public NostrMash read API.",
+  description: "The public NostrMash read API and Open Ranking provider.",
 };
 
 const BASE = "https://api.nostrmash.com";
+const OPEN_RANKING_CAPABILITIES = `${BASE}/.well-known/open-ranking.json`;
+const OPEN_RANKING_EXAMPLE = `curl -fsS '${BASE}/rank/pubkeys' \
+  -H 'Content-Type: application/json' \
+  --data '{"pubkeys":["32e1827635450ebb3c5a7d12c1f8e7b2b514439ac10a67eef3d9fd9c5c68e245"]}'`;
 
 const EXAMPLES = [
   {
@@ -64,6 +68,49 @@ export default function DevelopersPage() {
           ))}
         </ul>
       </div>
+      <section
+        id="open-ranking"
+        aria-labelledby="open-ranking-heading"
+        className="text-ink-soft max-w-[46rem] space-y-4 text-base leading-7"
+      >
+        <h2 id="open-ranking-heading" className="text-ink text-xl font-semibold">
+          Open Ranking
+        </h2>
+        <p>
+          Use <code className="text-ink">{BASE}</code> as the provider URL. The{" "}
+          <a className="text-ink underline underline-offset-4" href={OPEN_RANKING_CAPABILITIES}>
+            capability document
+          </a>{" "}
+          lists the supported endpoints and the default algorithm, <code>nostrmash-trust-v1</code>.
+        </p>
+        <ul className="space-y-2">
+          <li>
+            <code className="text-ink">POST /stats/pubkey</code> returns a score for one account in
+            the trust index.
+          </li>
+          <li>
+            <code className="text-ink">POST /rank/pubkeys</code> sorts up to 1,000 accounts by
+            score. Unknown accounts receive zero in batch results.
+          </li>
+        </ul>
+        <p>
+          Send public keys as 64 lowercase hex characters. Higher scores indicate stronger standing
+          in the NostrMash trust graph.
+        </p>
+        <pre className="text-ink-muted overflow-x-auto text-xs leading-6">
+          <code>{OPEN_RANKING_EXAMPLE}</code>
+        </pre>
+        <p>
+          Follow <code>Retry-After</code> on HTTP 202, 429, and 503 responses. See the{" "}
+          <a
+            className="text-ink underline underline-offset-4"
+            href="https://github.com/nostrmash/nostrmash/blob/main/docs/api.md#open-ranking-provider"
+          >
+            provider contract
+          </a>{" "}
+          for request and response details.
+        </p>
+      </section>
     </article>
   );
 }
