@@ -39,6 +39,7 @@ const worker = {
       report,
       cache: documentCache(),
       cacheVersion: env.CF_VERSION_METADATA?.id,
+      admitEntityDocumentsOnRepeat: true,
       origin: (originRequest) => nextWorker.fetch(originRequest, env, ctx),
       waitUntil: (promise) => {
         ctx.waitUntil(promise);

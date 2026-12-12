@@ -261,7 +261,12 @@ describe("respondWithPublicEdgeCache", () => {
   async function render(
     request: Request,
     origin: (request: Request) => Promise<Response>,
-    options?: { maxCacheBytes?: number; cache?: DocumentCache | null; cacheVersion?: string }
+    options?: {
+      maxCacheBytes?: number;
+      cache?: DocumentCache | null;
+      cacheVersion?: string;
+      admitEntityDocumentsOnRepeat?: boolean;
+    }
   ) {
     const pending: Promise<unknown>[] = [];
     const bucket = options?.cache === undefined ? createCache() : null;
@@ -274,6 +279,7 @@ describe("respondWithPublicEdgeCache", () => {
       },
       maxCacheBytes: options?.maxCacheBytes,
       cacheVersion: options?.cacheVersion,
+      admitEntityDocumentsOnRepeat: options?.admitEntityDocumentsOnRepeat,
     });
     const settled = await settle(result, pending);
     return { ...settled, bucket };
@@ -298,6 +304,47 @@ describe("respondWithPublicEdgeCache", () => {
     expect(second.body).toBe("home");
     expect(first.response?.headers.get("Cache-Control")).toBe(PUBLIC_EDGE_CACHE_CONTROL);
     expect(second.response?.headers.get("Cache-Control")).toBe(PUBLIC_EDGE_CACHE_CONTROL);
+  });
+
+  it.each(["notes", "profiles"])("stores full %s HTML on a repeat visit only", async (route) => {
+    const bucket = createCache();
+    const options = { cache: bucket.cache, admitEntityDocumentsOnRepeat: true, cacheVersion: "a" };
+    const request = new Request(`https://nostrmash.com/${route}/abc?__nm_cache_entry=repeat-visit`);
+    const origin = vi.fn(async () => new Response(`render ${origin.mock.calls.length}`));
+
+    const first = await render(request, origin, options);
+    expect(first.body).toBe("render 1");
+    expect(first.response?.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(bucket.controls).toEqual(["public, max-age=600"]);
+    expect(await bucket.cache.match(documentCacheRequest(request, "a"))).toBeUndefined();
+
+    const second = await render(request, origin, options);
+    const third = await render(request, origin, options);
+    expect(second.body).toBe("render 2");
+    expect(third.body).toBe("render 2");
+    expect(origin).toHaveBeenCalledTimes(2);
+    expect(bucket.controls).toEqual(["public, max-age=600", ENTITY_EDGE_CACHE_CONTROL]);
+
+    const newBuild = await render(request, origin, { ...options, cacheVersion: "b" });
+    expect(newBuild.body).toBe("render 3");
+    expect(await bucket.cache.match(documentCacheRequest(request, "b"))).toBeUndefined();
+  });
+
+  it("does not mark a partial first visit as eligible for caching", async () => {
+    const bucket = createCache();
+    const request = new Request("https://nostrmash.com/notes/abc");
+    const options = { cache: bucket.cache, admitEntityDocumentsOnRepeat: true };
+    await render(
+      request,
+      async (req) => {
+        markSectionError(req.headers.get(SECTION_ERROR_REQUEST_HEADER) ?? "");
+        return new Response("partial");
+      },
+      options
+    );
+    expect(bucket.size()).toBe(0);
+    await render(request, async () => new Response("clean"), options);
+    expect(bucket.controls).toEqual(["public, max-age=600"]);
   });
 
   it.each([

@@ -48,6 +48,7 @@ const ENTITY_PREFIXES = ["/notes/", "/profiles/", "/hashtags/", "/domains/", "/r
 
 type CacheOutcome =
   | "hit"
+  | "miss_first_visit"
   | "miss_stored"
   | "miss_partial"
   | "miss_oversize"
@@ -137,6 +138,9 @@ const VARY_DROPPED = new Set(["next-router-state-tree", "next-router-segment-pre
 const DEFAULT_MAX_CACHE_BYTES = 2_000_000;
 
 const ROUTER_HEADERS_STRIPPED = ["next-router-state-tree", "next-router-segment-prefetch"];
+const ENTITY_DOCUMENT_PATH = /^\/(?:profiles|notes)\/[^/]+\/?$/;
+const CACHE_ENTRY_PARAM = "__nm_cache_entry";
+const REPEAT_VISIT_TTL_SECONDS = 600;
 
 export type DocumentCache = {
   match(request: Request): Promise<Response | undefined>;
@@ -148,7 +152,7 @@ export function isNoteOrProfileFlight(request: Request, pathname: string): boole
   return (
     request.method === "GET" &&
     request.headers.get("rsc") === "1" &&
-    /^\/(?:notes|profiles)\/[^/]+\/?$/.test(pathname)
+    ENTITY_DOCUMENT_PATH.test(pathname)
   );
 }
 
@@ -289,7 +293,11 @@ export function applyPublicEdgeCache(url: URL, response: Response): Response {
 }
 
 /** Cache key for one document variant. The state tree is intentionally absent. */
-export function documentCacheRequest(request: Request, cacheVersion?: string): Request {
+export function documentCacheRequest(
+  request: Request,
+  cacheVersion?: string,
+  entry: "document" | "repeat-visit" = "document"
+): Request {
   const url = new URL(request.url);
   url.hash = "";
   // These documents contain build-specific pagination actions and router
@@ -310,6 +318,10 @@ export function documentCacheRequest(request: Request, cacheVersion?: string): R
     readCookie(request.headers.get("cookie"), DISCOVERY_30D_HIDDEN_COOKIE) === "1"
   ) {
     url.searchParams.set("__nm_no30d", "1");
+  }
+  if (ENTITY_DOCUMENT_PATH.test(url.pathname)) {
+    // Keep the marker and body keys separate while retaining the incoming query.
+    url.searchParams.append(CACHE_ENTRY_PARAM, entry);
   }
   return new Request(url.toString(), { method: "GET" });
 }
@@ -385,6 +397,7 @@ export async function respondWithPublicEdgeCache(input: {
   report?: ReportOutcome;
   maxCacheBytes?: number;
   cacheVersion?: string;
+  admitEntityDocumentsOnRepeat?: boolean;
 }): Promise<Response | null> {
   const { request, cache, origin, waitUntil, cacheVersion, report } = input;
   if (request.method !== "GET") return null;
@@ -401,6 +414,7 @@ export async function respondWithPublicEdgeCache(input: {
   }
 
   const key = documentCacheRequest(request, cacheVersion);
+  let firstVisitKey: Request | undefined;
   if (cache) {
     try {
       const hit = await cache.match(key);
@@ -410,6 +424,18 @@ export async function respondWithPublicEdgeCache(input: {
       }
     } catch {
       // The page still renders. A cache read is not required to answer.
+    }
+    if (
+      input.admitEntityDocumentsOnRepeat &&
+      ENTITY_DOCUMENT_PATH.test(url.pathname) &&
+      request.headers.get("rsc") !== "1"
+    ) {
+      const markerKey = documentCacheRequest(request, cacheVersion, "repeat-visit");
+      try {
+        if (!(await cache.match(markerKey))) firstVisitKey = markerKey;
+      } catch {
+        // A marker lookup failure falls back to the normal document cache.
+      }
     }
   }
 
@@ -432,12 +458,10 @@ export async function respondWithPublicEdgeCache(input: {
 
   const prepared = applyPublicEdgeCache(url, originResponse);
   if (!cache || !isStoredDocument(prepared)) {
+    const failed = takeSectionError(requestId);
     if (!cache) report?.("unavailable");
     else if (originResponse.headers.get(SECTION_ERROR_RESPONSE_HEADER) === "1") {
-      report?.(
-        "miss_partial",
-        takeSectionError(requestId) ?? { section: "response_header", category: "unknown" }
-      );
+      report?.("miss_partial", failed ?? { section: "response_header", category: "unknown" });
     } else report?.("miss_uncacheable");
     return prepared;
   }
@@ -447,20 +471,42 @@ export async function respondWithPublicEdgeCache(input: {
   const clientHeaders = new Headers(prepared.headers);
   if (entity) clientHeaders.set("Cache-Control", LIVE_ENTITY_CACHE_CONTROL);
 
-  const remember = (bytes: ArrayBuffer | null) =>
-    storeIfClean(
-      cache,
-      key,
-      prepared.headers,
-      prepared.statusText,
-      bytes,
-      requestId,
-      entity,
-      report
-    );
+  const remember = async (size: number, chunks: Uint8Array[] | null) => {
+    const failed = takeSectionError(requestId);
+    if (entity && failed) {
+      report?.("miss_partial", failed);
+      return;
+    }
+    if (size > maxCacheBytes) {
+      report?.("miss_oversize");
+      return;
+    }
+    if (firstVisitKey) {
+      // Separate keys keep a slow first render from overwriting a cached document.
+      await cache.put(
+        firstVisitKey,
+        new Response(null, {
+          status: 204,
+          headers: { "Cache-Control": `public, max-age=${REPEAT_VISIT_TTL_SECONDS}` },
+        })
+      );
+      report?.("miss_first_visit");
+      return;
+    }
+    const bytes = new ArrayBuffer(size);
+    const target = new Uint8Array(bytes);
+    let offset = 0;
+    for (const chunk of chunks ?? []) {
+      target.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    await storeDocument(cache, key, prepared.headers, prepared.statusText, bytes);
+    report?.stage?.("cache_written");
+    report?.("miss_stored");
+  };
 
   if (!prepared.body) {
-    waitUntil(remember(new ArrayBuffer(0)).catch(() => report?.("error")));
+    waitUntil(remember(0, null).catch(() => report?.("error")));
     return new Response(null, {
       status: prepared.status,
       statusText: prepared.statusText,
@@ -471,7 +517,7 @@ export async function respondWithPublicEdgeCache(input: {
   // Pull from the origin only while a reader wants data. A disconnected
   // reader must never keep the render alive via a background cache write.
   const reader = prepared.body.getReader();
-  let chunks: Uint8Array[] | null = [];
+  let chunks: Uint8Array[] | null = firstVisitKey ? null : [];
   let total = 0;
   let finished = false;
   const signal = request.signal;
@@ -515,18 +561,8 @@ export async function respondWithPublicEdgeCache(input: {
           controller.close();
           report?.stage?.("body_complete");
           // Only a completed response is eligible for background work.
-          let bytes: ArrayBuffer | null = null;
-          if (chunks) {
-            bytes = new ArrayBuffer(total);
-            const target = new Uint8Array(bytes);
-            let offset = 0;
-            for (const chunk of chunks) {
-              target.set(chunk, offset);
-              offset += chunk.byteLength;
-            }
-          }
+          waitUntil(remember(total, chunks).catch(() => report?.("error")));
           chunks = null;
-          waitUntil(remember(bytes).catch(() => report?.("error")));
         } catch (error) {
           if (finished) return;
           finish();
@@ -546,25 +582,4 @@ export async function respondWithPublicEdgeCache(input: {
     statusText: prepared.statusText,
     headers: clientHeaders,
   });
-}
-
-async function storeIfClean(
-  cache: DocumentCache,
-  key: Request,
-  headers: Headers,
-  statusText: string,
-  bytes: ArrayBuffer | null,
-  requestId: string,
-  entity: boolean,
-  report?: ReportOutcome
-): Promise<void> {
-  const failed = takeSectionError(requestId);
-  if (!bytes || (entity && failed)) {
-    if (entity && failed) report?.("miss_partial", failed);
-    else report?.("miss_oversize");
-    return;
-  }
-  await storeDocument(cache, key, headers, statusText, bytes);
-  report?.stage?.("cache_written");
-  report?.("miss_stored");
 }
