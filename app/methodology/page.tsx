@@ -159,6 +159,13 @@ export default function MethodologyPage() {
         subtitle="Each list asks one question. Most use the last 24 hours, the last 7 days, or the last 30 days. The sentence beside each name is the order. Any other number on the row is context, and a larger context number does not mean a higher rank."
       />
 
+      <Link
+        href="/methodology/analytics"
+        className="text-accent-ink inline-flex min-h-11 items-center text-sm font-medium"
+      >
+        How engagement is counted
+      </Link>
+
       <section aria-labelledby="ranking-orders">
         <h2 id="ranking-orders" className="nm-title text-ink">
           What decides the order

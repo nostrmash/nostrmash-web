@@ -66,6 +66,7 @@ export function isLkgCacheClass(cacheClass: CacheClass): boolean {
  * `lib/api/endpoints/shared.ts`.
  */
 const BOUNDED_CACHE_PATHS = new Set<string>([
+  "/api/v1/analytics/metrics",
   "/api/v1/discovery/home",
   "/api/v1/discovery/notes/trending",
   "/api/v1/discovery/notes/bookmarked",

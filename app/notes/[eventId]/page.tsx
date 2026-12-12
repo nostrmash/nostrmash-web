@@ -421,6 +421,12 @@ export default async function NotePage({
                     priorityMedia
                     repostsControl={repostsControl}
                   />
+                  <Link
+                    href="/methodology/analytics"
+                    className="text-accent-ink inline-flex min-h-11 items-center text-sm"
+                  >
+                    How engagement is counted
+                  </Link>
                   {!rateLimited && (
                     <Suspense fallback={null}>
                       <EventSurfaces event={focalWithEngagement} />
