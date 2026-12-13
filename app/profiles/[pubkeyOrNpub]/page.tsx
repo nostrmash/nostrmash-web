@@ -49,6 +49,7 @@ import {
   loadProfileFocalData,
 } from "@/lib/profile/load-profile-page-data";
 import { isValidPubkeyOrNpubParam, resolvePubkeyParam } from "@/lib/routing/params";
+import { readSearchParam, toUrlSearchParams } from "@/lib/search-params/pagination";
 import { absoluteUrl, buildEntityMetadata } from "@/lib/seo/metadata";
 import { getRequestNowMs } from "@/lib/time/request-now";
 import type { Profile, ProfileStats } from "@/lib/types/api";
@@ -367,6 +368,10 @@ export default async function ProfilePage({
     // Before any Suspense boundary, so the response is a real 404.
     notFound();
   }
+
+  const showInsights = readSearchParam(resolvedSearchParams, "insights") === "1";
+  const insightsQuery = toUrlSearchParams(resolvedSearchParams);
+  insightsQuery.set("insights", "1");
 
   const hero = isRecord(summaryRecord?.hero) ? summaryRecord.hero : null;
   const heroMetadata = isRecord(hero?.metadata) ? hero.metadata : null;
@@ -720,9 +725,22 @@ export default async function ProfilePage({
           initial={summary?.display?.engagement}
         />
       </Suspense>
-      <Suspense fallback={null}>
-        <ProfileInsights pubkey={pubkeyHex ?? lookupKey} />
-      </Suspense>
+      {profile && (
+        <div id="author-insights" className="scroll-mt-24">
+          {showInsights ? (
+            <Suspense fallback={<Skeleton className="h-20 w-full rounded-xl" />}>
+              <ProfileInsights pubkey={pubkeyHex ?? lookupKey} showEmpty />
+            </Suspense>
+          ) : (
+            <Link
+              href={`${profileRoute}?${insightsQuery}#author-insights`}
+              className="text-link text-sm hover:underline"
+            >
+              View posting patterns and topics
+            </Link>
+          )}
+        </div>
+      )}
 
       <JsonLd
         data={{

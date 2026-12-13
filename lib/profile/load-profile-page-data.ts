@@ -1,5 +1,6 @@
 import { cache } from "react";
 
+import { resolvePubkeyParam } from "@/lib/routing/params";
 import { isRecord } from "@/lib/api/normalize/helpers";
 import {
   getAuthorEvents,
@@ -51,7 +52,7 @@ import { isReusableEvent, resolveContentReferences } from "@/lib/notes/resolve-c
 import { resolveReplyParent } from "@/lib/notes/thread-tree";
 import type { EventRecord, PinItem, Profile } from "@/lib/types/api";
 
-export const getProfileSummaryCached = cache(async (pubkeyOrNpub: string) =>
+const getProfileSummaryByKey = cache(async (pubkeyOrNpub: string) =>
   getProfileSummary(pubkeyOrNpub, "shortTtl", {
     includeRecentNotes: false,
     includeRisingProfiles: false,
@@ -59,6 +60,10 @@ export const getProfileSummaryCached = cache(async (pubkeyOrNpub: string) =>
     includeReportCount: true,
   })
 );
+
+export function getProfileSummaryCached(pubkeyOrNpub: string) {
+  return getProfileSummaryByKey(resolvePubkeyParam(pubkeyOrNpub) ?? pubkeyOrNpub);
+}
 
 function hasIdentityMetadata(profile: Profile | null | undefined): boolean {
   if (!profile) return false;
@@ -178,7 +183,8 @@ export async function loadProfileFocalData(pubkeyOrNpub: string) {
 
   const summaryRecord = isRecord(summary) ? summary : null;
   const summaryProfile = summary ? (summary.profile ?? (summary as unknown as Profile)) : null;
-  const lookupKey = summaryProfile?.pubkey ?? summary?.pubkey ?? pubkeyOrNpub;
+  const lookupKey =
+    summaryProfile?.pubkey ?? summary?.pubkey ?? resolvePubkeyParam(pubkeyOrNpub) ?? pubkeyOrNpub;
   const profileRoute = `/profiles/${encodeURIComponent(pubkeyOrNpub)}`;
 
   const shouldEnrichProfile = !hasIdentityMetadata(summaryProfile);
