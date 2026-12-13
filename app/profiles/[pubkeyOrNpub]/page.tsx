@@ -34,6 +34,7 @@ import {
 } from "@/components/profile/profile-ecosystem-sections";
 import { ProfileInsights } from "@/components/profile/profile-insights";
 import { ProfileReports } from "@/components/profile/profile-reports";
+import { ProfileAudience } from "@/components/profile/profile-audience";
 import { ProfileCover } from "@/components/profile/profile-banner-backdrop";
 import { ProfileHeroSignals } from "@/components/profile/profile-hero-signals";
 import { ProfileBadgesRow, ProfileStatusChip } from "@/components/profile/profile-surfaces";
@@ -381,7 +382,10 @@ export default async function ProfilePage({
   const statsNotice = unavailableProfileStatsLabel(
     summary?.stats?.availability ?? heroStats?.availability
   );
-  const heroCounters = statsNotice ? [] : toCounterRows(heroStats);
+  const versionedAudience = process.env.NOSTRMASH_VERSIONED_AUDIENCE_ENABLED === "true";
+  const heroCounters = statsNotice
+    ? []
+    : toCounterRows(heroStats).filter((row) => !versionedAudience || row.key !== "follower_count");
   const externalHeroActions = normalizeHeroActions(hero?.actions);
   const nowMs = getRequestNowMs();
   const trustSummary = summary?.trust_summary ?? null;
@@ -643,6 +647,11 @@ export default async function ProfilePage({
             />
           </div>
         </div>
+        {versionedAudience ? (
+          <Suspense fallback={<Skeleton className="mt-4 h-10 w-48" />}>
+            <ProfileAudience pubkey={pubkeyHex ?? lookupKey} />
+          </Suspense>
+        ) : null}
         {evidenceLine ? <p className="text-ink-muted mt-3 text-sm">{evidenceLine}</p> : null}
         <Link
           href={relayManagerHref(canonicalNpub)}
