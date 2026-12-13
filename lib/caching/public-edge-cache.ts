@@ -324,30 +324,38 @@ export function publicEdgeCacheHeaders(url: URL, response: Response): Headers | 
  * A failed section is signaled with {@link SECTION_ERROR_RESPONSE_HEADER}
  * or, from a server component, via {@link takeSectionError}.
  */
-export function applyPublicEdgeCache(url: URL, response: Response): Response {
+export function preparePublicEdgeDocument(url: URL, response: Response) {
   const headers = publicEdgeCacheHeaders(url, response);
   if (!headers) {
-    if (!cacheControlFor(url.pathname) || !hasResponseNonce(response)) return response;
+    if (!cacheControlFor(url.pathname) || !hasResponseNonce(response)) {
+      return { response, eligible: false };
+    }
     const privateHeaders = new Headers(response.headers);
     privateHeaders.set("cache-control", LIVE_ENTITY_CACHE_CONTROL);
     privateHeaders.set("cdn-cache-control", "no-store");
     privateHeaders.set("cloudflare-cdn-cache-control", "no-store");
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers: privateHeaders,
-    });
+    return {
+      response: new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: privateHeaders,
+      }),
+      eligible: false,
+    };
   }
 
   const sectionFailed = response.headers.get(SECTION_ERROR_RESPONSE_HEADER) === "1";
   headers.delete(SECTION_ERROR_RESPONSE_HEADER);
   if (sectionFailed) headers.set("Cache-Control", "private, no-store");
 
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
+  return {
+    response: new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    }),
+    eligible: !sectionFailed,
+  };
 }
 
 /** Cache key for one document variant. The state tree is intentionally absent. */
@@ -405,11 +413,6 @@ function renderUntilDisconnect(request: Request, origin: (request: Request) => P
     };
     void render();
   });
-}
-
-function isStoredDocument(response: Response): boolean {
-  const cacheControl = response.headers.get("Cache-Control");
-  return cacheControl === PUBLIC_EDGE_CACHE_CONTROL || cacheControl === ENTITY_EDGE_CACHE_CONTROL;
 }
 
 async function storeDocument(
@@ -497,8 +500,8 @@ export async function respondWithPublicEdgeCache(input: {
     throw error;
   }
 
-  const prepared = applyPublicEdgeCache(url, originResponse);
-  if (!cache || !isStoredDocument(prepared)) {
+  const { response: prepared, eligible } = preparePublicEdgeDocument(url, originResponse);
+  if (!cache || !eligible) {
     const failed = takeSectionError(requestId);
     if (!cache) report?.("unavailable");
     else if (originResponse.headers.get(SECTION_ERROR_RESPONSE_HEADER) === "1") {
