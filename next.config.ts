@@ -30,6 +30,14 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  ...(process.env.NOSTRMASH_STANDALONE === "1"
+    ? {
+        output: "standalone",
+        cacheMaxMemorySize: 16 * 1024 * 1024,
+        experimental: { isrFlushToDisk: false },
+      }
+    : {}),
+  env: { NOSTRMASH_STANDALONE: process.env.NOSTRMASH_STANDALONE === "1" ? "1" : "0" },
   poweredByHeader: false,
   // Browser source maps stay off. Sentry upload deletes the maps it generates.
   productionBrowserSourceMaps: false,

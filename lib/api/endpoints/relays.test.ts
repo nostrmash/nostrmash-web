@@ -9,6 +9,7 @@ vi.mock("next/headers", () => ({
 
 describe("Popular Relays by scope", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     __resetLkgMemoryForTests();
   });
@@ -34,6 +35,7 @@ describe("Popular Relays by scope", () => {
     await expect(earlier).resolves.toMatchObject({ scope: "public" });
 
     offline = true;
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
     await expect(getPopularRelays("shortTtl", { limit: 100, scope: "dm_inbox" })).resolves.toEqual(
       selected
     );

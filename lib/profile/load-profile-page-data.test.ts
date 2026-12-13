@@ -166,6 +166,22 @@ describe("loadProfilePageData", () => {
     });
   });
 
+  it("only requests cursors for the rendered tab in a focused profile", async () => {
+    const key = "b".repeat(64);
+    await loadProfileActivityData(
+      {
+        lookupKey: key,
+        profile: { pubkey: key },
+        profileRoute: "/profiles/" + key,
+        summaryRecord: {},
+      },
+      { tab: "notes", replies_cursor: "other", reactions_cursor: "other" },
+      { focused: true }
+    );
+    expect(mocked.getAuthorReplies).not.toHaveBeenCalled();
+    expect(mocked.getAuthorReactions).not.toHaveBeenCalled();
+  });
+
   it.each([undefined, "older"])(
     "keeps an empty successful notes feed empty at cursor %s",
     async (cursor) => {

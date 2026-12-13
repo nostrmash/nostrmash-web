@@ -6,11 +6,14 @@ import nextWorker, {
 } from "../.open-next/worker.js";
 
 import {
-  applyPublicEdgeCache,
+  cacheControlFor,
+  RecentEntityVisits,
   isNoteOrProfileFlight,
   sampleDocumentCache,
   respondWithPublicEdgeCache,
 } from "../lib/caching/public-edge-cache";
+import { createResponseCache } from "../lib/caching/memory-response-cache";
+import { admitsDocument, admitsMemorySearch } from "../lib/caching/document-admission";
 import { videoFrameCacheResponse } from "../lib/caching/video-frame-cache";
 
 export { BucketCachePurge, DOQueueHandler, DOShardedTagCache };
@@ -22,6 +25,8 @@ function documentCache(): Cache | null {
   return store?.default ?? null;
 }
 
+const recentVisits = new RecentEntityVisits();
+const hotSearchCache = createResponseCache(16, 2 * 1024 * 1024, () => 30);
 const worker = {
   async fetch(request: Request, env: WorkerEnv, ctx: Parameters<typeof nextWorker.fetch>[2]) {
     const url = new URL(request.url);
@@ -34,24 +39,41 @@ const worker = {
       return nextWorker.fetch(request, env, ctx);
     }
 
+    const memorySearch = admitsMemorySearch(request, url);
+    if (cacheControlFor(url.pathname) && !admitsDocument(request, url) && !memorySearch) {
+      report?.("bypass_request");
+      return nextWorker.fetch(request, env, ctx);
+    }
+
     const cached = await respondWithPublicEdgeCache({
       request,
       report,
-      cache: documentCache(),
+      cache: env.CF_VERSION_METADATA?.id ? (memorySearch ? hotSearchCache : documentCache()) : null,
+      repeatSearch: memorySearch,
+      maxCacheBytes: memorySearch ? 192 * 1024 : undefined,
       cacheVersion: env.CF_VERSION_METADATA?.id,
-      admitEntityDocumentsOnRepeat: true,
+      recentVisits,
       origin: (originRequest) => nextWorker.fetch(originRequest, env, ctx),
       waitUntil: (promise) => {
         ctx.waitUntil(promise);
       },
     });
+    if (cached && memorySearch) {
+      const headers = new Headers(cached.headers);
+      headers.set("cache-control", "private, no-store");
+      return new Response(cached.body, {
+        status: cached.status,
+        statusText: cached.statusText,
+        headers,
+      });
+    }
     if (cached) return cached;
 
     const response = await nextWorker.fetch(request, env, ctx);
     if (request.method !== "GET") return response;
     if (url.pathname === "/video-frame") return videoFrameCacheResponse(response);
 
-    return applyPublicEdgeCache(url, response);
+    return response;
   },
 };
 

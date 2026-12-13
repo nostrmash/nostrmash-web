@@ -168,11 +168,16 @@ type PublicFetchInit = RequestInit & {
  */
 export async function fetchPublicHttps(target: URL, init?: PublicFetchInit): Promise<Response> {
   let current = assertSafePreviewUrl(target.toString());
-  await assertResolvedPublicHost(current.hostname);
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    const response = await fetch(current, {
+    const standalone = process.env.NOSTRMASH_STANDALONE === "1";
+    if (!standalone) await assertResolvedPublicHost(current.hostname);
+    const transport = standalone
+      ? (await import("@/lib/security/public-https-node")).nodePublicFetch
+      : fetch;
+    const response = await transport(current, {
       ...init,
+      cache: "no-store",
       redirect: "manual",
     });
     if (response.status < 300 || response.status >= 400) return response;
@@ -187,7 +192,6 @@ export async function fetchPublicHttps(target: URL, init?: PublicFetchInit): Pro
       throw new Error(hop === MAX_REDIRECTS ? "too_many_redirects" : "redirect_missing");
     }
     current = assertSafePreviewUrl(new URL(location, current).toString());
-    await assertResolvedPublicHost(current.hostname);
   }
 
   throw new Error("too_many_redirects");
@@ -348,11 +352,16 @@ async function fetchTwitterPreview(
   fallbackUrl: string
 ): Promise<LinkPreviewResult> {
   const endpoint = assertSafePreviewUrl(`https://${FXTWITTER_HOST}/status/${statusId}`);
-  await assertResolvedPublicHost(endpoint.hostname);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const response = await fetch(endpoint.toString(), {
+    const transport =
+      process.env.NOSTRMASH_STANDALONE === "1"
+        ? (await import("@/lib/security/public-https-node")).nodePublicFetch
+        : fetch;
+    if (process.env.NOSTRMASH_STANDALONE !== "1") await assertResolvedPublicHost(endpoint.hostname);
+    const response = await transport(endpoint, {
+      cache: "no-store",
       method: "GET",
       redirect: "manual",
       signal: controller.signal,

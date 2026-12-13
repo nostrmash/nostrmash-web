@@ -101,7 +101,8 @@ export function selectedProfileTab(
 }
 
 function readActivitySearchParams(
-  resolvedSearchParams: Record<string, string | string[] | undefined>
+  resolvedSearchParams: Record<string, string | string[] | undefined>,
+  focused: boolean
 ) {
   const notesCursor = readSearchParam(resolvedSearchParams, "notes_cursor");
   const repliesCursor = readSearchParam(resolvedSearchParams, "replies_cursor");
@@ -132,17 +133,23 @@ function readActivitySearchParams(
     pinsCursor,
     muteListCursor,
     mutedByCursor,
-    shouldLoadReplies: activityTab === "replies" || typeof repliesCursor === "string",
-    shouldLoadReactions: activityTab === "reactions" || typeof reactionsCursor === "string",
-    shouldLoadZaps: activityTab === "zaps" || typeof zapsCursor === "string",
-    shouldLoadLongForm: activityTab === "long_form" || typeof longFormCursor === "string",
-    shouldLoadMedia: activityTab === "media" || typeof mediaCursor === "string",
-    shouldLoadBookmarks: activityTab === "bookmarks" || typeof bookmarksCursor === "string",
-    shouldLoadHighlights: activityTab === "highlights" || typeof highlightsCursor === "string",
-    shouldLoadLive: activityTab === "live" || typeof liveCursor === "string",
-    shouldLoadPins: activityTab === "pins" || typeof pinsCursor === "string",
-    shouldLoadMuteList: activityTab === "mute_list" || typeof muteListCursor === "string",
-    shouldLoadMutedBy: activityTab === "muted_by" || typeof mutedByCursor === "string",
+    shouldLoadReplies: activityTab === "replies" || (!focused && typeof repliesCursor === "string"),
+    shouldLoadReactions:
+      activityTab === "reactions" || (!focused && typeof reactionsCursor === "string"),
+    shouldLoadZaps: activityTab === "zaps" || (!focused && typeof zapsCursor === "string"),
+    shouldLoadLongForm:
+      activityTab === "long_form" || (!focused && typeof longFormCursor === "string"),
+    shouldLoadMedia: activityTab === "media" || (!focused && typeof mediaCursor === "string"),
+    shouldLoadBookmarks:
+      activityTab === "bookmarks" || (!focused && typeof bookmarksCursor === "string"),
+    shouldLoadHighlights:
+      activityTab === "highlights" || (!focused && typeof highlightsCursor === "string"),
+    shouldLoadLive: activityTab === "live" || (!focused && typeof liveCursor === "string"),
+    shouldLoadPins: activityTab === "pins" || (!focused && typeof pinsCursor === "string"),
+    shouldLoadMuteList:
+      activityTab === "mute_list" || (!focused && typeof muteListCursor === "string"),
+    shouldLoadMutedBy:
+      activityTab === "muted_by" || (!focused && typeof mutedByCursor === "string"),
   };
 }
 
@@ -228,7 +235,7 @@ export async function loadProfileActivityData(
   resolvedSearchParams: Record<string, string | string[] | undefined>,
   options?: { focused?: boolean }
 ) {
-  const params = readActivitySearchParams(resolvedSearchParams);
+  const params = readActivitySearchParams(resolvedSearchParams, options?.focused === true);
   const shouldLoadNotes =
     options?.focused === true
       ? params.selectedTab === "notes"
