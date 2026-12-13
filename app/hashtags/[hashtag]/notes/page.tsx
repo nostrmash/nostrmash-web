@@ -7,10 +7,10 @@ import { IdBadge } from "@/components/explorer/id-badge";
 import { AboutThisData } from "@/components/explorer/about-this-data";
 import { PageHero } from "@/components/explorer/page-hero";
 import { EntityContextNav } from "@/components/discover/entity-context-nav";
-import { HashtagsList, NotesList } from "@/components/data/renderers";
+import { NotesList } from "@/components/data/renderers";
 import { SectionCard } from "@/components/ui/section-card";
 import { ErrorPanel, LoadErrors } from "@/components/ui/status-panels";
-import { getHashtagNotes, getRelatedHashtags } from "@/lib/api/endpoints";
+import { getHashtagNotes } from "@/lib/api/endpoints";
 import { extractNativeApiSemantics } from "@/lib/api/normalize";
 import { extractEventAuthorPubkeys, fetchProfilesByPubkey } from "@/lib/api/profile-hydration";
 import { decodeRouteParam } from "@/lib/routing/params";
@@ -72,7 +72,6 @@ export default async function HashtagNotesPage({
   const currentSearchParams = toUrlSearchParams(resolvedSearchParams);
   const errors: string[] = [];
   let hashtagNotesPayload: Awaited<ReturnType<typeof getHashtagNotes>> | null = null;
-  let relatedHashtagsPayload: Awaited<ReturnType<typeof getRelatedHashtags>> | null = null;
   let authorsByPubkey: Record<string, Profile> = {};
 
   if (!isValidHashtag(normalizedHashtag)) {
@@ -100,28 +99,17 @@ export default async function HashtagNotesPage({
     );
   }
 
-  const [notesResult, relatedResult] = await Promise.allSettled([
-    getHashtagNotes(normalizedHashtag, "shortTtl", {
+  try {
+    hashtagNotesPayload = await getHashtagNotes(normalizedHashtag, "shortTtl", {
       cursor: notesCursor,
       limit: notesLimit,
       window: notesWindow,
-    }),
-    getRelatedHashtags(normalizedHashtag, "shortTtl"),
-  ]);
-
-  if (notesResult.status === "fulfilled") {
-    hashtagNotesPayload = notesResult.value;
-  } else {
-    errors.push(toUserFacingErrorMessage(notesResult.reason, "Hashtag notes lookup failed."));
-  }
-  if (relatedResult.status === "fulfilled") {
-    relatedHashtagsPayload = relatedResult.value;
-  } else {
-    errors.push(toUserFacingErrorMessage(relatedResult.reason, "Related hashtags lookup failed."));
+    });
+  } catch (error) {
+    errors.push(toUserFacingErrorMessage(error, "Hashtag notes lookup failed."));
   }
 
   const notes = hashtagNotesPayload?.notes ?? [];
-  const relatedHashtags = relatedHashtagsPayload?.related ?? relatedHashtagsPayload?.hashtags ?? [];
   const notesNextCursor = hashtagNotesPayload?.next_cursor;
   const notesRoute = `/hashtags/${encodeURIComponent(normalizedHashtag)}/notes`;
   const notesContinuationHref = buildContinuationHref(
@@ -135,7 +123,7 @@ export default async function HashtagNotesPage({
   // as a no-JS fallback. The window must match the fetch above because the
   // backend scopes continuation cursors to hashtag+sort+window.
   const loadMoreNotes = loadMoreHashtagNotes.bind(null, normalizedHashtag, notesLimit, notesWindow);
-  const semantics = extractNativeApiSemantics(hashtagNotesPayload, relatedHashtagsPayload);
+  const semantics = extractNativeApiSemantics(hashtagNotesPayload);
 
   if (notes.length > 0) {
     try {
@@ -213,21 +201,16 @@ export default async function HashtagNotesPage({
         )}
       </SectionCard>
 
-      <SectionCard title="Related hashtags" description="Nearby topics connected to this hashtag.">
-        {relatedHashtags.length > 0 ? (
-          <HashtagsList hashtags={relatedHashtags} searchable />
-        ) : (
-          <EmptyState message="No related hashtags were returned for this hashtag." />
-        )}
-      </SectionCard>
+      <Link
+        href={`/hashtags/${encodeURIComponent(normalizedHashtag)}#related-hashtags`}
+        className="text-link inline-block text-sm hover:underline"
+      >
+        See related hashtags
+      </Link>
 
       <div className="space-y-3">
         <DebugDisclosure title="Debug payload: hashtag notes" data={hashtagNotesPayload ?? {}} />
         <AboutThisData semantics={semantics} />
-        <DebugDisclosure
-          title="Debug payload: related hashtags"
-          data={relatedHashtagsPayload ?? {}}
-        />
       </div>
     </div>
   );
