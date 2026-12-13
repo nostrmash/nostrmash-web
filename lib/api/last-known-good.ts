@@ -23,7 +23,7 @@ type R2LikeBucket = {
 };
 
 // Serialized immutable payloads prevent one caller from mutating a later response.
-type Slot = { json: string; storedAt: number; persistedAt?: number };
+type Slot = { json: string; storedAt: number; persistedAt?: number; freshUntil?: number };
 const memoryStore = new Map<string, Slot>();
 const pendingWrites = new Set<string>();
 const MAX_KEYS = 128;
@@ -32,7 +32,7 @@ const MAX_ENTRY_CHARS = 512_000;
 const MAX_AGE_MS = 7 * 86400_000;
 let chars = 0;
 
-function remember(key: string, entry: LkgEntry, persistedAt?: number) {
+function remember(key: string, entry: LkgEntry, persistedAt?: number, freshUntil?: number) {
   const json = JSON.stringify(entry.payload);
   const old = memoryStore.get(key);
   if (old) {
@@ -46,16 +46,27 @@ function remember(key: string, entry: LkgEntry, persistedAt?: number) {
     chars -= memoryStore.get(oldest)!.json.length;
     memoryStore.delete(oldest);
   }
-  const slot = { json, storedAt: entry.storedAt, persistedAt };
+  const slot = { json, storedAt: entry.storedAt, persistedAt, freshUntil };
   chars += json.length;
   memoryStore.set(key, slot);
   return slot;
 }
 
-export function readFreshMemory(key: string, maxAgeMs: number): LkgEntry | null {
+export function readFreshMemory(
+  key: string,
+  maxAgeMs: number,
+  allowStale = false
+): LkgEntry | null {
   const slot = memoryStore.get(key);
   const age = slot && Date.now() - slot.storedAt;
-  if (!slot || age === undefined || age < 0 || age >= maxAgeMs) return null;
+  if (
+    !slot ||
+    age === undefined ||
+    age < 0 ||
+    age >= maxAgeMs ||
+    (!allowStale && slot.freshUntil !== undefined && slot.freshUntil <= Date.now())
+  )
+    return null;
   return { payload: JSON.parse(slot.json), storedAt: slot.storedAt };
 }
 
@@ -207,11 +218,20 @@ async function readR2(key: string): Promise<LkgEntry | null> {
 
 const R2_WRITE_THROTTLE_MS = 5 * 60 * 1000;
 
-export async function storeLastKnownGood(key: string, payload: unknown): Promise<void> {
+export async function storeLastKnownGood(
+  key: string,
+  payload: unknown,
+  freshForMs?: number
+): Promise<void> {
   const now = Date.now();
   const previous = memoryStore.get(key)?.persistedAt;
   const entry = { payload, storedAt: now };
-  const slot = remember(key, entry, previous);
+  const slot = remember(
+    key,
+    entry,
+    previous,
+    freshForMs === undefined ? undefined : now + freshForMs
+  );
   if (!slot || pendingWrites.has(key) || pendingWrites.size >= 16) return;
   if (previous !== undefined && now - previous < R2_WRITE_THROTTLE_MS) return;
   pendingWrites.add(key);
@@ -236,15 +256,15 @@ export async function storeLastKnownGood(key: string, payload: unknown): Promise
 }
 
 export async function readLastKnownGood(key: string): Promise<LkgEntry | null> {
-  const memory = readFreshMemory(key, MAX_AGE_MS);
+  const memory = readFreshMemory(key, MAX_AGE_MS, true);
   if (memory) return memory;
   const remote = await readR2(key);
   if (!remote || Date.now() - remote.storedAt >= MAX_AGE_MS || remote.storedAt > Date.now())
     return null;
   // A concurrent successful fetch may have installed a newer value during the read.
-  const newer = readFreshMemory(key, MAX_AGE_MS);
+  const newer = readFreshMemory(key, MAX_AGE_MS, true);
   if (newer && newer.storedAt >= remote.storedAt) return newer;
-  remember(key, remote, remote.storedAt);
+  remember(key, remote, remote.storedAt, 0);
   return remote;
 }
 

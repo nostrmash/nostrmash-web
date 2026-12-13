@@ -25,3 +25,26 @@ export function admitsDocument(request: Request, url: URL): boolean {
   }
   return true;
 }
+
+/** Repeated plain text searches can reuse a short-lived, process-local HTML response. */
+export function admitsMemorySearch(request: Request, url: URL): boolean {
+  if (request.method !== "GET" || url.pathname !== "/search" || !url.searchParams.has("q"))
+    return false;
+  if (
+    [
+      "cookie",
+      "authorization",
+      "rsc",
+      "next-url",
+      "next-router-prefetch",
+      "next-router-state-tree",
+      "next-router-segment-prefetch",
+    ].some((header) => request.headers.has(header))
+  )
+    return false;
+  const terms = [...url.searchParams];
+  const q = url.searchParams.get("q") ?? "";
+  return (
+    terms.length === 1 && q === q.trim() && q.length > 0 && q.length <= 64 && url.href.length <= 512
+  );
+}

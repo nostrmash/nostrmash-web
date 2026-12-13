@@ -3,7 +3,7 @@ import { publicAddress } from "./public-https-node";
 import { allowEdgeRateLimit } from "@/lib/api/edge-rate-limit";
 import { clientIpFromRequest } from "@/lib/api/search-suggest-params";
 import { privateRelayOrigin } from "@/lib/api/relay-origin";
-import { admitsDocument } from "@/lib/caching/document-admission";
+import { admitsDocument, admitsMemorySearch } from "@/lib/caching/document-admission";
 afterEach(() => vi.unstubAllEnvs());
 
 it("accepts only public unicast egress addresses", () => {
@@ -59,4 +59,26 @@ it("bypasses arbitrary router and query variants including duplicate preferences
   }
   const normalized = new Request(base + "?window=7d&lang=en");
   expect(admitsDocument(normalized, new URL(normalized.url))).toBe(true);
+});
+
+it("admits only a short anonymous first-page HTML search to memory", () => {
+  const request = new Request("https://example.test/search?q=bitcoin");
+  expect(admitsDocument(request, new URL(request.url))).toBe(false);
+  expect(admitsMemorySearch(request, new URL(request.url))).toBe(true);
+  for (const header of [
+    "cookie",
+    "authorization",
+    "rsc",
+    "next-url",
+    "next-router-prefetch",
+    "next-router-state-tree",
+  ]) {
+    expect(
+      admitsMemorySearch(new Request(request, { headers: { [header]: "1" } }), new URL(request.url))
+    ).toBe(false);
+  }
+  for (const tail of ["&cursor=a", "&q=two", "&viewer=a", "a".repeat(80)]) {
+    const url = new URL(request.url + tail);
+    expect(admitsMemorySearch(new Request(url), url)).toBe(false);
+  }
 });

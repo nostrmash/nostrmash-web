@@ -13,7 +13,8 @@ import {
   sampleDocumentCache,
   respondWithPublicEdgeCache,
 } from "../lib/caching/public-edge-cache";
-import { admitsDocument } from "../lib/caching/document-admission";
+import { createResponseCache } from "../lib/caching/memory-response-cache";
+import { admitsDocument, admitsMemorySearch } from "../lib/caching/document-admission";
 import { videoFrameCacheResponse } from "../lib/caching/video-frame-cache";
 
 export { BucketCachePurge, DOQueueHandler, DOShardedTagCache };
@@ -26,6 +27,7 @@ function documentCache(): Cache | null {
 }
 
 const recentVisits = new RecentEntityVisits();
+const hotSearchCache = createResponseCache(16, 2 * 1024 * 1024, () => 30);
 const worker = {
   async fetch(request: Request, env: WorkerEnv, ctx: Parameters<typeof nextWorker.fetch>[2]) {
     const url = new URL(request.url);
@@ -38,14 +40,17 @@ const worker = {
       return nextWorker.fetch(request, env, ctx);
     }
 
-    if (cacheControlFor(url.pathname) && !admitsDocument(request, url)) {
+    const memorySearch = admitsMemorySearch(request, url);
+    if (!memorySearch && cacheControlFor(url.pathname) && !admitsDocument(request, url)) {
       return nextWorker.fetch(request, env, ctx);
     }
 
     const cached = await respondWithPublicEdgeCache({
       request,
       report,
-      cache: documentCache(),
+      cache: memorySearch ? hotSearchCache : documentCache(),
+      repeatSearch: memorySearch,
+      maxCacheBytes: memorySearch ? 192 * 1024 : undefined,
       cacheVersion: env.CF_VERSION_METADATA?.id,
       recentVisits,
       origin: (originRequest) => nextWorker.fetch(originRequest, env, ctx),
@@ -53,6 +58,15 @@ const worker = {
         ctx.waitUntil(promise);
       },
     });
+    if (cached && memorySearch) {
+      const headers = new Headers(cached.headers);
+      headers.set("cache-control", "private, no-store");
+      return new Response(cached.body, {
+        status: cached.status,
+        statusText: cached.statusText,
+        headers,
+      });
+    }
     if (cached) return cached;
 
     const response = await nextWorker.fetch(request, env, ctx);

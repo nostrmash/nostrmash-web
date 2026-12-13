@@ -149,7 +149,7 @@ export async function GET(request: Request) {
     if (stored && stored.byteLength > 0) return previewResponse(stored, rangeHeader);
   }
 
-  return withMediaBudget(request, async (signal) => {
+  return withMediaBudget(request, cacheKey, async (signal) => {
     const absent = async () => {
       const result = missing();
       await cache?.put(cacheKey, result.clone()).catch(() => undefined);

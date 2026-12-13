@@ -281,10 +281,12 @@ export async function fetchApiJson<T>(
       ? requestedCacheClass
       : "requestTime";
   const lkgKey = isLkgCacheClass(cacheClass) ? buildLkgKey(path, query) : null;
+  const parsePayload = (json: unknown): T =>
+    options?.schema ? (softParseApiPayload(options.schema, json, `api:${path}`) as T) : (json as T);
   const ttl = CACHE_REVALIDATE_SECONDS[cacheClass];
   if (lkgKey && ttl) {
     const fresh = readFreshMemory(lkgKey, ttl * 1000);
-    if (fresh) return fresh.payload as T;
+    if (fresh) return parsePayload(fresh.payload);
   }
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS[cacheClass];
   const timeoutSignal =
@@ -305,7 +307,7 @@ export async function fetchApiJson<T>(
     const entry = await readLastKnownGood(lkgKey);
     if (!entry) throw error;
     markStaleDataServed();
-    return entry.payload as T;
+    return parsePayload(entry.payload);
   }
 
   const performFetch = async () => {
@@ -435,17 +437,23 @@ export async function fetchApiJson<T>(
   }
 
   const json = (await response.json()) as T;
-  const parsed = options?.schema
-    ? (softParseApiPayload(options.schema, json, `api:${path}`) as T)
-    : json;
   const forbidsSharing =
     response.headers.has("set-cookie") ||
-    /(?:^|,)\s*(?:private|no-store)\b/i.test(response.headers.get("cache-control") ?? "") ||
+    /(?:^|,)\s*(?:private|no-store|no-cache|must-revalidate|proxy-revalidate)\b/i.test(
+      response.headers.get("cache-control") ?? ""
+    ) ||
     (response.headers.get("vary") ?? "")
       .split(",")
       .some((header) => !["", "accept", "accept-encoding"].includes(header.trim().toLowerCase()));
   if (lkgKey && !forbidsSharing) {
-    await storeLastKnownGood(lkgKey, parsed);
+    const control = response.headers.get("cache-control") ?? "";
+    const maxAge =
+      /(?:^|,)\s*s-maxage="?([0-9]+)/i.exec(control) ??
+      /(?:^|,)\s*max-age="?([0-9]+)/i.exec(control);
+    const remaining = maxAge
+      ? Math.max(0, Number(maxAge[1]) - Number(response.headers.get("age") ?? 0)) * 1000
+      : undefined;
+    if (remaining === undefined || remaining > 0) await storeLastKnownGood(lkgKey, json, remaining);
   }
-  return parsed;
+  return parsePayload(json);
 }

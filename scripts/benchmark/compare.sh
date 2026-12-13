@@ -60,8 +60,11 @@ if [[ -n "${BENCHMARK_BASE_REV:-}" ]]; then
   base="$out/base"
   mkdir -p "$base"
   git archive "$BENCHMARK_BASE_REV" | tar -x -C "$base"
-  if ! cmp -s pnpm-lock.yaml "$base/pnpm-lock.yaml"; then echo "Base dependency graph changed" >&2; exit 1; fi
-  cp -al node_modules "$base/"
+  if cmp -s pnpm-lock.yaml "$base/pnpm-lock.yaml"; then
+    cp -al node_modules "$base/"
+  else
+    (cd "$base" && pnpm install --frozen-lockfile)
+  fi
   mkdir -p "$base/scripts/benchmark"
   cp scripts/benchmark/{worker.mjs,frame.mjs,wrangler.jsonc} "$base/scripts/benchmark/"
   (cd "$base" && NOSTRMASH_API_BASE_URL=http://127.0.0.1:18885 pnpm cf:build) >"$out/base-build.log" 2>&1 || { tail -30 "$out/base-build.log"; exit 1; }
@@ -70,7 +73,7 @@ fi
 run_worker "$PWD" "Patched OpenNext / workerd" 18886
 
 docker run --rm -d --name "$container" --network host --cpus=2 --memory=1536m --read-only \
-  --tmpfs /tmp:size=32m --tmpfs /app/.next/cache:size=96m,uid=1000,gid=1000 \
+  --tmpfs /tmp:size=32m,mode=1777 --tmpfs /app/.next/cache:size=96m,uid=1000,gid=1000 \
   --tmpfs /app/state:size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt=no-new-privileges \
   -e HOSTNAME=127.0.0.1 -e PORT=18887 -e NOSTRMASH_API_BASE_URL=http://127.0.0.1:18885 "$image" >/dev/null
 wait_for http://127.0.0.1:18887/ops/health
@@ -79,7 +82,7 @@ docker exec "$container" cat /sys/fs/cgroup/cpu.stat
 exercise 18887
 docker exec "$container" cat /sys/fs/cgroup/cpu.stat /sys/fs/cgroup/memory.peak
 docker exec "$container" du -sk /app/state /app/.next/cache
-docker cp lib/media/video-preview.ts "$container":/tmp/video-preview.ts
+docker exec -i "$container" sh -c 'cat > /tmp/video-preview.ts' < lib/media/video-preview.ts
 sed 's|../../lib/media/video-preview.ts|./video-preview.ts|' scripts/benchmark/frame.mjs >"$out/frame.mjs"
-docker cp "$out/frame.mjs" "$container":/tmp/frame.mjs
+docker exec -i "$container" sh -c 'cat > /tmp/frame.mjs' < "$out/frame.mjs"
 docker exec "$container" node --input-type=module -e 'import {processFrames} from "/tmp/frame.mjs"; const start=performance.now(); const cpu=process.cpuUsage(); console.log({...processFrames(100), ms:performance.now()-start, cpuMicros:process.cpuUsage(cpu)})'

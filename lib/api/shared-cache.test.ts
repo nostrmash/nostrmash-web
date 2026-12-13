@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IncrementalCache } from "next/dist/server/lib/incremental-cache";
 import { fetchApiJson } from "./http";
@@ -79,6 +80,28 @@ describe("anonymous public API cache", () => {
     for (let i = 0; i < 2; i++) await fetchApiJson(path, { cacheClass: "shortTtl" });
     expect(upstream).toHaveBeenCalledTimes(2);
     expect(fixtures.put).not.toHaveBeenCalled();
+  });
+  it("keeps raw data for each caller's schema and respects the upstream freshness limit", async () => {
+    let now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const upstream = vi.fn(async () =>
+      Response.json(
+        { rank: 1, title: "fixture" },
+        { headers: { "cache-control": "max-age=5", age: "2" } }
+      )
+    );
+    vi.stubGlobal("fetch", upstream);
+    const opts = { cacheClass: "shortTtl" as const };
+    expect(await fetchApiJson(path, { ...opts, schema: z.object({ rank: z.number() }) })).toEqual({
+      rank: 1,
+    });
+    expect(await fetchApiJson(path, { ...opts, schema: z.object({ title: z.string() }) })).toEqual({
+      title: "fixture",
+    });
+    expect(upstream).toHaveBeenCalledOnce();
+    now += 3000;
+    await fetchApiJson(path, opts);
+    expect(upstream).toHaveBeenCalledTimes(2);
   });
   it("never shares transport or authentication overrides", async () => {
     const upstream = vi.fn(async () => Response.json({ ok: true }));

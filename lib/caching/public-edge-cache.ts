@@ -401,6 +401,7 @@ export async function respondWithPublicEdgeCache(input: {
   maxCacheBytes?: number;
   cacheVersion?: string;
   recentVisits?: RecentEntityVisits;
+  repeatSearch?: boolean;
 }): Promise<Response | null> {
   const { request, cache, origin, waitUntil, cacheVersion, report } = input;
   if (request.method !== "GET") return null;
@@ -430,7 +431,7 @@ export async function respondWithPublicEdgeCache(input: {
     }
     if (
       input.recentVisits &&
-      ENTITY_DOCUMENT_PATH.test(url.pathname) &&
+      (ENTITY_DOCUMENT_PATH.test(url.pathname) || input.repeatSearch) &&
       request.headers.get("rsc") !== "1"
     ) {
       firstVisit = !input.recentVisits.has(key.url);
@@ -471,7 +472,7 @@ export async function respondWithPublicEdgeCache(input: {
 
   const remember = async (size: number, chunks: Uint8Array[] | null) => {
     const failed = takeSectionError(requestId);
-    if (entity && failed) {
+    if ((entity || input.repeatSearch) && failed) {
       report?.("miss_partial", failed);
       return;
     }

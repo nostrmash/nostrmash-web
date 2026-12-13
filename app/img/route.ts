@@ -50,7 +50,7 @@ export async function GET(request: Request) {
   const cached = await cache?.match(cacheKey).catch(() => undefined);
   if (cached) return cached;
 
-  return withMediaBudget(request, async (signal) => {
+  return withMediaBudget(request, cacheKey, async (signal) => {
     let upstream: Response;
     try {
       const init: ImageFetchInit = {
