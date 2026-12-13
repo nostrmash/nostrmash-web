@@ -12,6 +12,8 @@ const workloads = [
   ["profile", () => "/profiles/" + "b".repeat(64)],
   ["profile-notes", () => "/profiles/" + "b".repeat(64) + "?tab=notes"],
   ["thread", () => "/notes/" + "a".repeat(64)],
+  ["distinct-notes", (i) => "/notes/" + (i + 128).toString(16).padStart(64, "0")],
+  ["hashtag", () => "/hashtags/nostr/notes"],
   ["search", () => "/search?q=bitcoin"],
   ["media-ranking", () => "/trending/pictures"],
   ["distinct-profiles", (i) => "/profiles/" + (i + 32).toString(16).padStart(64, "0")],
@@ -21,7 +23,7 @@ const workloads = [
 const stats = async () => {
   const r = await fetch(api + "/__benchmark/count");
   if (!r.ok) throw new Error("Start the opt-in benchmark fixture");
-  return (await r.json()).calls;
+  return r.json();
 };
 async function request(path) {
   const start = performance.now();
@@ -49,6 +51,14 @@ for (const [name, path] of workloads) {
     );
   const elapsed = performance.now() - start;
   const end = await stats();
+  if (process.env.BENCHMARK_ASSERT_BUDGET === "1") {
+    const budget = { "distinct-profiles": 5, "distinct-notes": 11 }[name];
+    if (
+      budget !== undefined &&
+      (warm.calls - calls.calls > budget || end.calls - warm.calls > rows.length * budget)
+    )
+      throw new Error(`Exceeded the ${name} fixture API budget (${budget} calls per render)`);
+  }
   const statuses = Object.fromEntries(
     [...new Set(rows.map((r) => r.status))].map((s) => [
       s,
@@ -60,10 +70,16 @@ for (const [name, path] of workloads) {
       name,
       firstStatus: first.status,
       firstMs: Math.round(first.ms),
-      firstCalls: warm - calls,
+      firstCalls: warm.calls - calls.calls,
+      firstRoutes: Object.fromEntries(
+        Object.entries(warm.routes).flatMap(([route, count]) => {
+          const newCalls = count - (calls.routes[route] ?? 0);
+          return newCalls ? [[route, newCalls]] : [];
+        })
+      ),
       n: rows.length,
       statuses,
-      calls: end - warm,
+      calls: end.calls - warm.calls,
       p50: percentile(rows, "ms", 0.5),
       p95: percentile(rows, "ms", 0.95),
       p99: percentile(rows, "ms", 0.99),
