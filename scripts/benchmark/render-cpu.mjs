@@ -52,12 +52,14 @@ for (let round = 0; round < repetitions; round++) {
   }
   const wall = performance.now() - begin;
   assert(rows.every((row) => row.status === 200 && row.body.includes("<main")));
+  const outgoing = (await fixtureCalls()) - calls;
+  assert(outgoing <= 600, `Distinct fixture exceeded its transport budget: ${outgoing}`);
   console.log(
     JSON.stringify({
       workload: "distinct HTML",
       round: round + 1,
       n: rows.length,
-      calls: (await fixtureCalls()) - calls,
+      calls: outgoing,
       p50: at(rows, "ms", 0.5),
       p95: at(rows, "ms", 0.95),
       p99: at(rows, "ms", 0.99),
