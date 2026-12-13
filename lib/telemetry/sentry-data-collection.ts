@@ -7,7 +7,9 @@ export const restrictiveDataCollection = {
   userInfo: false,
   cookies: false,
   httpHeaders: {
-    request: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
+    request: {
+      deny: ["x-nm-proxy-token", "authorization", "forwarded", "-ip", "remote-", "via", "-user"],
+    },
     response: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
   },
   httpBodies: [] as Array<

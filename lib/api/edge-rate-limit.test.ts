@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 describe("allowEdgeRateLimit", () => {
-  it("stays open when the process has no Worker context", async () => {
+  it("uses the local budget when the process has no Worker context", async () => {
     vi.stubEnv("NODE_ENV", "production");
     context.mode = "missing";
     await expect(allowEdgeRateLimit("203.0.113.5")).resolves.toBe(true);

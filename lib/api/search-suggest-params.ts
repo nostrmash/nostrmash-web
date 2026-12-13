@@ -13,7 +13,18 @@ export function clampSuggestLimit(raw: string | null): number {
   return Math.min(MAX_LIMIT, Math.max(MIN_LIMIT, parsed));
 }
 
+type HeaderReader = { get(name: string): string | null };
+
+/** The reverse proxy replaces both private headers from its authenticated upstream configuration. */
+export function standaloneVisitor(headers: HeaderReader): string | undefined {
+  const credential = process.env.NOSTRMASH_PROXY_TOKEN;
+  if (!credential || credential.length < 32 || headers.get("x-nm-proxy-token") !== credential)
+    return;
+  return forwardableClientIp(headers.get("x-nm-client-ip") ?? "");
+}
+
 export function clientIpFromRequest(headers: Headers): string {
+  if (process.env.NOSTRMASH_STANDALONE === "1") return standaloneVisitor(headers) ?? "unknown";
   const cfConnectingIp = headers.get("cf-connecting-ip")?.trim();
   if (cfConnectingIp) return cfConnectingIp;
 

@@ -61,6 +61,7 @@ describe("last-known-good store", () => {
       notes: [{ id: "stale" }],
     });
 
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
     vi.stubGlobal(
       "fetch",
       vi.fn((_url: string, init?: RequestInit) => {
@@ -89,6 +90,7 @@ describe("last-known-good store", () => {
       notes: [{ id: "old" }],
     });
 
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
     vi.stubGlobal(
       "fetch",
       vi.fn(
@@ -118,8 +120,8 @@ describe("stale notice registry", () => {
     expect(getStaleDataNotice()).toBeNull();
   });
 
-  it("returns the soft notice after a stale hit is marked", () => {
+  it("does not publish the stale notice outside a request cache", () => {
     markStaleDataServed();
-    expect(getStaleDataNotice()).toBe("Showing earlier data — refreshing shortly.");
+    expect(getStaleDataNotice()).toBeNull();
   });
 });

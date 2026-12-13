@@ -462,11 +462,16 @@ function readBody(req) {
   });
 }
 
+let benchmarkCalls = 0;
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
   const path = url.pathname;
 
-  if (path === "/healthz") {
+  if (process.env.MOCK_API_BENCHMARK === "1") {
+    if (path === "/__benchmark/count") return json(res, 200, { calls: benchmarkCalls });
+    if (path.startsWith("/api/v1/")) benchmarkCalls++;
+  }
+  if (path === "/healthz" || path === "/health") {
     return json(res, 200, { ok: true, forceDown });
   }
 
