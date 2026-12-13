@@ -53,10 +53,12 @@ describe("withSearchEngagementCounts", () => {
     const ids = ["a".repeat(64), "b".repeat(64)];
     const notes = ids.map((id) => ({ id, content: "excerpt" }));
     vi.mocked(getEventCountsBatch).mockResolvedValueOnce(
-      new Map([[ids[0]!, { counts: { reply_count: 7 } }]])
+      new Map([[ids[0]!, { counts: { reply_count: 7, repost_count: 0 } }]])
     );
     const result = await withSearchEngagementCounts(notes, "requestTime");
     expect(result.map((note) => note.reply_count)).toEqual([7, undefined]);
+    expect(result[0]?.repost_count).toBe(0);
+    expect(result[0]?.reaction_count).toBeUndefined();
     expect(getEventCounts).not.toHaveBeenCalled();
     expect(getEventsBatch).not.toHaveBeenCalled();
   });

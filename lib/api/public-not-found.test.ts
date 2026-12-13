@@ -1,6 +1,16 @@
 import { expect, it, vi } from "vitest";
 import { fetchApiJson } from "@/lib/api/http";
+import { missingEntityKey } from "./public-not-found";
 const path = (digit: string) => "/api/v1/notes/" + digit.repeat(64) + "/summary";
+
+it("only collapses projection flags supported by the same endpoint", () => {
+  const note = path("d");
+  expect(missingEntityKey(note, new URLSearchParams({ include_activity: "false" }))).toBe(note);
+  expect(missingEntityKey(note, new URLSearchParams({ include_display: "true" }))).toBeUndefined();
+  expect(
+    missingEntityKey("/api/v1/discovery/hashtags/nostr", new URLSearchParams({ window: "24h" }))
+  ).toBeUndefined();
+});
 
 it("reuses explicit public 404s briefly and checks the index again after ingestion", async () => {
   const now = vi.spyOn(Date, "now").mockReturnValue(50_000);

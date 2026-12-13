@@ -269,6 +269,9 @@ export async function fetchApiJson<T>(
     fetcher?: (url: string, init: RequestInit) => Promise<Response>;
   }
 ): Promise<T> {
+  const renderSignal = publicRenderSignal();
+  renderSignal?.throwIfAborted();
+  options?.init?.signal?.throwIfAborted();
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(options?.query ?? {})) {
     if (value !== undefined && value !== "") {
@@ -312,7 +315,6 @@ export async function fetchApiJson<T>(
           setTimeout(() => controller.abort(), timeoutMs);
           return controller.signal;
         })();
-  const renderSignal = publicRenderSignal();
   const signal = combineAbortSignals(
     [timeoutSignal, options?.init?.signal, renderSignal].filter((value): value is AbortSignal =>
       Boolean(value)
@@ -331,6 +333,7 @@ export async function fetchApiJson<T>(
   const performFetch = async () => {
     signal.throwIfAborted();
     const forwarded = await visitorRateLimitHeaders(options?.init?.headers);
+    signal.throwIfAborted();
     const visitor =
       !options?.sensitive && noteBundlePath.test(path)
         ? (forwarded["CF-Connecting-IP"] ??

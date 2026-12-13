@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { encodeNprofile } from "@/lib/nostr/nip19";
 import { publicRequestStatus } from "./public-request-admission";
 
 const status = (path: string, method = "GET") =>
@@ -21,4 +22,15 @@ it("keeps ordinary public exploration, metadata routes, feeds and writes availab
   expect(status("/feeds/hashtags/nostr/xml")).toBeUndefined();
   expect(status("/api/relay-manager/optimize", "POST")).toBeUndefined();
   expect(status("/search?q=one&q=two", "POST")).toBeUndefined();
+});
+
+it("keeps valid NIP-19 identifiers with optional relay hints", () => {
+  const pubkey = "a".repeat(64);
+  const relays = Array.from(
+    { length: 60 },
+    (_, i) => `wss://relay-${i}.example.test/` + "a".repeat(20)
+  );
+  const identifier = encodeNprofile({ pubkey, relays })!;
+  expect(identifier.length).toBeGreaterThan(4096);
+  expect(status(`/profiles/${identifier}`)).toBeUndefined();
 });

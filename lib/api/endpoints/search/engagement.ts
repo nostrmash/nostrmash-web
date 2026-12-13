@@ -1,4 +1,4 @@
-import { applyEngagementStats } from "@/components/explorer/utils";
+import { applyEngagementStats, knownEngagementCounts } from "@/components/explorer/utils";
 import {
   getEventCounts,
   getEventCountsBatch,
@@ -53,7 +53,7 @@ export async function withSearchEngagementCounts(
         return notes.map((note) => {
           const row = byId.get(note.id.toLowerCase());
           return row && !hasEngagementFields(note)
-            ? applyEngagementStats(note, row.counts ?? row)
+            ? { ...note, ...knownEngagementCounts(note, row.counts ?? row) }
             : note;
         });
     } catch (error) {
@@ -63,8 +63,14 @@ export async function withSearchEngagementCounts(
     }
   }
 
-  const batch =
-    ids.length > 1 ? await getEventsBatch(ids, cacheClass).catch(() => undefined) : undefined;
+  let batch: Awaited<ReturnType<typeof getEventsBatch>> | undefined;
+  if (ids.length > 1) {
+    try {
+      batch = await getEventsBatch(ids, cacheClass);
+    } catch (error) {
+      if (!isApiError(error) || ![404, 405, 501].includes(error.status)) return notes;
+    }
+  }
   const events = new Map(
     batch?.events.filter(hasEngagementFields).map((note) => [note.id.toLowerCase(), note])
   );
@@ -82,7 +88,7 @@ export async function withSearchEngagementCounts(
     const id = note.id.toLowerCase();
     const row = counts.get(id);
     const found = events.get(id) ?? row?.counts ?? row;
-    return found ? applyEngagementStats(note, found) : note;
+    return found ? { ...note, ...knownEngagementCounts(note, found) } : note;
   });
 }
 

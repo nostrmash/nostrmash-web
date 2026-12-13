@@ -165,6 +165,20 @@ function readFirstEngagement(sources: unknown[], keys: readonly string[]): numbe
   return null;
 }
 
+/** Preserve explicit zeros while leaving unreported measures absent. */
+export function knownEngagementCounts(...sources: unknown[]) {
+  const counts: Partial<Record<EngagementStatKey | "zap_msats" | "quote_count", number>> = {};
+  for (const key of ENGAGEMENT_STAT_KEYS) {
+    const value = readFirstEngagement(sources, ENGAGEMENT_ALIASES[key]);
+    if (value !== null) counts[key] = value;
+  }
+  const zapMsats = readFirstEngagement(sources, ZAP_MSATS_ALIASES);
+  const quotes = readFirstEngagement(sources, QUOTE_COUNT_ALIASES);
+  if (zapMsats !== null) counts.zap_msats = zapMsats;
+  if (quotes !== null) counts.quote_count = quotes;
+  return counts;
+}
+
 /** Always returns replies/reposts/reactions/zaps, defaulting missing values to 0. */
 export function extractEngagementStats(...sources: unknown[]): EngagementStat[] {
   const zapMsats = extractZapMsats(...sources);

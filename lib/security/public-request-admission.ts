@@ -17,7 +17,7 @@ export function publicRequestStatus(method: string, url: URL): 400 | 404 | undef
   const entity = entityRoute.exec(url.pathname);
   if (entity) {
     const [, route, value] = entity;
-    if (!value || value.length > 4096) return 404;
+    if (!value) return 404;
     const param = decodeRouteParam(value);
     const valid =
       route === "profiles"
