@@ -46,6 +46,18 @@ test.describe("profile page", () => {
     await expect(contextNav.getByRole("link", { name: "Methodology" })).toHaveCount(0);
   });
 
+  test("opens posting analytics on request and keeps the profile activity available", async ({
+    page,
+  }) => {
+    await page.goto(`/profiles/${AUTHOR_PK}`);
+    const insightHeading = page.getByRole("heading", { name: "How this account works" });
+    await expect(insightHeading).toHaveCount(0);
+    await page.getByRole("link", { name: "View posting patterns and topics" }).click();
+    await expect(insightHeading).toBeVisible();
+    await expect(page.getByText(/Published 7 notes in 30 days/)).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Mock Author" })).toBeVisible();
+  });
+
   test("related discovery explains why each profile is related", async ({ page }) => {
     await page.goto(`/profiles/${AUTHOR_PK}`);
     const related = page.locator("#related-profiles");

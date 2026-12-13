@@ -76,6 +76,26 @@ describe("loadNotePageData", () => {
     vi.clearAllMocks();
   });
 
+  it("reuses the focal author and requests no standalone thread sections for a complete bundle", async () => {
+    const id = "a".repeat(64);
+    const pubkey = "b".repeat(64);
+    const author = { pubkey, display_name: "Already loaded" };
+    mocked.getThread.mockResolvedValueOnce({
+      root: { id, pubkey },
+      ancestors: [],
+      missing_ancestor_ids: [],
+      replies: [],
+      next_cursor: "",
+    });
+    const data = await loadNoteThreadData(id, {}, 0, { profilesByPubkey: { [pubkey]: author } });
+    expect(data.authorsByPubkey).toEqual({ [pubkey]: author });
+    expect(mocked.getEventAncestors).not.toHaveBeenCalled();
+    expect(mocked.getEventReplies).not.toHaveBeenCalled();
+    expect(vi.mocked(fetchProfilesByPubkey).mock.calls.every(([keys]) => keys.length === 0)).toBe(
+      true
+    );
+  });
+
   it("requests a focal summary without activity and marks a partial render", async () => {
     const id = "a".repeat(64);
     mocked.getNoteSummary.mockResolvedValueOnce({ partial: true });

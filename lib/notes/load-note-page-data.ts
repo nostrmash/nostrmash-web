@@ -4,6 +4,7 @@ import { cache } from "react";
 import type { NoteContentResolution } from "@/components/explorer/note-content";
 import { applyEngagementStats } from "@/components/explorer/utils";
 import { isApiError } from "@/lib/api/errors";
+import { normalizeEventRecord } from "@/lib/api/normalize/entities";
 import { isRecord } from "@/lib/api/normalize/helpers";
 import {
   getEventAncestors,
@@ -29,7 +30,7 @@ import {
 import { summarizeLoadErrors, toUserFacingErrorMessage } from "@/lib/errors/user-message";
 import { notePublicSectionError } from "@/lib/caching/note-section-error";
 import { readReactionBreakdown } from "@/lib/notes/reaction-breakdown";
-import { resolveContentReferences } from "@/lib/notes/resolve-content-refs";
+import { isReusableEvent, resolveContentReferences } from "@/lib/notes/resolve-content-refs";
 import type { ThreadActivityStats } from "@/lib/notes/thread-activity";
 import { isRepostEvent } from "@/lib/notes/repost";
 import { resolveReplyParent, resolveReplyRoot } from "@/lib/notes/thread-tree";
@@ -67,11 +68,12 @@ function hasCanonicalPayloadFields(note: EventRecord | undefined, eventId: strin
 
 function resolveReferencesWithAuthors(
   notes: EventRecord[],
-  authorsByPubkey: Record<string, Profile>
-) {
-  return resolveContentReferences(notes, { known: { profilesByPubkey: authorsByPubkey } }).catch(
-    () => ({ profilesByPubkey: authorsByPubkey, eventsById: {} })
-  );
+  authorsByPubkey: NoteContentResolution["profilesByPubkey"],
+  knownEvents?: NoteContentResolution["eventsById"]
+): Promise<NoteContentResolution> {
+  return resolveContentReferences(notes, {
+    known: { profilesByPubkey: authorsByPubkey, eventsById: knownEvents },
+  }).catch(() => ({ profilesByPubkey: authorsByPubkey, eventsById: knownEvents ?? {} }));
 }
 
 function readContextFlags(resolvedSearchParams: Record<string, string | string[] | undefined>) {
@@ -169,7 +171,9 @@ export async function loadNoteFocalData(eventId: string) {
       ? (noteSummary.author.profile as Profile)
       : undefined;
 
-  const focal = noteSummary?.note ?? eventPayload?.event;
+  const focal = shouldFetchCanonicalEvent
+    ? (eventPayload?.event ?? noteSummary?.note)
+    : noteSummary?.note;
   const summaryAuthorKey = authorProfileFromSummary?.pubkey?.toLowerCase();
   const focalKey = focal?.pubkey?.toLowerCase();
   const authorsByPubkey: Record<string, Profile> = {};
@@ -195,9 +199,17 @@ export async function loadNoteFocalData(eventId: string) {
     }
   }
 
+  const linked = isRecord(noteSummary?.quote_repost_context)
+    ? noteSummary.quote_repost_context
+    : undefined;
+  const reference = normalizeEventRecord(linked?.reference_event);
+  const knownEvents =
+    reference && isReusableEvent(reference)
+      ? { [reference.id.toLowerCase()]: reference }
+      : undefined;
   const contentResolution =
     !backoff && focal
-      ? await resolveReferencesWithAuthors([focal], authorsByPubkey)
+      ? await resolveReferencesWithAuthors([focal], authorsByPubkey, knownEvents)
       : { profilesByPubkey: authorsByPubkey, eventsById: {} };
 
   // Prefer the index's thread context; fall back to the event's own NIP-10
@@ -281,7 +293,8 @@ function deferredThread(errorMessage: string) {
 export async function loadNoteThreadData(
   eventId: string,
   resolvedSearchParams: Record<string, string | string[] | undefined>,
-  reportedReplyCount?: number
+  reportedReplyCount?: number,
+  known?: NoteContentResolution
 ) {
   const { repliesCursor } = readContextFlags(resolvedSearchParams);
   const errors: string[] = [];
@@ -336,25 +349,25 @@ export async function loadNoteThreadData(
     threadPayload?.root?.id ??
     ancestorsPayload?.ancestors?.[0]?.id;
 
-  let authorsByPubkey: Record<string, Profile> = {};
-  try {
-    authorsByPubkey = await fetchProfilesByPubkey(
-      listHydratablePubkeys(
-        [...ancestors, ...replies, threadPayload?.root]
-          .flatMap((note) => (note?.pubkey ? [note.pubkey] : []))
-          .filter(Boolean)
-      ),
-      "shortTtl"
-    );
-  } catch {
-    authorsByPubkey = {};
-  }
-
+  const threadEvents = [...ancestors, ...replies, threadPayload?.root].filter(
+    (note): note is EventRecord => Boolean(note)
+  );
+  const authorKeys = listHydratablePubkeys(threadEvents.map((note) => note.pubkey));
+  const knownAuthors = Object.fromEntries(
+    authorKeys.flatMap((key) => {
+      const profile = known?.profilesByPubkey?.[key];
+      return profile ? [[key, profile] as const] : [];
+    })
+  );
+  const missingAuthors = authorKeys.filter((key) => !knownAuthors[key]);
+  const hydrated = await fetchProfilesByPubkey(missingAuthors, "shortTtl").catch(
+    () => ({}) as Record<string, Profile>
+  );
+  const authorsByPubkey = { ...knownAuthors, ...hydrated };
   const contentResolution = await resolveReferencesWithAuthors(
-    [...ancestors, ...replies, threadPayload?.root].filter((note): note is EventRecord =>
-      Boolean(note)
-    ),
-    authorsByPubkey
+    threadEvents,
+    { ...known?.profilesByPubkey, ...authorsByPubkey },
+    known?.eventsById
   );
 
   return {
@@ -431,7 +444,10 @@ async function attachCommentCounts(comments: EventRecord[]): Promise<EventRecord
  * carries. Missing counts are filled from the counts route until the comments
  * payload includes them. Failures leave the conversation on replies alone.
  */
-export async function loadNoteComments(eventId: string): Promise<{
+export async function loadNoteComments(
+  eventId: string,
+  knownReferences?: NoteContentResolution
+): Promise<{
   comments: EventRecord[];
   authorsByPubkey: Record<string, Profile>;
   contentResolution: NoteContentResolution;
@@ -454,14 +470,27 @@ export async function loadNoteComments(eventId: string): Promise<{
   }
   if (comments.length === 0) return empty;
 
-  const [authorsByPubkey, contentResolution, withCounts] = await Promise.all([
+  const keys = listHydratablePubkeys(comments.map((comment) => comment.pubkey));
+  const knownAuthors = Object.fromEntries(
+    keys.flatMap((key) => {
+      const profile = knownReferences?.profilesByPubkey?.[key];
+      return profile ? [[key, profile] as const] : [];
+    })
+  );
+  const [authorsByPubkey, withCounts] = await Promise.all([
     fetchProfilesByPubkey(
-      listHydratablePubkeys(comments.flatMap((note) => (note.pubkey ? [note.pubkey] : []))),
+      keys.filter((key) => !knownAuthors[key]),
       "shortTtl"
-    ).catch(() => ({}) as Record<string, Profile>),
-    resolveContentReferences(comments).catch(() => EMPTY_RESOLUTION),
+    )
+      .then((profiles) => ({ ...knownAuthors, ...profiles }))
+      .catch(() => knownAuthors),
     attachCommentCounts(comments),
   ]);
+  const contentResolution = await resolveReferencesWithAuthors(
+    comments,
+    { ...knownReferences?.profilesByPubkey, ...authorsByPubkey },
+    knownReferences?.eventsById
+  );
 
   const known = new Set(
     [...Object.keys(authorsByPubkey), ...Object.keys(contentResolution.profilesByPubkey ?? {})].map(
