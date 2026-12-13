@@ -19,5 +19,5 @@ export async function traceApiCall<T>(spanName: string, operation: () => Promise
 /** Record homepage fan-out for diagnosing slow or failed requests. */
 export function traceHomeFanOut(callCount: number, details: Record<string, boolean | number>) {
   if (callCount <= 1) return;
-  addTelemetryBreadcrumb("api", "Homepage upstream fan-out", { ...details, callCount });
+  addTelemetryBreadcrumb("api", "Homepage logical data requests", { ...details, callCount });
 }

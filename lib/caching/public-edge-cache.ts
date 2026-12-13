@@ -302,10 +302,7 @@ export function documentCacheRequest(
   url.hash = "";
   // These documents contain build-specific pagination actions and router
   // state. A new deployment must render its own copy.
-  if (
-    cacheVersion &&
-    /^\/(?:hashtags\/[^/]+\/notes|(?:profiles|notes)\/[^/]+)\/?$/.test(url.pathname)
-  ) {
+  if (cacheVersion) {
     url.searchParams.set("__nm_worker_version", cacheVersion);
   }
   url.searchParams.set("__nm_rsc", request.headers.get("rsc") ?? "");

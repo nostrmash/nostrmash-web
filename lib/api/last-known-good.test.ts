@@ -61,6 +61,7 @@ describe("last-known-good store", () => {
       notes: [{ id: "stale" }],
     });
 
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
     vi.stubGlobal(
       "fetch",
       vi.fn((_url: string, init?: RequestInit) => {
@@ -89,6 +90,7 @@ describe("last-known-good store", () => {
       notes: [{ id: "old" }],
     });
 
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
     vi.stubGlobal(
       "fetch",
       vi.fn(

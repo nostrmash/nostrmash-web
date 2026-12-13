@@ -1,17 +1,22 @@
 import type { z } from "zod";
 
 import { ApiError, isAbortError, isApiTimeoutError } from "@/lib/api/errors";
-import { forwardableClientIp, visitorForwardHeaders } from "@/lib/api/search-suggest-params";
+import {
+  forwardableClientIp,
+  standaloneVisitor,
+  visitorForwardHeaders,
+} from "@/lib/api/search-suggest-params";
 import {
   buildLkgKey,
   isLkgCacheClass,
-  isBoundedCachePath,
+  admitsSharedQuery,
+  readFreshMemory,
   markStaleDataServed,
   readLastKnownGood,
   storeLastKnownGood,
 } from "@/lib/api/last-known-good";
 import { appConfig } from "@/lib/config";
-import { toNextFetchConfig, type CacheClass } from "@/lib/caching/policies";
+import { CACHE_REVALIDATE_SECONDS, type CacheClass } from "@/lib/caching/policies";
 import { softParseApiPayload } from "@/lib/api/schemas/parse";
 import { captureApiError, isExpectedApiStatus, normalizeApiPath } from "@/lib/telemetry/sentry";
 import { traceApiCall } from "@/lib/telemetry/trace";
@@ -48,9 +53,12 @@ async function visitorRateLimitHeaders(
   try {
     const { headers } = await import("next/headers");
     const incoming = await headers();
-    const ip = forwardableClientIp(
-      incoming.get("cf-connecting-ip") ?? incoming.get("x-forwarded-for")?.split(",")[0] ?? ""
-    );
+    const ip =
+      process.env.NOSTRMASH_STANDALONE === "1"
+        ? standaloneVisitor(incoming)
+        : forwardableClientIp(
+            incoming.get("cf-connecting-ip") ?? incoming.get("x-forwarded-for")?.split(",")[0] ?? ""
+          );
     if (!ip) return {};
     return visitorForwardHeaders(ip);
   } catch (error) {
@@ -267,19 +275,17 @@ export async function fetchApiJson<T>(
   }
 
   const requestedCacheClass = options?.cacheClass ?? "requestTime";
-  // Central guard: durable caching (Next's fetch cache + LKG) persists to R2,
-  // a billed Class A write per entry. Only the bounded, shared endpoints in
-  // BOUNDED_CACHE_PATHS can ever amortize that write with later reads.
-  // Per-entity paths (notes/profiles/hashtags/domains by id, search) are an
-  // unbounded key space that scraper botnets — spoofed browser UAs across
-  // thousands of residential IPs, immune to robots.txt — walk at millions of
-  // unique keys per day, so caching them durably is a write-only bill.
-  // Enforcing this here (rather than at ~50 call sites) means new endpoints
-  // are safe by default.
-  const cacheClass: CacheClass =
-    options?.sensitive || (requestedCacheClass !== "requestTime" && !isBoundedCachePath(path))
-      ? "requestTime"
-      : requestedCacheClass;
+  // Custom transports and init options can select another principal or representation.
+  const cacheClass =
+    !options?.sensitive && !options?.init && !options?.fetcher && admitsSharedQuery(path, query)
+      ? requestedCacheClass
+      : "requestTime";
+  const lkgKey = isLkgCacheClass(cacheClass) ? buildLkgKey(path, query) : null;
+  const ttl = CACHE_REVALIDATE_SECONDS[cacheClass];
+  if (lkgKey && ttl) {
+    const fresh = readFreshMemory(lkgKey, ttl * 1000);
+    if (fresh) return fresh.payload as T;
+  }
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS[cacheClass];
   const timeoutSignal =
     typeof AbortSignal.timeout === "function"
@@ -294,10 +300,6 @@ export async function fetchApiJson<T>(
   );
 
   const outboundRequestId = createOutboundRequestId();
-  // The bounded-path guard above already downgraded unbounded paths to
-  // "requestTime", so a cacheable class here implies an LKG-worthy path.
-  const lkgKey = isLkgCacheClass(cacheClass) ? buildLkgKey(path, query) : null;
-
   async function tryServeLastKnownGood(error: unknown): Promise<T> {
     if (!lkgKey) throw error;
     const entry = await readLastKnownGood(lkgKey);
@@ -331,16 +333,17 @@ export async function fetchApiJson<T>(
     const request = () =>
       (options?.fetcher ?? fetch)(buildApiUrl(path, query), {
         method: "GET",
-        ...toNextFetchConfig(cacheClass),
         ...options?.init,
+        cache: "no-store",
+        next: { revalidate: 0 },
         signal,
         // workerd supports manual redirects. Reject them before using the response.
-        ...(options?.sensitive ? { cache: "no-store", redirect: "manual" } : {}),
+        ...(options?.sensitive ? { redirect: "manual" } : {}),
         headers: {
           Accept: "application/json",
           "X-Request-Id": outboundRequestId,
           ...forwarded,
-          ...(options?.init?.headers ?? {}),
+          ...Object.fromEntries(new Headers(options?.init?.headers)),
         },
       });
     const result = await (options?.sensitive ? request() : traceApiCall(`api:${path}`, request));

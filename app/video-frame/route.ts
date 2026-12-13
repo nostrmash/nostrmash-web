@@ -1,5 +1,7 @@
+import { mediaResponseCache } from "@/lib/media/response-cache";
 import { NextResponse } from "next/server";
 
+import { mediaCacheKey, withMediaBudget } from "@/lib/media/miss-budget";
 import { resolveByteRange } from "@/lib/media/byte-range";
 import {
   buildPreviewMp4,
@@ -13,11 +15,6 @@ import { assertSafePreviewUrl, fetchPublicHttps } from "@/lib/notes/link-preview
 import { isCrossSiteRequest } from "@/lib/security/request";
 
 type RangeBody = { bytes: Uint8Array; total: number; type: string };
-
-function cacheStore(): Cache | null {
-  const cachesWithDefault = globalThis.caches as CacheStorage & { default?: Cache };
-  return cachesWithDefault?.default ?? null;
-}
 
 function fileSize(header: string | null, fallback: number): number {
   const match = /\/(\d+)\s*$/.exec(header ?? "");
@@ -36,6 +33,7 @@ function acceptableType(type: string): boolean {
 
 async function readRange(
   url: URL,
+  signal: AbortSignal,
   start: number,
   end: number,
   max: number
@@ -44,11 +42,13 @@ async function readRange(
     return null;
   }
   const response = await fetchPublicHttps(url, {
+    signal,
     headers: { range: `bytes=${start}-${end}`, accept: "video/mp4,video/*,*/*" },
   });
   const type =
     (response.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
   if ((!response.ok && response.status !== 206) || !acceptableType(type) || !response.body) {
+    await response.body?.cancel();
     return null;
   }
   const reader = response.body.getReader();
@@ -140,48 +140,64 @@ export async function GET(request: Request) {
   // The cache holds the whole preview. Each request is cut from it, so a
   // ranged request never stores or returns a partial body under this key.
   const rangeHeader = request.headers.get("range");
-  const cacheKey = new Request(url.toString(), { method: "GET" });
-  const cache = cacheStore();
+  const cacheKey = mediaCacheKey(url, target);
+  const cache = mediaResponseCache();
   const cached = await cache?.match(cacheKey).catch(() => undefined);
+  if (cached?.status === 404) return cached;
   if (cached) {
     const stored = await cached.arrayBuffer().catch(() => null);
     if (stored && stored.byteLength > 0) return previewResponse(stored, rangeHeader);
   }
 
-  try {
-    const head = await readRange(target, 0, VIDEO_PREVIEW_HEAD_BYTES - 1, VIDEO_PREVIEW_HEAD_BYTES);
-    if (!head) return missing();
-    const plan = planMoovFetch(head.bytes, head.total);
-    if (plan.kind === "missing") return missing();
-    const moov =
-      plan.kind === "ready"
-        ? head.bytes
-        : (
-            await readRange(
-              target,
-              plan.start,
-              plan.end,
-              Math.min(VIDEO_PREVIEW_MAX_MOOV, plan.end - plan.start + 1)
-            )
-          )?.bytes;
-    if (!moov) return missing();
-    const located = locatePreviewSample(moov);
-    if (!located || located.size > VIDEO_PREVIEW_MAX_SAMPLE) return missing();
-    const sample = await readRange(
-      target,
-      located.offset,
-      located.offset + located.size - 1,
-      located.size
-    );
-    if (!sample || sample.bytes.length < located.size) return missing();
-    const preview = buildPreviewMp4(sample.bytes.subarray(0, located.size), located);
-    // A fresh ArrayBuffer satisfies BodyInit. A Uint8Array view of a shared
-    // or pooled buffer does not.
-    const body = new ArrayBuffer(preview.byteLength);
-    new Uint8Array(body).set(preview);
-    await cache?.put(cacheKey, previewResponse(body, null)).catch(() => undefined);
-    return previewResponse(body, rangeHeader);
-  } catch {
-    return missing();
-  }
+  return withMediaBudget(request, async (signal) => {
+    const absent = async () => {
+      const result = missing();
+      await cache?.put(cacheKey, result.clone()).catch(() => undefined);
+      return result;
+    };
+    try {
+      const head = await readRange(
+        target,
+        signal,
+        0,
+        VIDEO_PREVIEW_HEAD_BYTES - 1,
+        VIDEO_PREVIEW_HEAD_BYTES
+      );
+      if (!head) return missing();
+      const plan = planMoovFetch(head.bytes, head.total);
+      if (plan.kind === "missing") return absent();
+      const moov =
+        plan.kind === "ready"
+          ? head.bytes
+          : (
+              await readRange(
+                target,
+                signal,
+                plan.start,
+                plan.end,
+                Math.min(VIDEO_PREVIEW_MAX_MOOV, plan.end - plan.start + 1)
+              )
+            )?.bytes;
+      if (!moov) return missing();
+      const located = locatePreviewSample(moov);
+      if (!located || located.size > VIDEO_PREVIEW_MAX_SAMPLE) return absent();
+      const sample = await readRange(
+        target,
+        signal,
+        located.offset,
+        located.offset + located.size - 1,
+        located.size
+      );
+      if (!sample || sample.bytes.length < located.size) return missing();
+      const preview = buildPreviewMp4(sample.bytes.subarray(0, located.size), located);
+      // A fresh ArrayBuffer satisfies BodyInit. A Uint8Array view of a shared
+      // or pooled buffer does not.
+      const body = new ArrayBuffer(preview.byteLength);
+      new Uint8Array(body).set(preview);
+      await cache?.put(cacheKey, previewResponse(body, null)).catch(() => undefined);
+      return previewResponse(body, rangeHeader);
+    } catch {
+      return missing();
+    }
+  });
 }

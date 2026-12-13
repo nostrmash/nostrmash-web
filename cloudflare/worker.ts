@@ -11,6 +11,7 @@ import {
   sampleDocumentCache,
   respondWithPublicEdgeCache,
 } from "../lib/caching/public-edge-cache";
+import { admitsDocument } from "../lib/caching/document-admission";
 import { videoFrameCacheResponse } from "../lib/caching/video-frame-cache";
 
 export { BucketCachePurge, DOQueueHandler, DOShardedTagCache };
@@ -31,6 +32,10 @@ const worker = {
     const report = sampleDocumentCache(request, url);
     if (isNoteOrProfileFlight(request, url.pathname)) {
       report?.("bypass_flight");
+      return nextWorker.fetch(request, env, ctx);
+    }
+
+    if (!admitsDocument(request, url)) {
       return nextWorker.fetch(request, env, ctx);
     }
 

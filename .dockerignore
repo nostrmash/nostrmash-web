@@ -1,0 +1,11 @@
+.git
+.next
+.open-next
+.wrangler
+node_modules
+.env*
+.dev.vars*
+coverage
+test-results
+playwright-report
+*.tsbuildinfo
