@@ -918,8 +918,13 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
-  if (modernBenchmark && path.endsWith("/analytics/insights")) {
-    return json(res, 200, { partial: false, note_count: 7 });
+  if (path.endsWith("/analytics/insights")) {
+    return json(res, 200, {
+      partial: false,
+      note_count: 7,
+      note_count_delta: 0,
+      topics: [{ hashtag: "nostr", usage_count: 6 }],
+    });
   }
 
   if (path.startsWith("/api/v1/users/") && path.endsWith("/summary")) {

@@ -39,6 +39,16 @@ const percentile = (rows, key, p) =>
       .sort((a, b) => a - b)
       [Math.ceil(rows.length * p) - 1].toFixed(1)
   );
+// The four dominant route families are rounded from external 200 responses
+// in the matched production day. IDs and terms are synthetic.
+const mixedPaths = Array.from({ length: 100 }, (_, i) => {
+  const phase = (i * 37) % 100;
+  const id = (i + 512).toString(16).padStart(64, "0");
+  if (phase < 59) return `/profiles/${id}`;
+  if (phase < 74) return `/notes/${id}`;
+  if (phase < 92) return `/search?q=fixture%20term%20${i}`;
+  return `/hashtags/fixture-${i}/notes`;
+});
 for (const [name, path] of workloads) {
   const calls = await stats();
   const first = await request(path(0));
@@ -52,7 +62,7 @@ for (const [name, path] of workloads) {
   const elapsed = performance.now() - start;
   const end = await stats();
   if (process.env.BENCHMARK_ASSERT_BUDGET === "1") {
-    const budget = { "distinct-profiles": 5, "distinct-notes": 11 }[name];
+    const budget = { "distinct-profiles": 5, "distinct-notes": 10, thread: 11 }[name];
     if (
       budget !== undefined &&
       (warm.calls - calls.calls > budget || end.calls - warm.calls > rows.length * budget)
@@ -94,4 +104,30 @@ for (const [name, path] of workloads) {
     (first.status !== 200 || rows.some((r) => r.status !== 200 || r.size < 1000))
   )
     throw new Error("Invalid page fixture: " + name);
+}
+
+const preMix = await stats();
+const mixStart = performance.now();
+const mixed = [];
+for (let i = 0; i < mixedPaths.length; i += 4) {
+  mixed.push(...(await Promise.all(mixedPaths.slice(i, i + 4).map(request))));
+}
+const mixElapsed = performance.now() - mixStart;
+const postMix = await stats();
+console.log(
+  JSON.stringify({
+    name: "distinct-entity-mix",
+    n: mixed.length,
+    status200: mixed.filter((row) => row.status === 200).length,
+    calls: postMix.calls - preMix.calls,
+    p50: percentile(mixed, "ms", 0.5),
+    p95: percentile(mixed, "ms", 0.95),
+    p99: percentile(mixed, "ms", 0.99),
+    ttfbP50: percentile(mixed, "headersMs", 0.5),
+    bytesP50: percentile(mixed, "size", 0.5),
+    rps: +((mixed.length * 1000) / mixElapsed).toFixed(1),
+  })
+);
+if (mixed.some((row) => row.status !== 200 || row.size < 1000)) {
+  throw new Error("The mixed workload did not complete successfully");
 }
