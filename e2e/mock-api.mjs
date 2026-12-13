@@ -466,20 +466,34 @@ const modernBenchmark = process.env.MOCK_API_BENCHMARK === "1";
 const noReports = () => ({ count: 0, checked_at: new Date().toISOString() });
 const benchmarkPaths = new Map();
 let benchmarkCalls = 0;
+const benchmarkStream = { started: 0, closed: 0, callsAtClose: 0 };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
   const path = url.pathname;
 
-  if (process.env.MOCK_API_BENCHMARK === "1") {
+  if (modernBenchmark) {
     if (path === "/__benchmark/count")
       return json(res, 200, {
         calls: benchmarkCalls,
         routes: Object.fromEntries(benchmarkPaths),
+        stream: benchmarkStream,
       });
     if (path.startsWith("/api/v1/")) {
       benchmarkCalls++;
       const route = path.replace(/\b[0-9a-f]{64}\b/gi, ":id");
       benchmarkPaths.set(route, (benchmarkPaths.get(route) ?? 0) + 1);
+    }
+    if (path === `/api/v1/authors/${"f4".repeat(32)}/analytics/insights`) {
+      benchmarkStream.started++;
+      const finish = setTimeout(() => json(res, 200, { partial: false, note_count: 7 }), 30_000);
+      res.once("close", () => {
+        clearTimeout(finish);
+        if (!res.writableEnded) {
+          benchmarkStream.closed++;
+          benchmarkStream.callsAtClose = benchmarkCalls;
+        }
+      });
+      return;
     }
   }
   if (path === "/healthz" || path === "/health") {
