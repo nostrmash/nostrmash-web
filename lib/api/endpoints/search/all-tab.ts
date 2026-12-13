@@ -6,7 +6,7 @@ import {
   normalizeProfiles,
 } from "@/lib/api/normalize";
 import type { CacheClass } from "@/lib/caching/policies";
-import { isApiTimeoutError } from "@/lib/api/http";
+import { isApiError, isApiTimeoutError } from "@/lib/api/http";
 import { getProfile } from "@/lib/api/endpoints/profiles";
 import {
   looksLikeEventIdentifier,
@@ -51,57 +51,44 @@ async function searchAllTabLegacy(
   query: SearchQuery,
   normalizedQueryText: string,
   normalizedProfileQueryText: string,
-  cacheClass: CacheClass
+  cacheClass: CacheClass,
+  searchResult: Settled<Awaited<ReturnType<typeof fetchSearch>>>
 ): Promise<SearchResponse> {
-  const [
-    searchResult,
-    notesResult,
-    profilesResult,
-    suggestResult,
-    directProfileResult,
-    directNoteResult,
-  ] = await Promise.allSettled([
-    fetchSearch(
-      {
-        q: normalizedQueryText,
-        limit: query.limit,
-        ...carriedFilters(query),
-      },
-      cacheClass
-    ),
-    fetchSearchNotes(
-      {
-        q: normalizedQueryText,
-        limit: query.limit,
-        offset: 0,
-        ...carriedFilters(query),
-      },
-      cacheClass
-    ),
-    fetchSearchProfiles(
-      {
-        q: normalizedProfileQueryText,
-        limit: query.limit,
-        offset: 0,
-        ...carriedFilters(query),
-      },
-      cacheClass
-    ),
-    fetchSearchSuggest(
-      {
-        q: normalizedProfileQueryText,
-        limit: Math.min(query.limit ?? 20, 20),
-        ...carriedFilters(query),
-      },
-      cacheClass
-    ),
-    looksLikeProfileIdentifier(normalizedProfileQueryText)
-      ? getProfile(normalizedProfileQueryText, cacheClass)
-      : Promise.resolve(null),
-    looksLikeEventIdentifier(normalizedQueryText)
-      ? lookupNoteWithEngagement(normalizedQueryText, cacheClass)
-      : Promise.resolve(null),
-  ]);
+  const [notesResult, profilesResult, suggestResult, directProfileResult, directNoteResult] =
+    await Promise.allSettled([
+      fetchSearchNotes(
+        {
+          q: normalizedQueryText,
+          limit: query.limit,
+          offset: 0,
+          ...carriedFilters(query),
+        },
+        cacheClass
+      ),
+      fetchSearchProfiles(
+        {
+          q: normalizedProfileQueryText,
+          limit: query.limit,
+          offset: 0,
+          ...carriedFilters(query),
+        },
+        cacheClass
+      ),
+      fetchSearchSuggest(
+        {
+          q: normalizedProfileQueryText,
+          limit: Math.min(query.limit ?? 20, 20),
+          ...carriedFilters(query),
+        },
+        cacheClass
+      ),
+      looksLikeProfileIdentifier(normalizedProfileQueryText)
+        ? getProfile(normalizedProfileQueryText, cacheClass)
+        : Promise.resolve(null),
+      looksLikeEventIdentifier(normalizedQueryText)
+        ? lookupNoteWithEngagement(normalizedQueryText, cacheClass)
+        : Promise.resolve(null),
+    ]);
 
   return mergeAllTabResults({
     query,
@@ -357,7 +344,11 @@ export async function searchAllTab(
   }
 
   // A timed-out bundle must not fan out into four more calls; that doubles the wait.
-  if (bundleResult.status === "rejected" && isApiTimeoutError(bundleResult.reason)) {
+  if (
+    bundleResult.status === "rejected" &&
+    (isApiTimeoutError(bundleResult.reason) ||
+      (isApiError(bundleResult.reason) && ![404, 405, 501].includes(bundleResult.reason.status)))
+  ) {
     return mergeAllTabResults({
       query,
       searchResult: bundleResult,
@@ -366,5 +357,11 @@ export async function searchAllTab(
   }
 
   // Fallback for older backends that ignore include=suggest.
-  return searchAllTabLegacy(query, normalizedQueryText, normalizedProfileQueryText, cacheClass);
+  return searchAllTabLegacy(
+    query,
+    normalizedQueryText,
+    normalizedProfileQueryText,
+    cacheClass,
+    bundleResult
+  );
 }

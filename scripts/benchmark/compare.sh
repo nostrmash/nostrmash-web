@@ -57,6 +57,7 @@ run_worker() {
   echo
   python3 scripts/benchmark/workerd-usage.py "$worker_pid"
   du -sk "$state"
+  if [[ "$port" == 18886 ]]; then node scripts/benchmark/check-stream-abort.mjs "$port"; fi
   kill "$worker_pid"
   wait "$worker_pid" || true
   worker_pid=""
