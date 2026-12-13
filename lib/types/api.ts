@@ -146,6 +146,8 @@ export interface TrustSummary {
 }
 
 export interface ProfileStats {
+  /** Presence of the locally computed baseline. Older servers omit this. */
+  availability?: "ready" | "pending" | "unknown";
   follower_count?: number;
   following_count?: number;
   note_count?: number;

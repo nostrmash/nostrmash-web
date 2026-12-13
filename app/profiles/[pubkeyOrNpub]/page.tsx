@@ -42,8 +42,13 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorPanel, SoftRefreshNote } from "@/components/ui/status-panels";
 import { isApiError } from "@/lib/api/errors";
+import { normalizeProfileStats } from "@/lib/api/normalize/entities";
 import { hexToNpub } from "@/lib/nostr/nip19";
-import { formatNip05, formatUnixDate } from "@/lib/profile/hero-signals";
+import {
+  formatNip05,
+  formatUnixDate,
+  unavailableProfileStatsLabel,
+} from "@/lib/profile/hero-signals";
 import {
   getProfileSummaryCached,
   loadProfileFocalData,
@@ -370,13 +375,17 @@ export default async function ProfilePage({
 
   const hero = isRecord(summaryRecord?.hero) ? summaryRecord.hero : null;
   const heroMetadata = isRecord(hero?.metadata) ? hero.metadata : null;
-  const heroCounters = toCounterRows(
-    (isRecord(hero?.counters) ? hero.counters : summary?.stats) as ProfileStats
+  const heroStats = normalizeProfileStats(
+    isRecord(hero?.counters) ? hero.counters : summary?.stats
   );
+  const statsNotice = unavailableProfileStatsLabel(
+    summary?.stats?.availability ?? heroStats?.availability
+  );
+  const heroCounters = statsNotice ? [] : toCounterRows(heroStats);
   const externalHeroActions = normalizeHeroActions(hero?.actions);
   const nowMs = getRequestNowMs();
   const trustSummary = summary?.trust_summary ?? null;
-  const recentActivityAt = summary?.stats?.recent_activity_at;
+  const recentActivityAt = statsNotice ? undefined : summary?.stats?.recent_activity_at;
   const bannerSrc = normalizeImageSrc(profile?.banner);
 
   const heroNpubOrPubkey =
@@ -617,6 +626,8 @@ export default async function ProfilePage({
                 );
               })}
             </dl>
+          ) : statsNotice ? (
+            <p className="text-ink-muted text-xs">{statsNotice}</p>
           ) : (
             <div />
           )}

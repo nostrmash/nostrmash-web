@@ -152,12 +152,12 @@ export function normalizeProfileGraph(value: unknown): ProfileGraphStats | undef
   const mutual = nonNegative(record.mutual_count);
   const reciprocity = nonNegative(record.reciprocity_bps);
   const followBack = nonNegative(record.follow_back_rate_bps);
-  const ghost = nonNegative(record.ghost_follower_bps);
+  const noRecentActivity = nonNegative(record.ghost_follower_bps);
   if (
     mutual === undefined &&
     reciprocity === undefined &&
     followBack === undefined &&
-    ghost === undefined
+    noRecentActivity === undefined
   ) {
     return undefined;
   }
@@ -165,7 +165,7 @@ export function normalizeProfileGraph(value: unknown): ProfileGraphStats | undef
     ...(mutual === undefined ? {} : { mutual_count: mutual }),
     ...(reciprocity === undefined ? {} : { reciprocity_bps: reciprocity }),
     ...(followBack === undefined ? {} : { follow_back_rate_bps: followBack }),
-    ...(ghost === undefined ? {} : { ghost_follower_bps: ghost }),
+    ...(noRecentActivity === undefined ? {} : { ghost_follower_bps: noRecentActivity }),
   };
 }
 

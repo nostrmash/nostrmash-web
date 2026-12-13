@@ -10,7 +10,12 @@ import {
   ogSize,
   type OgMetaItem,
 } from "@/lib/og/template";
-import { formatNip05, formatTrustTier, lastActiveLabel } from "@/lib/profile/hero-signals";
+import {
+  formatNip05,
+  formatTrustTier,
+  lastActiveLabel,
+  unavailableProfileStatsLabel,
+} from "@/lib/profile/hero-signals";
 import { isValidPubkeyOrNpubParam, resolvePubkeyParam } from "@/lib/routing/params";
 import type { Profile, ProfileSummaryResponse } from "@/lib/types/api";
 
@@ -61,7 +66,9 @@ export default async function ProfileOpenGraphImage({ params }: { params: Params
   const about = aboutRaw.length > 140 ? `${aboutRaw.slice(0, 139).trimEnd()}…` : aboutRaw;
   const subtitle = [handle, about].filter(Boolean).join(" · ") || "Nostr profile on NostrMash";
 
-  const stats = summary?.stats;
+  const stats = unavailableProfileStatsLabel(summary?.stats?.availability)
+    ? undefined
+    : summary?.stats;
   const meta: OgMetaItem[] = [];
   const followers = compactCount(stats?.follower_count);
   if (followers) meta.push({ label: "Followers", value: followers });
