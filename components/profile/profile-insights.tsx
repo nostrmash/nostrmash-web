@@ -3,13 +3,23 @@ import Link from "@/components/app-link";
 import { SectionCard } from "@/components/ui/section-card";
 import { insightsHaveContent, loadAuthorInsights } from "@/lib/profile/insights";
 
-export async function ProfileInsights({ pubkey }: { pubkey: string }) {
+export async function ProfileInsights({
+  pubkey,
+  showEmpty = false,
+}: {
+  pubkey: string;
+  showEmpty?: boolean;
+}) {
   const insights = await loadAuthorInsights(pubkey);
-  if (!insights || !insightsHaveContent(insights)) return null;
+  if (!insights || !insightsHaveContent(insights)) {
+    return showEmpty ? (
+      <p className="text-ink-muted text-sm">Posting insights are currently unavailable.</p>
+    ) : null;
+  }
   const peak = insights.hours.reduce((max, hour) => Math.max(max, hour.posts), 0);
 
   return (
-    <SectionCard id="author-insights" title="How this account works">
+    <SectionCard title="How this account works">
       <div className="space-y-6">
         {insights.comparison ? (
           <p className="text-ink-soft text-sm leading-6">{insights.comparison}</p>

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import Link from "@/components/app-link";
 
 import { EventLabelSummary } from "@/components/explorer/event-label-summary";
@@ -121,10 +122,13 @@ function GoalCard({ goal }: { goal: ZapGoal }) {
   );
 }
 
+// The event content and its provenance panel render independently.
+const readEventLabels = cache((eventId: string) => getEventLabels(eventId));
+
 export async function ProvenanceLabelCount({ eventId }: { eventId: string }) {
   let count = 0;
   try {
-    const payload = await getEventLabels(eventId);
+    const payload = await readEventLabels(eventId);
     count = new Set(
       (payload.labels ?? [])
         .filter((label) => (label.label ?? "").trim().length > 0)
@@ -146,7 +150,7 @@ export async function EventSurfaces({ event }: { event: EventRecord }) {
   const kind = typeof event.kind === "number" ? event.kind : undefined;
   if (!id) return null;
 
-  const labelsPromise: Promise<EventLabelsResponse | Error> = getEventLabels(id).catch(asError);
+  const labelsPromise: Promise<EventLabelsResponse | Error> = readEventLabels(id).catch(asError);
   const pollPromise: Promise<EventPollResponse | Error | null> =
     kind === POLL_KIND ? getEventPoll(id).catch(asError) : Promise.resolve(null);
   const goalPromise: Promise<EventGoalResponse | Error | null> =
