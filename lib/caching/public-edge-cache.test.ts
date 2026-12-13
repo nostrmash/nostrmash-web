@@ -177,6 +177,33 @@ describe("publicEdgeCacheHeaders", () => {
   });
 });
 
+describe("origin cache safety", () => {
+  it.each([
+    ["Cache-Control", "private, no-store"],
+    ["Cache-Control", "public, max-age=0"],
+    ["CDN-Cache-Control", "no-store"],
+    ["Vary", "Accept-Language"],
+    ["Vary", "*"],
+    ["Vary", "Cookie"],
+  ])("preserves origin policy %s: %s", (name, value) => {
+    const origin = response(200, { [name]: value });
+    expect(applyPublicEdgeCache(new URL("https://nostrmash.com/"), origin)).toBe(origin);
+  });
+});
+
+it("keeps a nonce-bearing response private and preserves its CSP and body", async () => {
+  const origin = new Response('<script nonce="fixture">0</script>', {
+    headers: {
+      "content-security-policy": "script-src 'nonce-fixture'",
+      "cache-control": "public",
+    },
+  });
+  const result = applyPublicEdgeCache(new URL("https://nostrmash.com/"), origin);
+  expect(result.headers.get("cache-control")).toBe("private, no-store");
+  expect(result.headers.get("content-security-policy")).toBe("script-src 'nonce-fixture'");
+  expect(await result.text()).toContain('nonce="fixture"');
+});
+
 describe("applyPublicEdgeCache", () => {
   it("does not read an entity body to decide the cache", async () => {
     let read = false;
@@ -303,7 +330,7 @@ describe("respondWithPublicEdgeCache", () => {
     expect(renders).toBe(1);
     expect(first.body).toBe("home");
     expect(second.body).toBe("home");
-    expect(first.response?.headers.get("Cache-Control")).toBe(PUBLIC_EDGE_CACHE_CONTROL);
+    expect(first.response?.headers.get("Cache-Control")).toBe("private, no-store");
     expect(second.response?.headers.get("Cache-Control")).toBe(PUBLIC_EDGE_CACHE_CONTROL);
   });
 
@@ -428,14 +455,14 @@ describe("respondWithPublicEdgeCache", () => {
     expect(bucket?.controls).toEqual([ENTITY_EDGE_CACHE_CONTROL]);
   });
 
-  it("still stores a shared page when a section failed", async () => {
+  it("keeps a partial shared page out of the cache", async () => {
     const { response, bucket } = await render(new Request("https://nostrmash.com/"), (request) => {
       markSectionError(request.headers.get(SECTION_ERROR_REQUEST_HEADER) ?? "");
       return Promise.resolve(new Response("Couldn’t load this section"));
     });
 
-    expect(response?.headers.get("Cache-Control")).toBe(PUBLIC_EDGE_CACHE_CONTROL);
-    expect(bucket?.size()).toBe(1);
+    expect(response?.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(bucket?.size()).toBe(0);
   });
 
   it("skips the cache when a language or viewer cookie would redirect", async () => {

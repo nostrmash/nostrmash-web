@@ -11,6 +11,7 @@ export type LkgEntry = {
 
 type R2LikeObject = {
   json: () => Promise<unknown>;
+  size?: number;
 };
 
 type R2LikeBucket = {
@@ -39,7 +40,7 @@ function remember(key: string, entry: LkgEntry, persistedAt?: number, freshUntil
     chars -= old.json.length;
     memoryStore.delete(key);
   }
-  if (!json || json.length > MAX_ENTRY_CHARS) return;
+  if (!json || key.length > 512 || json.length > MAX_ENTRY_CHARS) return;
   while (memoryStore.size >= MAX_KEYS || chars + json.length > MAX_CHARS) {
     const oldest = memoryStore.keys().next().value;
     if (oldest === undefined) break;
@@ -79,22 +80,9 @@ const createStaleRegistry = (): StaleRegistry => ({ hit: false });
 /** Request-scoped in RSC; a no-op passthrough under client React / Vitest. */
 const getRequestScopedRegistry = cache(createStaleRegistry);
 
-/**
- * Fallback when `React.cache` does not memoize (client bundle / unit tests).
- * Reset via `__resetLkgMemoryForTests`.
- */
-let processFallbackRegistry: StaleRegistry | null = null;
-
-function getStaleRegistry(): StaleRegistry {
+function getStaleRegistry(): StaleRegistry | undefined {
   const first = getRequestScopedRegistry();
-  const second = getRequestScopedRegistry();
-  if (first === second) {
-    return first;
-  }
-  if (!processFallbackRegistry) {
-    processFallbackRegistry = createStaleRegistry();
-  }
-  return processFallbackRegistry;
+  return first === getRequestScopedRegistry() ? first : undefined;
 }
 
 export function isLkgCacheClass(cacheClass: CacheClass): boolean {
@@ -207,9 +195,16 @@ async function readR2(key: string): Promise<LkgEntry | null> {
     const bucket = await getBucket();
     if (!bucket) return null;
     const object = await bucket.get(key);
-    if (!object) return null;
+    if (!object || (object.size !== undefined && object.size > 4 * MAX_ENTRY_CHARS + 128))
+      return null;
     const parsed = (await object.json()) as LkgEntry;
-    if (!parsed || typeof parsed.storedAt !== "number") return null;
+    if (
+      !parsed ||
+      !Object.hasOwn(parsed, "payload") ||
+      !Number.isFinite(parsed.storedAt) ||
+      parsed.storedAt > Date.now()
+    )
+      return null;
     return parsed;
   } catch {
     return null;
@@ -269,11 +264,12 @@ export async function readLastKnownGood(key: string): Promise<LkgEntry | null> {
 }
 
 export function markStaleDataServed(): void {
-  getStaleRegistry().hit = true;
+  const registry = getStaleRegistry();
+  if (registry) registry.hit = true;
 }
 
 export function getStaleDataNotice(): string | null {
-  return getStaleRegistry().hit ? STALE_NOTICE : null;
+  return getStaleRegistry()?.hit ? STALE_NOTICE : null;
 }
 
 /** Test helper — clears the in-memory LKG store and stale-notice fallback. */
@@ -281,5 +277,4 @@ export function __resetLkgMemoryForTests(): void {
   memoryStore.clear();
   chars = 0;
   pendingWrites.clear();
-  processFallbackRegistry = null;
 }

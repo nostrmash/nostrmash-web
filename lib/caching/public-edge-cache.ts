@@ -53,6 +53,8 @@ type CacheOutcome =
   | "miss_partial"
   | "miss_oversize"
   | "miss_uncacheable"
+  | "bypass_request"
+  | "miss_buffer_busy"
   | "bypass_personal"
   | "bypass_flight"
   | "unavailable"
@@ -133,9 +135,13 @@ export const SECTION_ERROR_RESPONSE_HEADER = "x-nm-section-error";
 const DOCUMENT_VARY = ["RSC", "Next-Router-Prefetch"];
 
 const VARY_DROPPED = new Set(["next-router-state-tree", "next-router-segment-prefetch"]);
+const SHARED_VARY = new Set(["accept-encoding", "rsc", "next-router-prefetch", ...VARY_DROPPED]);
+const NONSHAREABLE =
+  /(?:^|,)\s*(?:private|no-store|no-cache|must-revalidate|proxy-revalidate)(?:\s*(?:=|,|$))/i;
 
 /** Above this, the document is streamed to the visitor and not stored. */
 const DEFAULT_MAX_CACHE_BYTES = 2_000_000;
+let activeDocumentBuffers = 0;
 
 const ROUTER_HEADERS_STRIPPED = ["next-router-state-tree", "next-router-segment-prefetch"];
 const ENTITY_DOCUMENT_PATH = /^\/(?:profiles|notes)\/[^/]+\/?$/;
@@ -264,12 +270,39 @@ function wouldRedirectPersonalized(url: URL, cookieHeader: string | null): boole
   return resolveRankingPreference(path, params, lang, viewer).redirectTo !== undefined;
 }
 
+function hasResponseNonce(response: Response) {
+  return ["content-security-policy", "content-security-policy-report-only"].some((name) =>
+    /'nonce-/i.test(response.headers.get(name) ?? "")
+  );
+}
+
 export function publicEdgeCacheHeaders(url: URL, response: Response): Headers | null {
   const cacheControl = cacheControlFor(url.pathname);
   if (!cacheControl) return null;
   if (response.status !== 200) return null;
-  // A Set-Cookie response is not safe to reuse.
-  if (response.headers.has("set-cookie")) return null;
+  // Keep the origin's private/freshness policies and per-response CSP intact.
+  if (response.headers.has("set-cookie") || response.headers.has("www-authenticate")) return null;
+  if (
+    [
+      "cache-control",
+      "cdn-cache-control",
+      "cloudflare-cdn-cache-control",
+      "surrogate-control",
+    ].some((name) => {
+      const value = response.headers.get(name) ?? "";
+      return (
+        NONSHAREABLE.test(value) || /(?:^|,)\s*(?:s-maxage|max-age)\s*=\s*"?0(?:\D|$)/i.test(value)
+      );
+    })
+  )
+    return null;
+  if (hasResponseNonce(response)) return null;
+  if (
+    (response.headers.get("vary") ?? "")
+      .split(",")
+      .some((field) => field.trim() && !SHARED_VARY.has(field.trim().toLowerCase()))
+  )
+    return null;
 
   const headers = new Headers(response.headers);
   headers.set("Cache-Control", cacheControl);
@@ -293,7 +326,18 @@ export function publicEdgeCacheHeaders(url: URL, response: Response): Headers | 
  */
 export function applyPublicEdgeCache(url: URL, response: Response): Response {
   const headers = publicEdgeCacheHeaders(url, response);
-  if (!headers) return response;
+  if (!headers) {
+    if (!cacheControlFor(url.pathname) || !hasResponseNonce(response)) return response;
+    const privateHeaders = new Headers(response.headers);
+    privateHeaders.set("cache-control", LIVE_ENTITY_CACHE_CONTROL);
+    privateHeaders.set("cdn-cache-control", "no-store");
+    privateHeaders.set("cloudflare-cdn-cache-control", "no-store");
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: privateHeaders,
+    });
+  }
 
   const sectionFailed = response.headers.get(SECTION_ERROR_RESPONSE_HEADER) === "1";
   headers.delete(SECTION_ERROR_RESPONSE_HEADER);
@@ -314,6 +358,7 @@ export function documentCacheRequest(request: Request, cacheVersion?: string): R
   // state. A new deployment must render its own copy.
   if (cacheVersion) {
     url.searchParams.set("__nm_worker_version", cacheVersion);
+    url.searchParams.set("__nm_document_policy", "2");
   }
   url.searchParams.set("__nm_rsc", request.headers.get("rsc") ?? "");
   url.searchParams.set("__nm_prefetch", request.headers.get("next-router-prefetch") ?? "");
@@ -463,13 +508,19 @@ export async function respondWithPublicEdgeCache(input: {
   }
 
   const maxCacheBytes = input.maxCacheBytes ?? DEFAULT_MAX_CACHE_BYTES;
-  const entity = prepared.headers.get("Cache-Control") === ENTITY_EDGE_CACHE_CONTROL;
   const clientHeaders = new Headers(prepared.headers);
-  if (entity) clientHeaders.set("Cache-Control", LIVE_ENTITY_CACHE_CONTROL);
+  clientHeaders.set("Cache-Control", LIVE_ENTITY_CACHE_CONTROL);
+  let collect = !firstVisit && activeDocumentBuffers < 4;
+  if (collect) activeDocumentBuffers++;
+  const release = () => {
+    if (!collect) return;
+    collect = false;
+    activeDocumentBuffers--;
+  };
 
   const remember = async (size: number, chunks: Uint8Array[] | null) => {
     const failed = takeSectionError(requestId);
-    if ((entity || input.repeatSearch) && failed) {
+    if (failed) {
       report?.("miss_partial", failed);
       return;
     }
@@ -480,6 +531,10 @@ export async function respondWithPublicEdgeCache(input: {
     if (firstVisit) {
       input.recentVisits?.record(key.url);
       report?.("miss_first_visit");
+      return;
+    }
+    if (!collect) {
+      report?.("miss_buffer_busy");
       return;
     }
     const bytes = new ArrayBuffer(size);
@@ -495,7 +550,11 @@ export async function respondWithPublicEdgeCache(input: {
   };
 
   if (!prepared.body) {
-    waitUntil(remember(0, null).catch(() => report?.("error")));
+    waitUntil(
+      remember(0, null)
+        .catch(() => report?.("error"))
+        .finally(release)
+    );
     return new Response(null, {
       status: prepared.status,
       statusText: prepared.statusText,
@@ -506,7 +565,7 @@ export async function respondWithPublicEdgeCache(input: {
   // Pull from the origin only while a reader wants data. A disconnected
   // reader must never keep the render alive via a background cache write.
   const reader = prepared.body.getReader();
-  let chunks: Uint8Array[] | null = firstVisit ? null : [];
+  let chunks: Uint8Array[] | null = collect ? [] : [];
   let total = 0;
   let finished = false;
   const signal = request.signal;
@@ -519,6 +578,7 @@ export async function respondWithPublicEdgeCache(input: {
     if (finished) return;
     finish();
     chunks = null;
+    release();
     takeSectionError(requestId);
     report?.stage?.("client_disconnected");
     void reader.cancel(reason).catch(() => undefined);
@@ -541,8 +601,11 @@ export async function respondWithPublicEdgeCache(input: {
           if (!done) {
             if (total === 0 && value.byteLength) report?.stage?.("first_byte");
             total += value.byteLength;
-            if (total > maxCacheBytes) chunks = null;
-            chunks?.push(value);
+            if (total > maxCacheBytes || (chunks?.length ?? 0) >= 1024) {
+              chunks = null;
+              release();
+            }
+            if (chunks && value.byteLength) chunks.push(value.slice());
             controller.enqueue(value);
             return;
           }
@@ -550,12 +613,17 @@ export async function respondWithPublicEdgeCache(input: {
           controller.close();
           report?.stage?.("body_complete");
           // Only a completed response is eligible for background work.
-          waitUntil(remember(total, chunks).catch(() => report?.("error")));
+          waitUntil(
+            remember(total, chunks)
+              .catch(() => report?.("error"))
+              .finally(release)
+          );
           chunks = null;
         } catch (error) {
           if (finished) return;
           finish();
           chunks = null;
+          release();
           takeSectionError(requestId);
           report?.stage?.("body_error");
           controller.error(error);

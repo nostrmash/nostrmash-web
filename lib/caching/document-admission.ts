@@ -4,7 +4,23 @@ import { isSharedLanguage } from "@/lib/caching/shared-languages";
 
 /** Unknown variants still render with the original URL, router headers and cookies. */
 export function admitsDocument(request: Request, url: URL): boolean {
-  if (request.headers.has("authorization") || request.headers.has("next-url")) return false;
+  if (
+    url.href.length > 1024 ||
+    [
+      "authorization",
+      "cookie",
+      "next-url",
+      "range",
+      "if-match",
+      "if-none-match",
+      "if-modified-since",
+      "if-unmodified-since",
+      "if-range",
+      "purpose",
+      "sec-purpose",
+    ].some((name) => request.headers.has(name))
+  )
+    return false;
   for (const header of ["rsc", "next-router-prefetch"]) {
     if (request.headers.has(header) && request.headers.get(header) !== "1") return false;
   }

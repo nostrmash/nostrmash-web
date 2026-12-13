@@ -6,7 +6,6 @@ import nextWorker, {
 } from "../.open-next/worker.js";
 
 import {
-  applyPublicEdgeCache,
   cacheControlFor,
   RecentEntityVisits,
   isNoteOrProfileFlight,
@@ -41,14 +40,15 @@ const worker = {
     }
 
     const memorySearch = admitsMemorySearch(request, url);
-    if (!memorySearch && cacheControlFor(url.pathname) && !admitsDocument(request, url)) {
+    if (cacheControlFor(url.pathname) && !admitsDocument(request, url) && !memorySearch) {
+      report?.("bypass_request");
       return nextWorker.fetch(request, env, ctx);
     }
 
     const cached = await respondWithPublicEdgeCache({
       request,
       report,
-      cache: memorySearch ? hotSearchCache : documentCache(),
+      cache: env.CF_VERSION_METADATA?.id ? (memorySearch ? hotSearchCache : documentCache()) : null,
       repeatSearch: memorySearch,
       maxCacheBytes: memorySearch ? 192 * 1024 : undefined,
       cacheVersion: env.CF_VERSION_METADATA?.id,
@@ -73,7 +73,7 @@ const worker = {
     if (request.method !== "GET") return response;
     if (url.pathname === "/video-frame") return videoFrameCacheResponse(response);
 
-    return applyPublicEdgeCache(url, response);
+    return response;
   },
 };
 
