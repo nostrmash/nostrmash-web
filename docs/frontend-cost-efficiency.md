@@ -10,6 +10,8 @@ The last closed period placed approximately 99% of sampled account Worker CPU on
 
 During one matched day, profile routes accounted for roughly 49% of frontend CPU, notes 18%, search 15% and hashtags 12%. The image proxy and video-frame routes together used about 0.14%. Filtering zone analytics to external request sources excluded millions of internal Cache API operations. Challenges and high entity volume suggest automation. User agents and country counts cannot identify legitimate human traffic on their own.
 
+Three 15-minute production R2 cohorts had 147 incremental key observations with zero successful R2 GETs in the following 24 hours. Of 35 LKG key observations, 31 had a subsequent successful GET. This is bounded, sampled evidence. Earlier reads, regional hits and later reuse remain possible.
+
 ## What changes on review
 
 | Area            | Evidence and implementation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Validation / rollback                                                                                                                                                                                                                                                                    |
@@ -33,7 +35,7 @@ Allow general HTTPS egress to public destinations. At the host firewall deny egr
 
 Use `/ops/health` for liveness. Keep `/ops/ready` internal and supply the proxy token to the probe. It checks API readiness and an allowed read-only Relay Manager operation with a short deadline. Block public access to the readiness path at the proxy. Use container init, SIGTERM and the Compose stop grace period for draining. The release-health route used by the Worker deployment remains specific to Workers.
 
-For Coolify's HTTPS route, set the service port to 3000 and the health path to `/ops/health`. Scope the proxy's trusted IP list to its actual upstream connections. If using nginx, the corresponding streaming settings are `proxy_http_version 1.1`, `proxy_buffering off` and `proxy_cache off` for dynamic routes. Forward disconnects to the container. Cache immutable `/_next/static/` assets independently. Keep the final proxy secret in the deployment secret store. A separate, internal readiness probe must call the container directly with its token. Drain the origin at the proxy before upgrades. On a failed cutover, restore the previous origin mapping and check the existing release health probe and signed relay flow.
+For Coolify's HTTPS route, set the service port to 3000 and the health path to `/ops/health`. Scope the proxy's trusted IP list to its actual upstream connections. If using nginx, the corresponding streaming settings are `proxy_http_version 1.1`, `proxy_buffering off` and `proxy_cache off` for dynamic routes. Forward disconnects to the container. When serving without the Cloudflare WAF, enforce per-client budgets for public entity and search routes at this proxy before enabling public traffic. Trial a 10 requests/second policy in dry-run and tune its burst allowance for shared NATs and legitimate integrations. Cache immutable `/_next/static/` assets independently. Keep the final proxy secret in the deployment secret store. A separate, internal readiness probe must call the container directly with its token. Drain the origin at the proxy before upgrades. On a failed cutover, restore the previous origin mapping and check the existing release health probe and signed relay flow.
 
 A readiness success against a fixture only verifies application wiring. The existing public API identifies cross-zone Worker traffic using Cloudflare's own identity. A VPS calling that public hostname can be grouped under its egress IP. Use a private, source-authenticated API ingress which sets the visitor header from the verified frontend. Never allow the public to assert that identity. Compare two distinct fixture clients and a forged header at the actual staging ingress before changing DNS.
 
@@ -59,20 +61,23 @@ Matched Linux run at `1437dfd` against `c545d21`. Each row includes the first re
 | avatar-failure    | 23.7 / 34.9 / 35      | 27.6 / 28.7 / 30.5   | 9.6 / 15.5 / 15.6     | 26.3 / 9.6                             | 139.6 / 349.3                 | 0 / 0 / 0                                        |
 | video-failure     | 24.6 / 28.4 / 28.6    | 28.4 / 43.3 / 43.4   | 9.3 / 12.2 / 12.3     | 27.7 / 9.2                             | 121.2 / 388.2                 | 0 / 0 / 0                                        |
 
-| Whole exercise           | Original Worker |  Patched Worker |              Standalone container |
-| ------------------------ | --------------: | --------------: | --------------------------------: |
-| Cache API hits / lookups | 100 / 357 (28%) | 128 / 211 (61%) |              No Workers Cache API |
-| Cache API writes         |             118 |              17 |              No Workers Cache API |
-| R2 GET / PUT             |         63 / 50 |         22 / 22 |                     No R2 binding |
-| CPU seconds              |            5.05 |            3.89 |                              9.06 |
-| Peak memory              |         546 MiB |         483 MiB |                           179 MiB |
-| Local state growth       |       7,760 KiB |       6,764 KiB | 88 KiB LKG, 0 KiB Next disk cache |
+| Whole exercise                                   | Original Worker |  Patched Worker |              Standalone container |
+| ------------------------------------------------ | --------------: | --------------: | --------------------------------: |
+| Actual fixture API calls across 231 timed visits |           1,073 |             499 |                             1,807 |
+| Cache API hits / lookups                         | 100 / 357 (28%) | 128 / 211 (61%) |              No Workers Cache API |
+| Cache API writes                                 |             118 |              17 |              No Workers Cache API |
+| R2 GET / PUT                                     |         63 / 50 |         22 / 22 |                     No R2 binding |
+| CPU seconds                                      |            5.05 |            3.89 |                              9.06 |
+| Peak memory                                      |         546 MiB |         483 MiB |                           179 MiB |
+| Local state growth                               |       7,760 KiB |       6,764 KiB | 88 KiB LKG, 0 KiB Next disk cache |
 
 The two workerd processes include local binding emulation. The container used a two-CPU quota. Summed process high-water marks and Linux cgroup memory are different instruments. Latencies include local transport and body consumption. Fixture response bodies were about 111 kB per profile, 146 kB per thread and 167 kB per homepage. The local sample does not estimate WAN latency or billed Cloudflare CPU.
 
 The cold homepage still made 24 actual API requests. The subsequent language-scoped homepage fell from 24 to 18. Four concurrent cold second visits can race before a document body is stored, explaining 40 upstream calls across 20 repeat profile requests and 72 across 20 repeat thread requests. Distinct profiles still used ten reads each. The baseline eagerly cached search HTML. The patched Worker admits the second complete anonymous search to bounded memory, spending 40 API calls on this warm batch. Search p95 increased in this fixture. Across the mixed exercise, R2 writes fell 56% and Cache API writes 86%. Scaling these percentages to the monthly bill would require the production route and reuse mix.
 
 With the backend fixture returning 503, a language-scoped homepage produced a degraded HTTP 200 on all targets (original Worker 52 ms, patched Worker 33 ms, Node 34 ms). This checks delivery of the fallback, not freshness of the underlying data. The reserved remote media fixture yielded the expected 302 avatar fallback and missing-frame 404. The 100-frame offline batch processed 6.62 MB on each runtime. Patched workerd took 15.6 ms including local HTTP, Node used about 56.7 ms of CPU in a separate process. Live remote media, cold TLS/egress, browser video decoding and real SQL query cost require separate measurements.
+
+A second matched run on `0867197` reproduced the same cache and R2 operation counts. The non-root, read-only container produced a native 96px WebP, routed Relay Manager reads to a separate private fixture, rejected forged visitor forwarding, reported 503 when the fixture stopped and finished an in-flight private read during SIGTERM. [Container verification](https://github.com/nostrmash/nostrmash-web/actions/runs/49116138690/job/151087358982)
 
 ## Production validation and change control
 
@@ -89,6 +94,8 @@ No cutover, production rule change or storage cleanup is part of the PR. Evaluat
 | Existing backend infrastructure             | Incremental rent could be zero if capacity exists. The public renderer competes with the API and index during spikes. CPU reservations, isolated outbound networking and observed spare capacity would be prerequisites.                                                                                                                                                               |
 
 The closed-period CPU peak exceeded two continuously occupied cores over an hour. Use 2 vCPU/4 GB for staging and evaluate 4/8 first for sustained public demand. A dedicated frontend VPS can use shared vCPUs. A single Node process will not parallelize synchronous rendering across all four cores. Raising the Compose CPU limit or adding a replica needs a throughput test and per-replica rate-limit accounting. The memory measurement alone does not justify 8/16. Check stock and the regular-performance price before a purchase decision. [Worker pricing](https://developers.cloudflare.com/workers/platform/pricing/) · [Hetzner EU price table](https://docs.hetzner.com/general/infrastructure-and-availability/price-adjustment/) · [current catalog](https://www.hetzner.com/cloud/)
+
+For a stock-constrained trial, OVHcloud also lists a standard datacentre 4-vCore/8 GB VPS from €7.21/month ex VAT with a public IPv4 address and daily backup. Verify term and location at ordering time. [OVHcloud VPS pricing](https://www.ovhcloud.com/en-ie/vps/)
 
 Keep small avatar transformations. Direct originals move transfer and tracking exposure to the browser. Blossom fallback is helpful when a content-addressed mirror exists. A Node thumbnail consumes frontend CPU and egress but keeps the compact slot intact. Neither a new service nor a switch to originals has demonstrated savings.
 

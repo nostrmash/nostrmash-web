@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Linux, Docker Engine, pnpm and a completed pnpm cf:build. Every runtime URL is local.
 set -euo pipefail
-out=$(mktemp -d)
+out=$(mktemp -d /tmp/nostrmash-bench.XXXXXXXX)
+readonly out
 container="nostrmash-cost-bench-$$"
 image="nostrmash-local-bench:$$"
 fixture_pid=""
@@ -12,6 +13,8 @@ finish() {
   if [[ -n "$relay_pid" ]]; then kill "$relay_pid" 2>/dev/null || true; fi
   if [[ -n "$fixture_pid" ]]; then kill "$fixture_pid" 2>/dev/null || true; fi
   docker stop -t 10 "$container" >/dev/null 2>&1 || true
+  docker image rm "$image" >/dev/null 2>&1 || true
+  rm -rf -- "$out"
 }
 trap finish EXIT
 wait_for() {
