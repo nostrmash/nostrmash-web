@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { SECTION_ERROR_REQUEST_HEADER, markSectionError } from "./section-error-signal";
+import { isNonceDocumentRequest } from "./document-admission";
 import {
   ENTITY_EDGE_CACHE_CONTROL,
   PUBLIC_EDGE_CACHE_CONTROL,
@@ -57,6 +58,27 @@ describe("isNoteOrProfileFlight", () => {
   ])("matches %s with RSC header %j as %s", (pathname, rsc, expected) => {
     const request = new Request(`https://nostrmash.com${pathname}`, { headers: { rsc } });
     expect(isNoteOrProfileFlight(request, pathname)).toBe(expected);
+  });
+});
+
+describe("nonced document bypass", () => {
+  it.each(["/profiles/abc", "/notes/abc", "/hashtags/nostr/notes", "/search"])(
+    "bypasses shared lookup on normal HTML for %s",
+    (path) => {
+      expect(isNonceDocumentRequest(new Request(`https://nostrmash.com${path}`), path)).toBe(true);
+    }
+  );
+
+  it.each([
+    ["/profiles/abc", { rsc: "1" }],
+    ["/profiles/abc", { "next-router-prefetch": "1" }],
+    ["/search", { purpose: "prefetch" }],
+    ["/notes/abc/opengraph-image", {}],
+    ["/hashtags/abc.png", {}],
+    ["/trending/notes", {}],
+  ])("retains existing routing for %s with %j", (path, headers) => {
+    const request = new Request(`https://nostrmash.com${path}`, { headers });
+    expect(isNonceDocumentRequest(request, path)).toBe(false);
   });
 });
 

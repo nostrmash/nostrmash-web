@@ -3,8 +3,11 @@ const {
   CLOUDFLARE_API_TOKEN: token,
   CLOUDFLARE_ACCOUNT_ID: account,
   CLOUDFLARE_ZONE_ID: zone,
+  WORKERS_RECORDED_SPEND_USD: recordedSpend,
+  WORKERS_CAP_USD: spendingCap,
 } = process.env;
-const [startArg, endArg] = process.argv.slice(2);
+const [startArg, endArg, ...flags] = process.argv.slice(2);
+const withRouteCpu = flags.includes("--route-cpu");
 const start = new Date(startArg);
 const end = new Date(endArg);
 const day = 86400_000;
@@ -45,6 +48,67 @@ const families = {
   home: "/",
 };
 
+const cpuRoutes = {
+  profiles: { matcher: "profiles/", weight: 0.59 },
+  notes: { matcher: "notes/", weight: 0.15 },
+  search: { matcher: String.raw`search(\?|$)`, weight: 0.18 },
+  hashtags: { matcher: "hashtags/", weight: 0.08 },
+};
+
+async function routeCpu(from, to) {
+  const cpu = "$workers.cpuTimeMs";
+  const estimates = await Promise.all(
+    Object.entries(cpuRoutes).map(async ([name, { matcher, weight }]) => {
+      const filter = (key, operation, type, value) => ({ key, operation, type, value });
+      const response = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${account}/workers/observability/telemetry/query`,
+        {
+          method: "POST",
+          headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+          signal: AbortSignal.timeout(20000),
+          body: JSON.stringify({
+            queryId: "nostrmash-frontend-route-cpu",
+            view: "calculations",
+            dry: true,
+            chartType: "aggregate",
+            ignoreSeries: true,
+            timeframe: { from: Date.parse(from), to: Date.parse(to) },
+            parameters: {
+              filters: [
+                filter("$metadata.service", "eq", "string", "nostrmash-web"),
+                filter(
+                  "$workers.event.request.url",
+                  "regex",
+                  "string",
+                  String.raw`^https://nostrmash\.com/` + matcher
+                ),
+                filter("$workers.event.response.status", "eq", "number", 200),
+                filter(cpu, "exists", "number"),
+              ],
+              calculations: [
+                { operator: "count", alias: "count" },
+                { operator: "sum", key: cpu, keyType: "number", alias: "cpuMs" },
+              ],
+            },
+          }),
+        }
+      );
+      if (!response.ok) return [name, { weight, outcome: `unavailable HTTP ${response.status}` }];
+      const { result } = await response.json();
+      const values = Object.fromEntries(
+        (result?.calculations ?? []).map(({ alias, aggregates }) => [alias, aggregates[0]?.value])
+      );
+      return [name, { weight, ...values }];
+    })
+  );
+  return Object.fromEntries(estimates);
+}
+
+function estimatedGrossUsageUsd(sum) {
+  // Standard marginal rates before the shared monthly allowances.
+  return (sum.requests * 0.3 + (sum.cpuTimeUs / 1000) * 0.02) / 1_000_000;
+}
+
 for (let point = +start; point < +end; point += day) {
   const from = new Date(point).toISOString();
   const to = new Date(Math.min(point + day, +end)).toISOString();
@@ -61,14 +125,51 @@ for (let point = +start; point < +end; point += day) {
   const r = await graphql(`{viewer {
     accounts(filter:{accountTag:"${account}"}) {
       all:workersInvocationsAdaptive(limit:1,filter:{${workerFilter}}){${workerStats}}
+      versions:workersInvocationsAdaptive(limit:20,filter:{${workerFilter}}){
+        ${workerStats} dimensions{scriptVersion}
+      }
       statuses:workersInvocationsAdaptive(limit:30,filter:{${workerFilter}}){
         ${workerStats} dimensions{status httpResponseStatus}
       }
+      backend:workersSubrequestsAdaptiveGroups(limit:30,filter:{${workerFilter},hostname:"api.nostrmash.com"}){
+        sum{subrequests responseBodySize} dimensions{httpResponseStatus}
+      }
+      accountInvocations:workersInvocationsAdaptive(limit:1,filter:{${time}}){sum{requests cpuTimeUs}}
       r2:r2OperationsAdaptiveGroups(limit:30,filter:{${time},bucketName:"nostrmash-web-opennext-cache"}){
         sum{requests} dimensions{actionType}
       }
     }
-    zones(filter:{zoneTag:"${zone}"}){${familyQueries.join("\n")}}
+    zones(filter:{zoneTag:"${zone}"}){
+      canonical:httpRequestsAdaptiveGroups(limit:100,filter:{${time},requestSource:"eyeball",clientRequestHTTPHost:"nostrmash.com"}){
+        count dimensions{edgeResponseStatus securityAction}
+      }
+      ${familyQueries.join("\n")}
+    }
   }}`);
-  console.log(JSON.stringify({ from, to, worker: r.accounts[0], external: r.zones[0] }));
+  const worker = r.accounts[0];
+  const gross = worker.all[0]?.sum ? estimatedGrossUsageUsd(worker.all[0].sum) : 0;
+  const accountGross = worker.accountInvocations[0]?.sum
+    ? estimatedGrossUsageUsd(worker.accountInvocations[0].sum)
+    : 0;
+  const hours = (Date.parse(to) - Date.parse(from)) / 3_600_000;
+  const capHours =
+    accountGross > 0 && recordedSpend && spendingCap && +recordedSpend >= 0 && +spendingCap > 0
+      ? (Math.max(0, +spendingCap - +recordedSpend) * hours) / accountGross
+      : undefined;
+  console.log(
+    JSON.stringify({
+      from,
+      to,
+      worker,
+      external: r.zones[0],
+      estimate: {
+        frontendGrossUsd: gross,
+        accountGrossUsd: accountGross,
+        hoursToCapAtGrossRunRate: capHours,
+      },
+      routeCpu: withRouteCpu
+        ? await routeCpu(from, to).catch(() => ({ outcome: "unavailable" }))
+        : undefined,
+    })
+  );
 }

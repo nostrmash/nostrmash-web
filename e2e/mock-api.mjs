@@ -807,6 +807,9 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (path.startsWith("/api/v1/search")) {
+    if (modernBenchmark && url.searchParams.get("q") === "fixture-index-busy") {
+      return json(res, 503, { error: { code: "dependency_unavailable", message: "Index busy" } });
+    }
     return json(res, 200, {
       notes: trendingNotes,
       profiles: trendingProfiles,

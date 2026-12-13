@@ -197,14 +197,6 @@ function encodeTlvEntity(hrp: "nprofile" | "nevent" | "naddr", entries: TlvEntry
   return bech32Encode(hrp, words);
 }
 
-function decodeTlvEntity(hrp: "nprofile" | "nevent" | "naddr", value: string): TlvEntry[] | null {
-  const decoded = bech32Decode(value.trim());
-  if (!decoded || decoded.hrp !== hrp) return null;
-  const bytes = convertBits(decoded.data, 5, 8, false);
-  if (!bytes) return null;
-  return decodeTlv(bytes);
-}
-
 export function npubToHex(npub: string): string | null {
   return decodeHexEntity("npub", npub);
 }
@@ -287,22 +279,16 @@ export function decodeNip19(value: string): Nip19Decoded | null {
 
   const decoded = bech32Decode(trimmed);
   if (!decoded) return null;
+  const bytes = convertBits(decoded.data, 5, 8, false);
+  if (!bytes) return null;
 
   switch (decoded.hrp) {
-    case "npub": {
-      const hex = decodeHexEntity("npub", trimmed);
-      return hex ? { type: "npub", data: hex } : null;
-    }
-    case "nsec": {
-      const hex = decodeHexEntity("nsec", trimmed);
-      return hex ? { type: "nsec", data: hex } : null;
-    }
-    case "note": {
-      const hex = decodeHexEntity("note", trimmed);
-      return hex ? { type: "note", data: hex } : null;
-    }
+    case "npub":
+    case "nsec":
+    case "note":
+      return bytes.length === 32 ? { type: decoded.hrp, data: bytesToHex(bytes) } : null;
     case "nprofile": {
-      const entries = decodeTlvEntity("nprofile", trimmed);
+      const entries = decodeTlv(bytes);
       if (!entries) return null;
       let pubkey: string | undefined;
       const relays: string[] = [];
@@ -318,7 +304,7 @@ export function decodeNip19(value: string): Nip19Decoded | null {
         : null;
     }
     case "nevent": {
-      const entries = decodeTlvEntity("nevent", trimmed);
+      const entries = decodeTlv(bytes);
       if (!entries) return null;
       let id: string | undefined;
       let author: string | undefined;
@@ -349,7 +335,7 @@ export function decodeNip19(value: string): Nip19Decoded | null {
         : null;
     }
     case "naddr": {
-      const entries = decodeTlvEntity("naddr", trimmed);
+      const entries = decodeTlv(bytes);
       if (!entries) return null;
       let identifier: string | undefined;
       let pubkey: string | undefined;

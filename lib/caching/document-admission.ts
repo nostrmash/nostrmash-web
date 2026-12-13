@@ -1,6 +1,20 @@
 import { PROFILE_ACTIVITY_TABS } from "@/lib/profile/activity-tabs";
 import { isStatsSeriesMetric } from "@/lib/stats/series-metrics";
 import { isSharedLanguage } from "@/lib/caching/shared-languages";
+import { isPublicEntityDocument } from "@/lib/security/public-request-admission";
+
+// The middleware adds a per-request nonce to these navigations. Keep the
+// original router request and skip shared cache work before rendering.
+export function isNonceDocumentRequest(request: Request, pathname: string): boolean {
+  return (
+    request.method === "GET" &&
+    isPublicEntityDocument(pathname) &&
+    !/\.(?:svg|png|jpg|jpeg|gif|webp)$/.test(pathname) &&
+    !request.headers.has("rsc") &&
+    !request.headers.has("next-router-prefetch") &&
+    request.headers.get("purpose") !== "prefetch"
+  );
+}
 
 /** Unknown variants still render with the original URL, router headers and cookies. */
 export function admitsDocument(request: Request, url: URL): boolean {
