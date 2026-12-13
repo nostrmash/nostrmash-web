@@ -139,8 +139,22 @@ const DEFAULT_MAX_CACHE_BYTES = 2_000_000;
 
 const ROUTER_HEADERS_STRIPPED = ["next-router-state-tree", "next-router-segment-prefetch"];
 const ENTITY_DOCUMENT_PATH = /^\/(?:profiles|notes)\/[^/]+\/?$/;
-const CACHE_ENTRY_PARAM = "__nm_cache_entry";
-const REPEAT_VISIT_TTL_SECONDS = 600;
+/** The shared body cache is checked even when an isolate has never seen this URL. */
+export class RecentEntityVisits {
+  private entries = new Map<string, number>();
+  has(key: string) {
+    return (this.entries.get(key) ?? 0) > Date.now();
+  }
+  record(key: string) {
+    if (key.length > 1024) return;
+    this.entries.delete(key);
+    if (this.entries.size >= 2048) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest !== undefined) this.entries.delete(oldest);
+    }
+    this.entries.set(key, Date.now() + 600_000);
+  }
+}
 
 export type DocumentCache = {
   match(request: Request): Promise<Response | undefined>;
@@ -156,7 +170,7 @@ export function isNoteOrProfileFlight(request: Request, pathname: string): boole
   );
 }
 
-function cacheControlFor(pathname: string): string | null {
+export function cacheControlFor(pathname: string): string | null {
   if (pathname === "/relays/manager") return null;
   if (SHARED_EXACT_PATHS.has(pathname) || pathname.startsWith("/stats/")) {
     return PUBLIC_EDGE_CACHE_CONTROL;
@@ -293,11 +307,7 @@ export function applyPublicEdgeCache(url: URL, response: Response): Response {
 }
 
 /** Cache key for one document variant. The state tree is intentionally absent. */
-export function documentCacheRequest(
-  request: Request,
-  cacheVersion?: string,
-  entry: "document" | "repeat-visit" = "document"
-): Request {
+export function documentCacheRequest(request: Request, cacheVersion?: string): Request {
   const url = new URL(request.url);
   url.hash = "";
   // These documents contain build-specific pagination actions and router
@@ -315,10 +325,6 @@ export function documentCacheRequest(
     readCookie(request.headers.get("cookie"), DISCOVERY_30D_HIDDEN_COOKIE) === "1"
   ) {
     url.searchParams.set("__nm_no30d", "1");
-  }
-  if (ENTITY_DOCUMENT_PATH.test(url.pathname)) {
-    // Keep the marker and body keys separate while retaining the incoming query.
-    url.searchParams.append(CACHE_ENTRY_PARAM, entry);
   }
   return new Request(url.toString(), { method: "GET" });
 }
@@ -394,7 +400,7 @@ export async function respondWithPublicEdgeCache(input: {
   report?: ReportOutcome;
   maxCacheBytes?: number;
   cacheVersion?: string;
-  admitEntityDocumentsOnRepeat?: boolean;
+  recentVisits?: RecentEntityVisits;
 }): Promise<Response | null> {
   const { request, cache, origin, waitUntil, cacheVersion, report } = input;
   if (request.method !== "GET") return null;
@@ -411,7 +417,7 @@ export async function respondWithPublicEdgeCache(input: {
   }
 
   const key = documentCacheRequest(request, cacheVersion);
-  let firstVisitKey: Request | undefined;
+  let firstVisit = false;
   if (cache) {
     try {
       const hit = await cache.match(key);
@@ -423,16 +429,11 @@ export async function respondWithPublicEdgeCache(input: {
       // The page still renders. A cache read is not required to answer.
     }
     if (
-      input.admitEntityDocumentsOnRepeat &&
+      input.recentVisits &&
       ENTITY_DOCUMENT_PATH.test(url.pathname) &&
       request.headers.get("rsc") !== "1"
     ) {
-      const markerKey = documentCacheRequest(request, cacheVersion, "repeat-visit");
-      try {
-        if (!(await cache.match(markerKey))) firstVisitKey = markerKey;
-      } catch {
-        // A marker lookup failure falls back to the normal document cache.
-      }
+      firstVisit = !input.recentVisits.has(key.url);
     }
   }
 
@@ -478,15 +479,8 @@ export async function respondWithPublicEdgeCache(input: {
       report?.("miss_oversize");
       return;
     }
-    if (firstVisitKey) {
-      // Separate keys keep a slow first render from overwriting a cached document.
-      await cache.put(
-        firstVisitKey,
-        new Response(null, {
-          status: 204,
-          headers: { "Cache-Control": `public, max-age=${REPEAT_VISIT_TTL_SECONDS}` },
-        })
-      );
+    if (firstVisit) {
+      input.recentVisits?.record(key.url);
       report?.("miss_first_visit");
       return;
     }
@@ -514,7 +508,7 @@ export async function respondWithPublicEdgeCache(input: {
   // Pull from the origin only while a reader wants data. A disconnected
   // reader must never keep the render alive via a background cache write.
   const reader = prepared.body.getReader();
-  let chunks: Uint8Array[] | null = firstVisitKey ? null : [];
+  let chunks: Uint8Array[] | null = firstVisit ? null : [];
   let total = 0;
   let finished = false;
   const signal = request.signal;

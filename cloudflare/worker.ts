@@ -7,6 +7,8 @@ import nextWorker, {
 
 import {
   applyPublicEdgeCache,
+  cacheControlFor,
+  RecentEntityVisits,
   isNoteOrProfileFlight,
   sampleDocumentCache,
   respondWithPublicEdgeCache,
@@ -23,6 +25,7 @@ function documentCache(): Cache | null {
   return store?.default ?? null;
 }
 
+const recentVisits = new RecentEntityVisits();
 const worker = {
   async fetch(request: Request, env: WorkerEnv, ctx: Parameters<typeof nextWorker.fetch>[2]) {
     const url = new URL(request.url);
@@ -35,7 +38,7 @@ const worker = {
       return nextWorker.fetch(request, env, ctx);
     }
 
-    if (!admitsDocument(request, url)) {
+    if (cacheControlFor(url.pathname) && !admitsDocument(request, url)) {
       return nextWorker.fetch(request, env, ctx);
     }
 
@@ -44,7 +47,7 @@ const worker = {
       report,
       cache: documentCache(),
       cacheVersion: env.CF_VERSION_METADATA?.id,
-      admitEntityDocumentsOnRepeat: true,
+      recentVisits,
       origin: (originRequest) => nextWorker.fetch(originRequest, env, ctx),
       waitUntil: (promise) => {
         ctx.waitUntil(promise);

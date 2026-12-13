@@ -79,15 +79,19 @@ export async function GET(request: Request) {
     const reader = upstream.body.getReader();
     const chunks: Uint8Array[] = [];
     let total = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > MAX_BYTES) {
-        await reader.cancel().catch(() => undefined);
-        return redirectTo(target);
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_BYTES) {
+          await reader.cancel().catch(() => undefined);
+          return redirectTo(target);
+        }
+        chunks.push(value);
       }
-      chunks.push(value);
+    } catch {
+      return redirectTo(target);
     }
     const body = new Uint8Array(total);
     let offset = 0;

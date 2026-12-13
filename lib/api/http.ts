@@ -438,7 +438,13 @@ export async function fetchApiJson<T>(
   const parsed = options?.schema
     ? (softParseApiPayload(options.schema, json, `api:${path}`) as T)
     : json;
-  if (lkgKey) {
+  const forbidsSharing =
+    response.headers.has("set-cookie") ||
+    /(?:^|,)\s*(?:private|no-store)\b/i.test(response.headers.get("cache-control") ?? "") ||
+    (response.headers.get("vary") ?? "")
+      .split(",")
+      .some((header) => !["", "accept", "accept-encoding"].includes(header.trim().toLowerCase()));
+  if (lkgKey && !forbidsSharing) {
     await storeLastKnownGood(lkgKey, parsed);
   }
   return parsed;

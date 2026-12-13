@@ -54,7 +54,6 @@ export async function nodePublicFetch(target: URL, init: RequestInit): Promise<R
       {
         agent: false,
         family: first.family,
-
         lookup: (_name, _options, callback) => callback(null, first.address, first.family),
         signal,
         headers: Object.fromEntries(new Headers(init.headers)),
@@ -70,9 +69,12 @@ export async function nodePublicFetch(target: URL, init: RequestInit): Promise<R
           res.resume();
           resolve(new Response(null, { status, headers }));
         } else {
-          resolve(
-            new Response(Readable.toWeb(res) as ReadableStream<Uint8Array>, { status, headers })
-          );
+          const response = new Response(Readable.toWeb(res) as ReadableStream<Uint8Array>, {
+            status,
+            headers,
+          });
+          Object.defineProperty(response, "url", { value: target.href });
+          resolve(response);
         }
       }
     );

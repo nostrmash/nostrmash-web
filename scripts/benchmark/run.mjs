@@ -7,8 +7,10 @@ const base = "http://127.0.0.1:" + port;
 const api = "http://127.0.0.1:18885";
 const workloads = [
   ["home", () => "/?window=24h"],
+  ["home-language", () => "/?lang=de&window=24h"],
   ["ranking", () => "/trending/notes?window=7d"],
   ["profile", () => "/profiles/" + "b".repeat(64)],
+  ["profile-notes", () => "/profiles/" + "b".repeat(64) + "?tab=notes"],
   ["thread", () => "/notes/" + "a".repeat(64)],
   ["search", () => "/search?q=bitcoin"],
   ["media-ranking", () => "/trending/pictures"],

@@ -38,16 +38,36 @@ exercise() {
 
 docker build -t "$image" .
 start_fixture 0
-pnpm exec wrangler dev --local --config scripts/benchmark/wrangler.jsonc --port 18886 --ip 127.0.0.1 --persist-to "$out/state" >"$out/workerd.log" 2>&1 &
-worker_pid=$!
-if ! wait_for http://127.0.0.1:18886/ops/health; then tail -30 "$out/workerd.log"; exit 1; fi
-echo 'OpenNext / workerd'
-du -sk "$out/state"
-exercise 18886
-du -sk "$out/state"
-kill "$worker_pid"
-wait "$worker_pid" || true
-worker_pid=""
+run_worker() {
+  local project=$1 label=$2 port=$3 state="$out/state-$3"
+  (cd "$project" && exec pnpm exec wrangler dev --local --config scripts/benchmark/wrangler.jsonc --port "$port" --ip 127.0.0.1 --persist-to "$state") >"$out/workerd.log" 2>&1 &
+  worker_pid=$!
+  if ! wait_for "http://127.0.0.1:$port/__benchmark/runtime"; then tail -30 "$out/workerd.log"; exit 1; fi
+  echo "$label"
+  python3 scripts/benchmark/workerd-usage.py "$worker_pid"
+  du -sk "$state"
+  exercise "$port"
+  curl -fsS --write-out ' offline frame batch seconds=%{time_total}\n' "http://127.0.0.1:$port/__benchmark/frame"
+  curl -fsS "http://127.0.0.1:$port/__benchmark/runtime"
+  echo
+  python3 scripts/benchmark/workerd-usage.py "$worker_pid"
+  du -sk "$state"
+  kill "$worker_pid"
+  wait "$worker_pid" || true
+  worker_pid=""
+}
+if [[ -n "${BENCHMARK_BASE_REV:-}" ]]; then
+  base="$out/base"
+  mkdir -p "$base"
+  git archive "$BENCHMARK_BASE_REV" | tar -x -C "$base"
+  if ! cmp -s pnpm-lock.yaml "$base/pnpm-lock.yaml"; then echo "Base dependency graph changed" >&2; exit 1; fi
+  cp -al node_modules "$base/"
+  mkdir -p "$base/scripts/benchmark"
+  cp scripts/benchmark/{worker.mjs,frame.mjs,wrangler.jsonc} "$base/scripts/benchmark/"
+  (cd "$base" && NOSTRMASH_API_BASE_URL=http://127.0.0.1:18885 pnpm cf:build) >"$out/base-build.log" 2>&1 || { tail -30 "$out/base-build.log"; exit 1; }
+  run_worker "$base" "Baseline OpenNext / workerd" 18888
+fi
+run_worker "$PWD" "Patched OpenNext / workerd" 18886
 
 docker run --rm -d --name "$container" --network host --cpus=2 --memory=1536m --read-only \
   --tmpfs /tmp:size=32m --tmpfs /app/.next/cache:size=96m,uid=1000,gid=1000 \
@@ -59,3 +79,7 @@ docker exec "$container" cat /sys/fs/cgroup/cpu.stat
 exercise 18887
 docker exec "$container" cat /sys/fs/cgroup/cpu.stat /sys/fs/cgroup/memory.peak
 docker exec "$container" du -sk /app/state /app/.next/cache
+docker cp lib/media/video-preview.ts "$container":/tmp/video-preview.ts
+sed 's|../../lib/media/video-preview.ts|./video-preview.ts|' scripts/benchmark/frame.mjs >"$out/frame.mjs"
+docker cp "$out/frame.mjs" "$container":/tmp/frame.mjs
+docker exec "$container" node --input-type=module -e 'import {processFrames} from "/tmp/frame.mjs"; const start=performance.now(); const cpu=process.cpuUsage(); console.log({...processFrames(100), ms:performance.now()-start, cpuMicros:process.cpuUsage(cpu)})'

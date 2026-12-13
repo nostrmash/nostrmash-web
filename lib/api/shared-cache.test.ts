@@ -68,6 +68,18 @@ describe("anonymous public API cache", () => {
     expect(upstream).toHaveBeenCalledTimes(2);
     expect(fixtures.put).not.toHaveBeenCalled();
   });
+  it.each([
+    ["cache-control", "private"],
+    ["cache-control", "no-store"],
+    ["vary", "cookie"],
+    ["set-cookie", "variant=x"],
+  ])("respects upstream %s=%s", async (name, value) => {
+    const upstream = vi.fn(async () => Response.json({ ok: true }, { headers: { [name]: value } }));
+    vi.stubGlobal("fetch", upstream);
+    for (let i = 0; i < 2; i++) await fetchApiJson(path, { cacheClass: "shortTtl" });
+    expect(upstream).toHaveBeenCalledTimes(2);
+    expect(fixtures.put).not.toHaveBeenCalled();
+  });
   it("never shares transport or authentication overrides", async () => {
     const upstream = vi.fn(async () => Response.json({ ok: true }));
     vi.stubGlobal("fetch", upstream);

@@ -28,7 +28,7 @@ const memoryStore = new Map<string, Slot>();
 const pendingWrites = new Set<string>();
 const MAX_KEYS = 128;
 const MAX_CHARS = 2_000_000;
-const MAX_ENTRY_CHARS = 256_000;
+const MAX_ENTRY_CHARS = 512_000;
 const MAX_AGE_MS = 7 * 86400_000;
 let chars = 0;
 
@@ -90,18 +90,7 @@ export function isLkgCacheClass(cacheClass: CacheClass): boolean {
   return cacheClass === "shortTtl" || cacheClass === "static";
 }
 
-/**
- * The small, bounded set of API paths every visitor shares (home, trending,
- * stats, discovery, relay listings). Durable caching — both Next's fetch
- * cache and the LKG fallback — writes to R2 (a billed Class A op per entry),
- * which is only worth paying for keys that get re-read. Per-entity endpoints
- * (notes/profiles/hashtags/domains by id, search, suggest) have an
- * effectively unbounded key space — scraper botnets with spoofed browser UAs
- * walk millions of distinct ids per day, ignoring robots.txt — so a durable
- * cache entry for them is a write that will never be read back. Keep this
- * list in sync with the non-parameterized routes in
- * `lib/api/endpoints/shared.ts`.
- */
+/** Shared paths must also pass the query admission rules below. */
 const BOUNDED_CACHE_PATHS = new Set<string>([
   "/api/v1/analytics/metrics",
   "/api/v1/discovery/home",

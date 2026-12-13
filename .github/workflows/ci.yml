@@ -89,7 +89,7 @@ jobs:
         shell: bash
         run: |
           if ! git diff --quiet HEAD^1 HEAD -- Dockerfile compose.frontend.yml scripts/benchmark; then
-            scripts/benchmark/compare.sh
+            BENCHMARK_BASE_REV=HEAD^1 scripts/benchmark/compare.sh
           fi
 
   e2e:

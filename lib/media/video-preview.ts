@@ -70,7 +70,7 @@ function readBox(bytes: Uint8Array, offset: number): Mp4Box | null {
     size = u64(bytes, offset + 8);
     header = 16;
   }
-  if (!Number.isFinite(size) || size < header) return null;
+  if (!Number.isSafeInteger(size) || size < header) return null;
   return { type: ascii(bytes, offset + 4, 4), start: offset, size, header };
 }
 
@@ -81,6 +81,7 @@ function boxes(bytes: Uint8Array, start: number, end: number): Mp4Box[] {
   while (offset + 8 <= limit) {
     const box = readBox(bytes, offset);
     if (!box || offset + box.size > limit) break;
+    if (found.length >= 1024) return [];
     found.push(box);
     offset += box.size;
   }
@@ -125,11 +126,13 @@ function sampleEntryAt(bytes: Uint8Array, stsd: Mp4Box, index: number): Uint8Arr
   const count = u32(bytes, stsd.start + stsd.header + 4);
   let offset = stsd.start + stsd.header + 8;
   const end = stsd.start + stsd.size;
-  for (let entry = 0; entry < count; entry += 1) {
+  if (index >= count || index >= 64) return null;
+  for (let entry = 0; entry <= index; entry += 1) {
     if (offset + 8 > end) return null;
     const size = u32(bytes, offset);
     if (size < 8 || offset + size > end) return null;
     if (entry === index) {
+      if (size > 64 * 1024) return null;
       const copy = bytes.slice(offset, offset + size);
       // The rebuilt file has one self-contained data reference.
       copy[14] = 0;
@@ -175,39 +178,54 @@ export function locatePreviewSample(bytes: Uint8Array): PreviewSample | null {
       if (key >= sampleCount) continue;
 
       const stscCount = u32(bytes, stsc.start + 12);
-      const chunkEntries: Array<{ first: number; count: number; description: number }> = [];
-      for (let index = 0; index < stscCount; index += 1) {
-        const at = stsc.start + 16 + index * 12;
-        chunkEntries.push({
-          first: u32(bytes, at),
-          count: u32(bytes, at + 4),
-          description: u32(bytes, at + 8),
-        });
-      }
       const chunkCount = u32(bytes, stco.start + 12);
       const wide = stco.type === "co64";
-      const chunkOffsetAt = (index: number) => {
-        const at = stco.start + 16 + index * (wide ? 8 : 4);
-        return wide ? u64(bytes, at) : u32(bytes, at);
-      };
-      const sizeAt = (index: number) =>
-        sampleSizeField > 0 ? sampleSizeField : u32(bytes, stsz.start + 20 + index * 4);
+      const stride = wide ? 8 : 4;
+      if (
+        stsc.header !== 8 ||
+        stsz.header !== 8 ||
+        stco.header !== 8 ||
+        stscCount > (stsc.size - 16) / 12 ||
+        chunkCount > (stco.size - 16) / stride ||
+        (!sampleSizeField && sampleCount > (stsz.size - 20) / 4) ||
+        stscCount > 65536
+      )
+        continue;
+      const sizeAt = (index: number) => sampleSizeField || u32(bytes, stsz.start + 20 + index * 4);
 
+      // Jump over runs of equivalent chunks. Only sum sizes within the target chunk.
       let sampleIndex = 0;
-      for (let chunk = 0; chunk < chunkCount; chunk += 1) {
-        const entry = chunkEntries.filter((item) => item.first <= chunk + 1).at(-1);
-        const perChunk = entry?.count ?? 0;
-        if (perChunk < 1) break;
-        if (sampleIndex + perChunk > key) {
-          let offset = chunkOffsetAt(chunk);
-          for (let step = 0; step < key - sampleIndex; step += 1)
-            offset += sizeAt(sampleIndex + step);
+      for (let run = 0; run < stscCount; run += 1) {
+        const at = stsc.start + 16 + run * 12;
+        const first = u32(bytes, at);
+        const perChunk = u32(bytes, at + 4);
+        const description = u32(bytes, at + 8);
+        const next = run + 1 < stscCount ? u32(bytes, at + 12) : chunkCount + 1;
+        if (
+          !first ||
+          (!run && first !== 1) ||
+          !perChunk ||
+          !description ||
+          next <= first ||
+          next > chunkCount + 1
+        )
+          break;
+        const runSamples = (next - first) * perChunk;
+        if (!Number.isSafeInteger(runSamples)) break;
+        if (key < sampleIndex + runSamples) {
+          const withinRun = key - sampleIndex;
+          const withinChunk = withinRun % perChunk;
+          const chunk = first - 1 + Math.floor(withinRun / perChunk);
+          const offsetAt = stco.start + 16 + chunk * stride;
+          let offset = wide ? u64(bytes, offsetAt) : u32(bytes, offsetAt);
+          if (sampleSizeField) offset += withinChunk * sampleSizeField;
+          else {
+            if (withinChunk > 65536) break;
+            for (let i = key - withinChunk; i < key; i++) offset += sizeAt(i);
+          }
+          if (!Number.isSafeInteger(offset)) break;
           const size = sizeAt(key);
-          const sampleEntry = sampleEntryAt(
-            bytes,
-            stsd,
-            Math.max(0, (entry?.description ?? 1) - 1)
-          );
+          const sampleEntry = sampleEntryAt(bytes, stsd, description - 1);
           if (!sampleEntry || sampleEntry.length < 36 || size < 1) break;
           const width = u16(sampleEntry, 32);
           const height = u16(sampleEntry, 34);
@@ -222,7 +240,7 @@ export function locatePreviewSample(bytes: Uint8Array): PreviewSample | null {
             sampleEntry,
           };
         }
-        sampleIndex += perChunk;
+        sampleIndex += runSamples;
       }
     }
   } catch {
