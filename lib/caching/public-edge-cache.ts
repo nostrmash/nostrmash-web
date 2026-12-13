@@ -407,7 +407,8 @@ export async function respondWithPublicEdgeCache(input: {
   if (request.method !== "GET") return null;
   const url = new URL(request.url);
   if (url.pathname === "/video-frame") return null;
-  if (!cacheControlFor(url.pathname)) return null;
+  const policy = cacheControlFor(url.pathname);
+  if (!policy) return null;
   const cookieHeader = request.headers.get("cookie");
   if (
     wouldRedirectPersonalized(url, cookieHeader) ||
@@ -429,11 +430,7 @@ export async function respondWithPublicEdgeCache(input: {
     } catch {
       // The page still renders. A cache read is not required to answer.
     }
-    if (
-      input.recentVisits &&
-      (ENTITY_DOCUMENT_PATH.test(url.pathname) || input.repeatSearch) &&
-      request.headers.get("rsc") !== "1"
-    ) {
+    if (input.recentVisits && (policy === ENTITY_EDGE_CACHE_CONTROL || input.repeatSearch)) {
       firstVisit = !input.recentVisits.has(key.url);
     }
   }

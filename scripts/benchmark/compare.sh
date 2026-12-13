@@ -5,9 +5,11 @@ out=$(mktemp -d)
 container="nostrmash-cost-bench-$$"
 image="nostrmash-local-bench:$$"
 fixture_pid=""
+relay_pid=""
 worker_pid=""
 finish() {
   if [[ -n "$worker_pid" ]]; then kill "$worker_pid" 2>/dev/null || true; fi
+  if [[ -n "$relay_pid" ]]; then kill "$relay_pid" 2>/dev/null || true; fi
   if [[ -n "$fixture_pid" ]]; then kill "$fixture_pid" 2>/dev/null || true; fi
   docker stop -t 10 "$container" >/dev/null 2>&1 || true
 }
@@ -72,9 +74,15 @@ if [[ -n "${BENCHMARK_BASE_REV:-}" ]]; then
 fi
 run_worker "$PWD" "Patched OpenNext / workerd" 18886
 
-docker run --rm -d --name "$container" --network host --cpus=2 --memory=1536m --read-only \
+bridge_ip=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
+proxy_token=$(openssl rand -hex 32)
+node scripts/benchmark/private-relay.mjs "$bridge_ip" 18889 >"$out/relay.log" 2>&1 &
+relay_pid=$!
+wait_for "http://$bridge_ip:18889/api/v1/relays/roles"
+docker run --rm --init -d --name "$container" --network host --cpus=2 --memory=1536m --read-only \
   --tmpfs /tmp:size=32m,mode=1777 --tmpfs /app/.next/cache:size=96m,uid=1000,gid=1000 \
   --tmpfs /app/state:size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt=no-new-privileges \
+  -e NOSTRMASH_RELAY_ORIGIN="http://$bridge_ip:18889" -e NOSTRMASH_PROXY_TOKEN="$proxy_token" \
   -e HOSTNAME=127.0.0.1 -e PORT=18887 -e NOSTRMASH_API_BASE_URL=http://127.0.0.1:18885 "$image" >/dev/null
 wait_for http://127.0.0.1:18887/ops/health
 echo 'Standalone Node / Docker'
@@ -86,3 +94,34 @@ docker exec -i "$container" sh -c 'cat > /tmp/video-preview.ts' < lib/media/vide
 sed 's|../../lib/media/video-preview.ts|./video-preview.ts|' scripts/benchmark/frame.mjs >"$out/frame.mjs"
 docker exec -i "$container" sh -c 'cat > /tmp/frame.mjs' < "$out/frame.mjs"
 docker exec "$container" node --input-type=module -e 'import {processFrames} from "/tmp/frame.mjs"; const start=performance.now(); const cpu=process.cpuUsage(); console.log({...processFrames(100), ms:performance.now()-start, cpuMicros:process.cpuUsage(cpu)})'
+
+# Verify the shipped native raster decoder against a checked-in image.
+docker exec "$container" node -e 'const sharp=require("sharp"); sharp("public/icon-512.png").resize(96).webp().toBuffer({resolveWithObject:true}).then(({info})=>{if(info.width!==96||info.format!=="webp")process.exitCode=1;else console.log("96px native WebP verified")}).catch(()=>process.exitCode=1)'
+
+# Verify actual standalone routing and proxy identity off the timed path.
+public=http://127.0.0.1:18887
+test "$(curl -s -o /dev/null -w '%{http_code}' "$public/ops/ready")" = 404
+test "$(curl -s -o /dev/null -w '%{http_code}' -H "x-nm-proxy-token: $proxy_token" "$public/ops/ready")" = 204
+curl -fsS -H 'cf-connecting-ip: 203.0.113.1' "$public/api/relay-manager/roles" | jq -e '.privateFixture and (.forwardedVisitor == null)' >/dev/null
+curl -fsS -H "x-nm-proxy-token: $proxy_token" -H 'x-nm-client-ip: 203.0.113.2' "$public/api/relay-manager/roles" | jq -e '.privateFixture and (.forwardedVisitor == "203.0.113.2")' >/dev/null
+kill "$relay_pid"
+wait "$relay_pid" || true
+relay_pid=""
+test "$(curl -s -o /dev/null -w '%{http_code}' -H "x-nm-proxy-token: $proxy_token" "$public/ops/ready")" = 503
+echo 'Private relay routing, proxy identity and readiness checks passed.'
+
+# Confirm SIGTERM drains a real request which has reached the private fixture.
+BENCHMARK_DELAY_MS=600 node scripts/benchmark/private-relay.mjs "$bridge_ip" 18889 >"$out/drain.log" 2>&1 &
+relay_pid=$!
+wait_for "http://$bridge_ip:18889/api/v1/relays/roles"
+curl -fsS --max-time 10 "$public/api/relay-manager/roles" >"$out/drained.json" &
+client_pid=$!
+for _ in {1..100}; do
+  if [[ $(wc -l <"$out/drain.log") -ge 2 ]]; then break; fi
+  sleep 0.02
+done
+test "$(wc -l <"$out/drain.log")" -ge 2
+docker stop -t 30 "$container" >/dev/null
+wait "$client_pid"
+jq -e '.privateFixture' "$out/drained.json" >/dev/null
+echo 'An in-flight private read completed during graceful shutdown.'

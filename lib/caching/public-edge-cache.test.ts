@@ -307,33 +307,36 @@ describe("respondWithPublicEdgeCache", () => {
     expect(second.response?.headers.get("Cache-Control")).toBe(PUBLIC_EDGE_CACHE_CONTROL);
   });
 
-  it.each(["notes", "profiles"])("stores full %s HTML on a repeat visit only", async (route) => {
-    const bucket = createCache();
-    const options = {
-      cache: bucket.cache,
-      recentVisits: new RecentEntityVisits(),
-      cacheVersion: "a",
-    };
-    const request = new Request(`https://nostrmash.com/${route}/abc`);
-    const origin = vi.fn(async () => new Response(`render ${origin.mock.calls.length}`));
+  it.each(["notes", "profiles", "hashtags", "domains", "relays"])(
+    "stores full %s HTML on a repeat visit only",
+    async (route) => {
+      const bucket = createCache();
+      const options = {
+        cache: bucket.cache,
+        recentVisits: new RecentEntityVisits(),
+        cacheVersion: "a",
+      };
+      const request = new Request(`https://nostrmash.com/${route}/abc`);
+      const origin = vi.fn(async () => new Response(`render ${origin.mock.calls.length}`));
 
-    const first = await render(request, origin, options);
-    expect(first.body).toBe("render 1");
-    expect(first.response?.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(bucket.controls).toEqual([]);
-    expect(await bucket.cache.match(documentCacheRequest(request, "a"))).toBeUndefined();
+      const first = await render(request, origin, options);
+      expect(first.body).toBe("render 1");
+      expect(first.response?.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(bucket.controls).toEqual([]);
+      expect(await bucket.cache.match(documentCacheRequest(request, "a"))).toBeUndefined();
 
-    const second = await render(request, origin, options);
-    const third = await render(request, origin, options);
-    expect(second.body).toBe("render 2");
-    expect(third.body).toBe("render 2");
-    expect(origin).toHaveBeenCalledTimes(2);
-    expect(bucket.controls).toEqual([ENTITY_EDGE_CACHE_CONTROL]);
+      const second = await render(request, origin, options);
+      const third = await render(request, origin, options);
+      expect(second.body).toBe("render 2");
+      expect(third.body).toBe("render 2");
+      expect(origin).toHaveBeenCalledTimes(2);
+      expect(bucket.controls).toEqual([ENTITY_EDGE_CACHE_CONTROL]);
 
-    const newBuild = await render(request, origin, { ...options, cacheVersion: "b" });
-    expect(newBuild.body).toBe("render 3");
-    expect(await bucket.cache.match(documentCacheRequest(request, "b"))).toBeUndefined();
-  });
+      const newBuild = await render(request, origin, { ...options, cacheVersion: "b" });
+      expect(newBuild.body).toBe("render 3");
+      expect(await bucket.cache.match(documentCacheRequest(request, "b"))).toBeUndefined();
+    }
+  );
 
   it("expires visit markers and bounds their count and key size", () => {
     const visits = new RecentEntityVisits();
