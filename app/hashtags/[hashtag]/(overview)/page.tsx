@@ -22,6 +22,7 @@ import {
 import { HashtagHistorySection } from "@/components/stats/surface-sections";
 import { extractNativeApiSemantics } from "@/lib/api/normalize";
 import { extractEventAuthorPubkeys, fetchProfilesByPubkey } from "@/lib/api/profile-hydration";
+import { decodeRouteParam } from "@/lib/routing/params";
 import { isValidHashtag } from "@/lib/hashtags";
 import type { Profile } from "@/lib/types/api";
 import { toUserFacingErrorMessage } from "@/lib/errors/user-message";
@@ -30,7 +31,7 @@ import { buildEntityMetadata } from "@/lib/seo/metadata";
 type Params = Promise<{ hashtag: string }>;
 
 function normalizeHashtagParam(value: string): string {
-  return decodeURIComponent(value).trim().replace(/^#/, "").toLowerCase();
+  return decodeRouteParam(value).trim().replace(/^#/, "").toLowerCase();
 }
 
 function hashtagTitle(value: string): string {

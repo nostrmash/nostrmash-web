@@ -15,6 +15,8 @@ import {
   readLastKnownGood,
   storeLastKnownGood,
 } from "@/lib/api/last-known-good";
+import { missingEntityKey, recentlyMissing, rememberMissing } from "@/lib/api/public-not-found";
+import { publicRenderSignal } from "@/lib/security/public-render-signal";
 import { appConfig } from "@/lib/config";
 import { CACHE_REVALIDATE_SECONDS, type CacheClass } from "@/lib/caching/policies";
 import { softParseApiPayload } from "@/lib/api/schemas/parse";
@@ -274,6 +276,19 @@ export async function fetchApiJson<T>(
     }
   }
 
+  const missingKey =
+    !options?.sensitive && !options?.init && !options?.fetcher
+      ? missingEntityKey(path, query)
+      : undefined;
+  if (missingKey && recentlyMissing(missingKey)) {
+    throw new ApiError({
+      status: 404,
+      code: "not_found",
+      message: "API 404: Entity not found.",
+      path,
+    });
+  }
+
   const requestedCacheClass = options?.cacheClass ?? "requestTime";
   // Custom transports and init options can select another principal or representation.
   const cacheClass =
@@ -297,8 +312,11 @@ export async function fetchApiJson<T>(
           setTimeout(() => controller.abort(), timeoutMs);
           return controller.signal;
         })();
+  const renderSignal = publicRenderSignal();
   const signal = combineAbortSignals(
-    [timeoutSignal, options?.init?.signal].filter((value): value is AbortSignal => Boolean(value))
+    [timeoutSignal, options?.init?.signal, renderSignal].filter((value): value is AbortSignal =>
+      Boolean(value)
+    )
   );
 
   const outboundRequestId = createOutboundRequestId();
@@ -311,6 +329,7 @@ export async function fetchApiJson<T>(
   }
 
   const performFetch = async () => {
+    signal.throwIfAborted();
     const forwarded = await visitorRateLimitHeaders(options?.init?.headers);
     const visitor =
       !options?.sensitive && noteBundlePath.test(path)
@@ -373,6 +392,7 @@ export async function fetchApiJson<T>(
       response = await performFetch();
     }
   } catch (error) {
+    if (renderSignal?.aborted || options?.init?.signal?.aborted) throw error;
     if (isAbortError(error)) {
       const timeoutError = new Error(`API request timed out after ${timeoutMs}ms: ${path}`);
       if (!options?.sensitive) reportUpstreamFailure(timeoutError, path, outboundRequestId);
@@ -425,6 +445,18 @@ export async function fetchApiJson<T>(
       `${message}${details}`,
       response.headers.get("retry-after") ?? undefined
     );
+    if (
+      missingKey &&
+      apiError.isNotFound &&
+      apiError.code === "not_found" &&
+      !response.headers.has("set-cookie") &&
+      (response.headers.get("vary") ?? "")
+        .split(",")
+        .every((name) => ["", "accept", "accept-encoding"].includes(name.trim().toLowerCase())) &&
+      !/(?:private|no-store|no-cache)/i.test(response.headers.get("cache-control") ?? "")
+    )
+      rememberMissing(missingKey);
+
     if (!options?.sensitive)
       reportUpstreamFailure(apiError, path, apiError.requestId ?? outboundRequestId);
 

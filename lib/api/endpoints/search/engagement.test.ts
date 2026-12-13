@@ -4,11 +4,17 @@ import { lookupNoteWithEngagement, withSearchEngagementCounts } from "./engageme
 
 vi.mock("@/lib/api/endpoints/notes", () => ({
   getEventCounts: vi.fn(),
+  getEventCountsBatch: vi.fn(async () => null),
   getEventsBatch: vi.fn(),
   getNoteSummary: vi.fn(),
 }));
 
-import { getEventCounts, getEventsBatch, getNoteSummary } from "@/lib/api/endpoints/notes";
+import {
+  getEventCounts,
+  getEventCountsBatch,
+  getEventsBatch,
+  getNoteSummary,
+} from "@/lib/api/endpoints/notes";
 
 const mocked = {
   getEventCounts: vi.mocked(getEventCounts),
@@ -41,6 +47,18 @@ describe("withSearchEngagementCounts", () => {
       ["search excerpt", 0, 2],
       ["search excerpt", 0, 2],
     ]);
+  });
+
+  it("keeps an explicit missing count row without escalating to individual requests", async () => {
+    const ids = ["a".repeat(64), "b".repeat(64)];
+    const notes = ids.map((id) => ({ id, content: "excerpt" }));
+    vi.mocked(getEventCountsBatch).mockResolvedValueOnce(
+      new Map([[ids[0]!, { counts: { reply_count: 7 } }]])
+    );
+    const result = await withSearchEngagementCounts(notes, "requestTime");
+    expect(result.map((note) => note.reply_count)).toEqual([7, undefined]);
+    expect(getEventCounts).not.toHaveBeenCalled();
+    expect(getEventsBatch).not.toHaveBeenCalled();
   });
 
   it("hydrates missing engagement fields from /counts", async () => {

@@ -13,6 +13,7 @@ import { ErrorPanel, LoadErrors } from "@/components/ui/status-panels";
 import { getHashtagNotes, getRelatedHashtags } from "@/lib/api/endpoints";
 import { extractNativeApiSemantics } from "@/lib/api/normalize";
 import { extractEventAuthorPubkeys, fetchProfilesByPubkey } from "@/lib/api/profile-hydration";
+import { decodeRouteParam } from "@/lib/routing/params";
 import { isValidHashtag } from "@/lib/hashtags";
 import { loadMoreHashtagNotes } from "@/app/hashtags/[hashtag]/notes/actions";
 import { LoadMoreList } from "@/components/data/load-more-list";
@@ -32,7 +33,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const HASHTAG_NOTES_WINDOWS = new Set(["24h", "7d", "30d", "all"]);
 
 function normalizeHashtagParam(value: string): string {
-  return decodeURIComponent(value).trim().replace(/^#/, "").toLowerCase();
+  return decodeRouteParam(value).trim().replace(/^#/, "").toLowerCase();
 }
 
 function hashtagTitle(value: string): string {
