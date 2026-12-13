@@ -120,8 +120,8 @@ describe("stale notice registry", () => {
     expect(getStaleDataNotice()).toBeNull();
   });
 
-  it("returns the soft notice after a stale hit is marked", () => {
+  it("does not publish the stale notice outside a request cache", () => {
     markStaleDataServed();
-    expect(getStaleDataNotice()).toBe("Showing earlier data — refreshing shortly.");
+    expect(getStaleDataNotice()).toBeNull();
   });
 });
