@@ -18,6 +18,7 @@ vi.mock("@/lib/api/endpoints/profiles", () => ({
 }));
 
 import { fetchApiJson } from "@/lib/api/http";
+import { ApiError } from "@/lib/api/errors";
 import { getEventCounts, getNoteSummary } from "@/lib/api/endpoints/notes";
 import { getProfile } from "@/lib/api/endpoints/profiles";
 import { getSearch } from "@/lib/api/endpoints/search";
@@ -31,7 +32,7 @@ const pubkey = "b".repeat(64);
 
 describe("getSearch", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
   });
 
   it("returns notes-tab results and falls back to direct event lookup", async () => {
@@ -134,11 +135,6 @@ describe("getSearch", () => {
         profiles: [],
         total: 1,
       })
-      .mockResolvedValueOnce({
-        notes: [{ id: noteId, pubkey, kind: 1, content: "from search", created_at: 1 }],
-        profiles: [],
-        total: 1,
-      })
       .mockRejectedValueOnce(new Error("notes surface down"))
       .mockResolvedValueOnce({
         profiles: [{ pubkey, display_name: "Ada" }],
@@ -156,6 +152,13 @@ describe("getSearch", () => {
     expect(result.hashtags?.[0]?.hashtag).toBe("bitcoin");
     expect(result.relays).toContain("wss://relay.example");
     expect(result.surface_errors?.notes).toBe("Notes search failed.");
+  });
+
+  it.each([400, 429, 503])("does not fan out after an upstream %s", async (status) => {
+    mockedFetch.mockRejectedValueOnce(new ApiError({ status, message: "Failed", path: "/search" }));
+    const result = await getSearch({ q: "fixture", limit: 20 });
+    expect(result.surface_errors?.search).toBe("Search failed.");
+    expect(mockedFetch).toHaveBeenCalledOnce();
   });
 
   it("uses the search bundle when include=suggest data is present", async () => {

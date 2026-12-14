@@ -31,7 +31,7 @@ start_fixture() {
   wait_for http://127.0.0.1:18885/healthz
 }
 exercise() {
-  node scripts/benchmark/run.mjs "$1"
+  BENCHMARK_ASSERT_BUDGET="$([[ "$1" == 18888 ]] && echo 0 || echo 1)" node scripts/benchmark/run.mjs "$1"
   kill "$fixture_pid"
   wait "$fixture_pid" || true
   start_fixture 1
@@ -57,6 +57,7 @@ run_worker() {
   echo
   python3 scripts/benchmark/workerd-usage.py "$worker_pid"
   du -sk "$state"
+  if [[ "$port" == 18886 ]]; then node scripts/benchmark/check-stream-abort.mjs "$port"; fi
   kill "$worker_pid"
   wait "$worker_pid" || true
   worker_pid=""

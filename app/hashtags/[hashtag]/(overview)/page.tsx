@@ -22,6 +22,7 @@ import {
 import { HashtagHistorySection } from "@/components/stats/surface-sections";
 import { extractNativeApiSemantics } from "@/lib/api/normalize";
 import { extractEventAuthorPubkeys, fetchProfilesByPubkey } from "@/lib/api/profile-hydration";
+import { decodeRouteParam } from "@/lib/routing/params";
 import { isValidHashtag } from "@/lib/hashtags";
 import type { Profile } from "@/lib/types/api";
 import { toUserFacingErrorMessage } from "@/lib/errors/user-message";
@@ -30,7 +31,7 @@ import { buildEntityMetadata } from "@/lib/seo/metadata";
 type Params = Promise<{ hashtag: string }>;
 
 function normalizeHashtagParam(value: string): string {
-  return decodeURIComponent(value).trim().replace(/^#/, "").toLowerCase();
+  return decodeRouteParam(value).trim().replace(/^#/, "").toLowerCase();
 }
 
 function hashtagTitle(value: string): string {
@@ -112,7 +113,7 @@ export default async function HashtagPage({ params }: { params: Params }) {
     errors.push(toUserFacingErrorMessage(relatedResult.reason, "Related hashtags lookup failed."));
   }
 
-  const notes = hashtagNotesPayload?.notes ?? hashtagDetailPayload?.notes ?? [];
+  const notes = (hashtagNotesPayload?.notes ?? hashtagDetailPayload?.notes ?? []).slice(0, 8);
   const relatedHashtags =
     relatedHashtagsPayload?.related ??
     relatedHashtagsPayload?.hashtags ??
@@ -126,12 +127,8 @@ export default async function HashtagPage({ params }: { params: Params }) {
   const totalMentions =
     hashtagDetailPayload?.count ?? hashtagDetailPayload?.event_count ?? hashtagNotesPayload?.total;
   const uniqueAuthors = hashtagDetailPayload?.unique_authors;
-  const notesSurfaceBaseHref = `/hashtags/${encodeURIComponent(normalizedHashtag)}/notes`;
-  const notesSurfaceHref =
-    typeof hashtagNotesPayload?.next_cursor === "string" &&
-    hashtagNotesPayload.next_cursor.length > 0
-      ? `${notesSurfaceBaseHref}?cursor=${encodeURIComponent(hashtagNotesPayload.next_cursor)}`
-      : notesSurfaceBaseHref;
+  // The full list defaults to all time and starts at its own first page.
+  const notesSurfaceHref = `/hashtags/${encodeURIComponent(normalizedHashtag)}/notes`;
   if (notes.length > 0) {
     try {
       authorsByPubkey = await fetchProfilesByPubkey(extractEventAuthorPubkeys(notes), "shortTtl");
@@ -218,7 +215,7 @@ export default async function HashtagPage({ params }: { params: Params }) {
       <SectionCard title="Notes snapshot" description="A preview of notes using this hashtag.">
         {notes.length > 0 ? (
           <div className="space-y-3">
-            <NotesList notes={notes.slice(0, 8)} authorsByPubkey={authorsByPubkey} />
+            <NotesList notes={notes} authorsByPubkey={authorsByPubkey} />
             <Link href={notesSurfaceHref} className="text-link inline-block text-sm">
               Open all hashtag notes
             </Link>
@@ -228,7 +225,11 @@ export default async function HashtagPage({ params }: { params: Params }) {
         )}
       </SectionCard>
 
-      <SectionCard title="Related hashtags" description="Nearby topics connected to this hashtag.">
+      <SectionCard
+        id="related-hashtags"
+        title="Related hashtags"
+        description="Nearby topics connected to this hashtag."
+      >
         {relatedHashtags.length > 0 ? (
           <HashtagsList hashtags={relatedHashtags} searchable />
         ) : (

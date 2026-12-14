@@ -5,10 +5,10 @@ import {
   ENTITY_EDGE_CACHE_CONTROL,
   PUBLIC_EDGE_CACHE_CONTROL,
   SECTION_ERROR_RESPONSE_HEADER,
-  applyPublicEdgeCache,
   documentCacheRequest,
   RecentEntityVisits,
   isNoteOrProfileFlight,
+  preparePublicEdgeDocument,
   publicEdgeCacheHeaders,
   respondWithPublicEdgeCache,
   sampleDocumentCache,
@@ -187,7 +187,10 @@ describe("origin cache safety", () => {
     ["Vary", "Cookie"],
   ])("preserves origin policy %s: %s", (name, value) => {
     const origin = response(200, { [name]: value });
-    expect(applyPublicEdgeCache(new URL("https://nostrmash.com/"), origin)).toBe(origin);
+    expect(preparePublicEdgeDocument(new URL("https://nostrmash.com/"), origin)).toEqual({
+      response: origin,
+      eligible: false,
+    });
   });
 });
 
@@ -198,13 +201,17 @@ it("keeps a nonce-bearing response private and preserves its CSP and body", asyn
       "cache-control": "public",
     },
   });
-  const result = applyPublicEdgeCache(new URL("https://nostrmash.com/"), origin);
+  const { response: result, eligible } = preparePublicEdgeDocument(
+    new URL("https://nostrmash.com/"),
+    origin
+  );
+  expect(eligible).toBe(false);
   expect(result.headers.get("cache-control")).toBe("private, no-store");
   expect(result.headers.get("content-security-policy")).toBe("script-src 'nonce-fixture'");
   expect(await result.text()).toContain('nonce="fixture"');
 });
 
-describe("applyPublicEdgeCache", () => {
+describe("preparePublicEdgeDocument", () => {
   it("does not read an entity body to decide the cache", async () => {
     let read = false;
     const body = new ReadableStream({
@@ -214,26 +221,28 @@ describe("applyPublicEdgeCache", () => {
         controller.close();
       },
     });
-    const cached = applyPublicEdgeCache(
+    const { response: cached, eligible } = preparePublicEdgeDocument(
       new URL("https://nostrmash.com/hashtags/bitcoin/notes"),
       new Response(body, { status: 200 })
     );
     expect(read).toBe(false);
+    expect(eligible).toBe(true);
     expect(cached.headers.get("Cache-Control")).toBe(ENTITY_EDGE_CACHE_CONTROL);
     expect(await cached.text()).toContain("Couldn’t load this section");
   });
 
   it("keeps a failed section out of the cache when the response says so", () => {
-    const cached = applyPublicEdgeCache(
+    const { response: cached, eligible } = preparePublicEdgeDocument(
       new URL("https://nostrmash.com/hashtags/bitcoin/notes"),
       new Response("ok", { status: 200, headers: { [SECTION_ERROR_RESPONSE_HEADER]: "1" } })
     );
+    expect(eligible).toBe(false);
     expect(cached.headers.get("Cache-Control")).toBe("private, no-store");
     expect(cached.headers.get(SECTION_ERROR_RESPONSE_HEADER)).toBeNull();
   });
 
   it("streams a ranking without reading the body for the error mark", async () => {
-    const cached = applyPublicEdgeCache(
+    const { response: cached } = preparePublicEdgeDocument(
       new URL("https://nostrmash.com/"),
       new Response("Couldn’t load this section", { status: 200 })
     );
@@ -333,6 +342,24 @@ describe("respondWithPublicEdgeCache", () => {
     expect(first.response?.headers.get("Cache-Control")).toBe("private, no-store");
     expect(second.response?.headers.get("Cache-Control")).toBe(PUBLIC_EDGE_CACHE_CONTROL);
   });
+
+  it.each([
+    [200, "Vary", "Accept-Language"],
+    [200, "Set-Cookie", "fixture=1"],
+    [200, "CDN-Cache-Control", "no-store"],
+    [404, "Content-Type", "text/html"],
+  ])(
+    "rejects origin status %s with %s even with the public max-age",
+    async (status, name, value) => {
+      const { response: result, bucket } = await render(
+        new Request("https://nostrmash.com/relays"),
+        async () => response(status, { "Cache-Control": PUBLIC_EDGE_CACHE_CONTROL, [name]: value })
+      );
+      expect(result?.status).toBe(status);
+      expect(result?.headers.get(name)).toBe(value);
+      expect(bucket?.size()).toBe(0);
+    }
+  );
 
   it.each(["notes", "profiles", "hashtags", "domains", "relays"])(
     "stores full %s HTML on a repeat visit only",

@@ -399,6 +399,7 @@ export default async function NotePage({
                     eventId={eventId}
                     searchParams={resolvedSearchParams}
                     replyCount={replyCount}
+                    known={contentResolution}
                   />
                 </Suspense>
               ) : null}
@@ -453,6 +454,7 @@ export default async function NotePage({
                     rootEventId={rootEventId ?? eventId}
                     searchParams={resolvedSearchParams}
                     replyCount={replyCount}
+                    known={contentResolution}
                   />
                 </Suspense>
               )}

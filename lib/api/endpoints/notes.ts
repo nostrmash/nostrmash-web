@@ -84,6 +84,41 @@ export async function getEventsBatch(
   return { events, missing };
 }
 
+/**
+ * Search only needs compact counters. Missing rows are explicit and a
+ * batch transport error remains distinguishable from an existing empty row.
+ */
+export async function getEventCountsBatch(eventIds: string[], cacheClass: CacheClass) {
+  const result = await fetchApiJson<{
+    items?: Array<{
+      event_id?: string;
+      status?: string;
+      counts?: Record<string, unknown>;
+    }>;
+  }>("/api/v1/events/batch/counts", {
+    cacheClass,
+    init: {
+      method: "POST",
+      body: JSON.stringify({ ids: eventIds }),
+      headers: { "content-type": "application/json" },
+    },
+  });
+  if (!Array.isArray(result.items)) return null;
+  const requested = new Set(eventIds);
+  return new Map(
+    result.items.flatMap((item) =>
+      item?.status === "available" &&
+      item.event_id &&
+      requested.has(item.event_id) &&
+      item.counts &&
+      typeof item.counts === "object" &&
+      !Array.isArray(item.counts)
+        ? [[item.event_id, normalizeEventCountsResponse({ counts: item.counts })] as const]
+        : []
+    )
+  );
+}
+
 export async function getEventComments(
   eventId: string,
   cacheClass: CacheClass = "shortTtl"

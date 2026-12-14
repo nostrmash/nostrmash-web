@@ -43,11 +43,11 @@
     "generate:api-types": "openapi-typescript ../nostrmash/docs/openapi.yaml -o lib/types/generated/api.d.ts"
   },
   "dependencies": {
-    "@noble/curves": "2.4.0",
-    "@sentry/nextjs": "^11.23.0",
-    "hls.js": "^1.7.4",
-    "jose": "^6.3.0",
-    "next": "16.5.0",
+    "@noble/curves": "2.5.0",
+    "@sentry/nextjs": "^11.25.0",
+    "hls.js": "^1.7.5",
+    "jose": "^6.3.1",
+    "next": "16.5.1",
     "nostr-tools": "2.26.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

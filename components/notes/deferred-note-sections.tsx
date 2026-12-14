@@ -1,3 +1,4 @@
+import type { NoteContentResolution } from "@/components/explorer/note-content";
 import { cache } from "react";
 
 import { loadDirectReplies, loadMoreReplies, loadQuotes } from "@/app/notes/[eventId]/actions";
@@ -33,12 +34,14 @@ export async function DeferredNoteAncestors({
   eventId,
   searchParams,
   replyCount,
+  known,
 }: {
   eventId: string;
   replyCount?: number;
+  known?: NoteContentResolution;
   searchParams: Record<string, string | string[] | undefined>;
 }) {
-  const data = await loadThreadOnce(eventId, searchParams, replyCount);
+  const data = await loadThreadOnce(eventId, searchParams, replyCount, known);
   if (data.ancestors.length === 0 && data.missingAncestorIds.length === 0) return null;
   return (
     <ThreadAncestors
@@ -55,21 +58,23 @@ export async function DeferredNoteThread({
   rootEventId,
   searchParams,
   replyCount,
+  known,
 }: {
   eventId: string;
   rootEventId: string;
   searchParams: Record<string, string | string[] | undefined>;
   /** Known total from the note summary, used for the heading. */
   replyCount?: number;
+  known?: NoteContentResolution;
 }) {
   // Activity counts describe the whole thread, so they sit beside the heading
   // only when this page is the root. A reply's own "1 reply" is a different scope.
   const isThreadRoot = eventId.toLowerCase() === rootEventId.toLowerCase();
-  const data = await loadThreadOnce(eventId, searchParams, replyCount);
+  const data = await loadThreadOnce(eventId, searchParams, replyCount, known);
   if (data.rateLimited) return <SoftRefreshNote message={data.errorMessage} />;
   const [stats, commentPage] = await Promise.all([
     isThreadRoot ? loadThreadActivityStats(rootEventId) : Promise.resolve(null),
-    loadNoteComments(eventId),
+    loadNoteComments(eventId, data.contentResolution),
   ]);
   const nextCursor =
     typeof data.repliesNextCursor === "string" && data.repliesNextCursor.length > 0
