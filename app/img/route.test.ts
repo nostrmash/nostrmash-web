@@ -1,9 +1,14 @@
+import { readFile } from "node:fs/promises";
+import sharp from "sharp";
+import * as nodeTransport from "@/lib/security/public-https-node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GET } from "@/app/img/route";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 function request(query: string): Request {
@@ -57,6 +62,24 @@ describe("display image route", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("image/webp");
     expect(response.headers.get("cache-control")).toContain("max-age=86400");
+  });
+
+  it("produces a bounded native thumbnail and reuses it across unrelated outer parameters", async () => {
+    vi.stubEnv("NOSTRMASH_STANDALONE", "1");
+    const input = await readFile("public/icon-512.png");
+    const fetch = vi
+      .spyOn(nodeTransport, "nodePublicFetch")
+      .mockResolvedValue(
+        new Response(Uint8Array.from(input), { headers: { "content-type": "image/png" } })
+      );
+    const query = "src=https%3A%2F%2Fcdn.example%2Ffixture.png&w=96";
+    const first = await GET(request(query));
+    expect(first.status).toBe(200);
+    const bytes = Buffer.from(await first.arrayBuffer());
+    expect(await sharp(bytes).metadata()).toMatchObject({ width: 96, format: "webp" });
+    const repeat = await GET(request(query + "&tracking=unused"));
+    expect(Buffer.from(await repeat.arrayBuffer())).toEqual(bytes);
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it("redirects to the original when the transform is not an image", async () => {

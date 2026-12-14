@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 /** Below this scroll offset a new payload can replace the list in place. */
@@ -26,8 +26,18 @@ export function LiveRefresh({ intervalMs = 75_000 }: { intervalMs?: number }) {
     () => true
   );
 
+  const lastInteraction = useRef(0);
   useEffect(() => {
+    if (isPending) return;
+    if (!lastInteraction.current) lastInteraction.current = Date.now();
+    const active = () => {
+      lastInteraction.current = Date.now();
+    };
+    window.addEventListener("pointerdown", active);
+    window.addEventListener("keydown", active);
+    window.addEventListener("focus", active);
     const tick = () => {
+      if (Date.now() - lastInteraction.current > 5 * 60_000 || !document.hasFocus()) return;
       if (document.visibilityState !== "visible" || !navigator.onLine) return;
       if (window.scrollY <= TOP_OF_PAGE_PX) {
         setUpdateReady(false);
@@ -40,8 +50,11 @@ export function LiveRefresh({ intervalMs = 75_000 }: { intervalMs?: number }) {
     const timer = window.setInterval(tick, intervalMs);
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener("pointerdown", active);
+      window.removeEventListener("keydown", active);
+      window.removeEventListener("focus", active);
     };
-  }, [intervalMs, router, startTransition]);
+  }, [intervalMs, isPending, router, startTransition]);
 
   if (!online) {
     return (

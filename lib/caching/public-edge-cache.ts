@@ -53,6 +53,8 @@ type CacheOutcome =
   | "miss_partial"
   | "miss_oversize"
   | "miss_uncacheable"
+  | "bypass_request"
+  | "miss_buffer_busy"
   | "bypass_personal"
   | "bypass_flight"
   | "unavailable"
@@ -133,14 +135,32 @@ export const SECTION_ERROR_RESPONSE_HEADER = "x-nm-section-error";
 const DOCUMENT_VARY = ["RSC", "Next-Router-Prefetch"];
 
 const VARY_DROPPED = new Set(["next-router-state-tree", "next-router-segment-prefetch"]);
+const SHARED_VARY = new Set(["accept-encoding", "rsc", "next-router-prefetch", ...VARY_DROPPED]);
+const NONSHAREABLE =
+  /(?:^|,)\s*(?:private|no-store|no-cache|must-revalidate|proxy-revalidate)(?:\s*(?:=|,|$))/i;
 
 /** Above this, the document is streamed to the visitor and not stored. */
 const DEFAULT_MAX_CACHE_BYTES = 2_000_000;
+let activeDocumentBuffers = 0;
 
 const ROUTER_HEADERS_STRIPPED = ["next-router-state-tree", "next-router-segment-prefetch"];
 const ENTITY_DOCUMENT_PATH = /^\/(?:profiles|notes)\/[^/]+\/?$/;
-const CACHE_ENTRY_PARAM = "__nm_cache_entry";
-const REPEAT_VISIT_TTL_SECONDS = 600;
+/** The shared body cache is checked even when an isolate has never seen this URL. */
+export class RecentEntityVisits {
+  private entries = new Map<string, number>();
+  has(key: string) {
+    return (this.entries.get(key) ?? 0) > Date.now();
+  }
+  record(key: string) {
+    if (key.length > 1024) return;
+    this.entries.delete(key);
+    if (this.entries.size >= 2048) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest !== undefined) this.entries.delete(oldest);
+    }
+    this.entries.set(key, Date.now() + 600_000);
+  }
+}
 
 export type DocumentCache = {
   match(request: Request): Promise<Response | undefined>;
@@ -156,7 +176,7 @@ export function isNoteOrProfileFlight(request: Request, pathname: string): boole
   );
 }
 
-function cacheControlFor(pathname: string): string | null {
+export function cacheControlFor(pathname: string): string | null {
   if (pathname === "/relays/manager") return null;
   if (SHARED_EXACT_PATHS.has(pathname) || pathname.startsWith("/stats/")) {
     return PUBLIC_EDGE_CACHE_CONTROL;
@@ -250,12 +270,39 @@ function wouldRedirectPersonalized(url: URL, cookieHeader: string | null): boole
   return resolveRankingPreference(path, params, lang, viewer).redirectTo !== undefined;
 }
 
+function hasResponseNonce(response: Response) {
+  return ["content-security-policy", "content-security-policy-report-only"].some((name) =>
+    /'nonce-/i.test(response.headers.get(name) ?? "")
+  );
+}
+
 export function publicEdgeCacheHeaders(url: URL, response: Response): Headers | null {
   const cacheControl = cacheControlFor(url.pathname);
   if (!cacheControl) return null;
   if (response.status !== 200) return null;
-  // A Set-Cookie response is not safe to reuse.
-  if (response.headers.has("set-cookie")) return null;
+  // Keep the origin's private/freshness policies and per-response CSP intact.
+  if (response.headers.has("set-cookie") || response.headers.has("www-authenticate")) return null;
+  if (
+    [
+      "cache-control",
+      "cdn-cache-control",
+      "cloudflare-cdn-cache-control",
+      "surrogate-control",
+    ].some((name) => {
+      const value = response.headers.get(name) ?? "";
+      return (
+        NONSHAREABLE.test(value) || /(?:^|,)\s*(?:s-maxage|max-age)\s*=\s*"?0(?:\D|$)/i.test(value)
+      );
+    })
+  )
+    return null;
+  if (hasResponseNonce(response)) return null;
+  if (
+    (response.headers.get("vary") ?? "")
+      .split(",")
+      .some((field) => field.trim() && !SHARED_VARY.has(field.trim().toLowerCase()))
+  )
+    return null;
 
   const headers = new Headers(response.headers);
   headers.set("Cache-Control", cacheControl);
@@ -277,36 +324,49 @@ export function publicEdgeCacheHeaders(url: URL, response: Response): Headers | 
  * A failed section is signaled with {@link SECTION_ERROR_RESPONSE_HEADER}
  * or, from a server component, via {@link takeSectionError}.
  */
-export function applyPublicEdgeCache(url: URL, response: Response): Response {
+export function preparePublicEdgeDocument(url: URL, response: Response) {
   const headers = publicEdgeCacheHeaders(url, response);
-  if (!headers) return response;
+  if (!headers) {
+    if (!cacheControlFor(url.pathname) || !hasResponseNonce(response)) {
+      return { response, eligible: false };
+    }
+    const privateHeaders = new Headers(response.headers);
+    privateHeaders.set("cache-control", LIVE_ENTITY_CACHE_CONTROL);
+    privateHeaders.set("cdn-cache-control", "no-store");
+    privateHeaders.set("cloudflare-cdn-cache-control", "no-store");
+    return {
+      response: new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: privateHeaders,
+      }),
+      eligible: false,
+    };
+  }
 
   const sectionFailed = response.headers.get(SECTION_ERROR_RESPONSE_HEADER) === "1";
   headers.delete(SECTION_ERROR_RESPONSE_HEADER);
   if (sectionFailed) headers.set("Cache-Control", "private, no-store");
 
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
+  return {
+    response: new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    }),
+    eligible: !sectionFailed,
+  };
 }
 
 /** Cache key for one document variant. The state tree is intentionally absent. */
-export function documentCacheRequest(
-  request: Request,
-  cacheVersion?: string,
-  entry: "document" | "repeat-visit" = "document"
-): Request {
+export function documentCacheRequest(request: Request, cacheVersion?: string): Request {
   const url = new URL(request.url);
   url.hash = "";
   // These documents contain build-specific pagination actions and router
   // state. A new deployment must render its own copy.
-  if (
-    cacheVersion &&
-    /^\/(?:hashtags\/[^/]+\/notes|(?:profiles|notes)\/[^/]+)\/?$/.test(url.pathname)
-  ) {
+  if (cacheVersion) {
     url.searchParams.set("__nm_worker_version", cacheVersion);
+    url.searchParams.set("__nm_document_policy", "2");
   }
   url.searchParams.set("__nm_rsc", request.headers.get("rsc") ?? "");
   url.searchParams.set("__nm_prefetch", request.headers.get("next-router-prefetch") ?? "");
@@ -318,10 +378,6 @@ export function documentCacheRequest(
     readCookie(request.headers.get("cookie"), DISCOVERY_30D_HIDDEN_COOKIE) === "1"
   ) {
     url.searchParams.set("__nm_no30d", "1");
-  }
-  if (ENTITY_DOCUMENT_PATH.test(url.pathname)) {
-    // Keep the marker and body keys separate while retaining the incoming query.
-    url.searchParams.append(CACHE_ENTRY_PARAM, entry);
   }
   return new Request(url.toString(), { method: "GET" });
 }
@@ -359,11 +415,6 @@ function renderUntilDisconnect(request: Request, origin: (request: Request) => P
   });
 }
 
-function isStoredDocument(response: Response): boolean {
-  const cacheControl = response.headers.get("Cache-Control");
-  return cacheControl === PUBLIC_EDGE_CACHE_CONTROL || cacheControl === ENTITY_EDGE_CACHE_CONTROL;
-}
-
 async function storeDocument(
   cache: DocumentCache,
   key: Request,
@@ -397,13 +448,15 @@ export async function respondWithPublicEdgeCache(input: {
   report?: ReportOutcome;
   maxCacheBytes?: number;
   cacheVersion?: string;
-  admitEntityDocumentsOnRepeat?: boolean;
+  recentVisits?: RecentEntityVisits;
+  repeatSearch?: boolean;
 }): Promise<Response | null> {
   const { request, cache, origin, waitUntil, cacheVersion, report } = input;
   if (request.method !== "GET") return null;
   const url = new URL(request.url);
   if (url.pathname === "/video-frame") return null;
-  if (!cacheControlFor(url.pathname)) return null;
+  const policy = cacheControlFor(url.pathname);
+  if (!policy) return null;
   const cookieHeader = request.headers.get("cookie");
   if (
     wouldRedirectPersonalized(url, cookieHeader) ||
@@ -414,7 +467,7 @@ export async function respondWithPublicEdgeCache(input: {
   }
 
   const key = documentCacheRequest(request, cacheVersion);
-  let firstVisitKey: Request | undefined;
+  let firstVisit = false;
   if (cache) {
     try {
       const hit = await cache.match(key);
@@ -425,17 +478,8 @@ export async function respondWithPublicEdgeCache(input: {
     } catch {
       // The page still renders. A cache read is not required to answer.
     }
-    if (
-      input.admitEntityDocumentsOnRepeat &&
-      ENTITY_DOCUMENT_PATH.test(url.pathname) &&
-      request.headers.get("rsc") !== "1"
-    ) {
-      const markerKey = documentCacheRequest(request, cacheVersion, "repeat-visit");
-      try {
-        if (!(await cache.match(markerKey))) firstVisitKey = markerKey;
-      } catch {
-        // A marker lookup failure falls back to the normal document cache.
-      }
+    if (input.recentVisits && (policy === ENTITY_EDGE_CACHE_CONTROL || input.repeatSearch)) {
+      firstVisit = !input.recentVisits.has(key.url);
     }
   }
 
@@ -456,8 +500,8 @@ export async function respondWithPublicEdgeCache(input: {
     throw error;
   }
 
-  const prepared = applyPublicEdgeCache(url, originResponse);
-  if (!cache || !isStoredDocument(prepared)) {
+  const { response: prepared, eligible } = preparePublicEdgeDocument(url, originResponse);
+  if (!cache || !eligible) {
     const failed = takeSectionError(requestId);
     if (!cache) report?.("unavailable");
     else if (originResponse.headers.get(SECTION_ERROR_RESPONSE_HEADER) === "1") {
@@ -467,13 +511,19 @@ export async function respondWithPublicEdgeCache(input: {
   }
 
   const maxCacheBytes = input.maxCacheBytes ?? DEFAULT_MAX_CACHE_BYTES;
-  const entity = prepared.headers.get("Cache-Control") === ENTITY_EDGE_CACHE_CONTROL;
   const clientHeaders = new Headers(prepared.headers);
-  if (entity) clientHeaders.set("Cache-Control", LIVE_ENTITY_CACHE_CONTROL);
+  clientHeaders.set("Cache-Control", LIVE_ENTITY_CACHE_CONTROL);
+  let collect = !firstVisit && activeDocumentBuffers < 4;
+  if (collect) activeDocumentBuffers++;
+  const release = () => {
+    if (!collect) return;
+    collect = false;
+    activeDocumentBuffers--;
+  };
 
   const remember = async (size: number, chunks: Uint8Array[] | null) => {
     const failed = takeSectionError(requestId);
-    if (entity && failed) {
+    if (failed) {
       report?.("miss_partial", failed);
       return;
     }
@@ -481,16 +531,13 @@ export async function respondWithPublicEdgeCache(input: {
       report?.("miss_oversize");
       return;
     }
-    if (firstVisitKey) {
-      // Separate keys keep a slow first render from overwriting a cached document.
-      await cache.put(
-        firstVisitKey,
-        new Response(null, {
-          status: 204,
-          headers: { "Cache-Control": `public, max-age=${REPEAT_VISIT_TTL_SECONDS}` },
-        })
-      );
+    if (firstVisit) {
+      input.recentVisits?.record(key.url);
       report?.("miss_first_visit");
+      return;
+    }
+    if (!collect) {
+      report?.("miss_buffer_busy");
       return;
     }
     const bytes = new ArrayBuffer(size);
@@ -506,7 +553,11 @@ export async function respondWithPublicEdgeCache(input: {
   };
 
   if (!prepared.body) {
-    waitUntil(remember(0, null).catch(() => report?.("error")));
+    waitUntil(
+      remember(0, null)
+        .catch(() => report?.("error"))
+        .finally(release)
+    );
     return new Response(null, {
       status: prepared.status,
       statusText: prepared.statusText,
@@ -517,7 +568,7 @@ export async function respondWithPublicEdgeCache(input: {
   // Pull from the origin only while a reader wants data. A disconnected
   // reader must never keep the render alive via a background cache write.
   const reader = prepared.body.getReader();
-  let chunks: Uint8Array[] | null = firstVisitKey ? null : [];
+  let chunks: Uint8Array[] | null = collect ? [] : [];
   let total = 0;
   let finished = false;
   const signal = request.signal;
@@ -530,6 +581,7 @@ export async function respondWithPublicEdgeCache(input: {
     if (finished) return;
     finish();
     chunks = null;
+    release();
     takeSectionError(requestId);
     report?.stage?.("client_disconnected");
     void reader.cancel(reason).catch(() => undefined);
@@ -552,8 +604,11 @@ export async function respondWithPublicEdgeCache(input: {
           if (!done) {
             if (total === 0 && value.byteLength) report?.stage?.("first_byte");
             total += value.byteLength;
-            if (total > maxCacheBytes) chunks = null;
-            chunks?.push(value);
+            if (total > maxCacheBytes || (chunks?.length ?? 0) >= 1024) {
+              chunks = null;
+              release();
+            }
+            if (chunks && value.byteLength) chunks.push(value.slice());
             controller.enqueue(value);
             return;
           }
@@ -561,12 +616,17 @@ export async function respondWithPublicEdgeCache(input: {
           controller.close();
           report?.stage?.("body_complete");
           // Only a completed response is eligible for background work.
-          waitUntil(remember(total, chunks).catch(() => report?.("error")));
+          waitUntil(
+            remember(total, chunks)
+              .catch(() => report?.("error"))
+              .finally(release)
+          );
           chunks = null;
         } catch (error) {
           if (finished) return;
           finish();
           chunks = null;
+          release();
           takeSectionError(requestId);
           report?.stage?.("body_error");
           controller.error(error);

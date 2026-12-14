@@ -48,3 +48,18 @@ test.describe("keyboard pagination without JavaScript", () => {
     });
   }
 });
+
+test("hashtag notes link to related topics and the full list starts at page one", async ({
+  page,
+}) => {
+  await page.goto("/hashtags/nostr/notes");
+  await expect(page.getByRole("heading", { name: "#nostr notes", exact: true })).toBeVisible();
+  const related = page.getByRole("link", { name: "See related hashtags" });
+  await expect(related).toHaveAttribute("href", "/hashtags/nostr#related-hashtags");
+  await related.click();
+  await expect(page.getByRole("heading", { name: "Related hashtags" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open all hashtag notes" })).toHaveAttribute(
+    "href",
+    "/hashtags/nostr/notes"
+  );
+});

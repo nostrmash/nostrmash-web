@@ -1,17 +1,24 @@
 import type { z } from "zod";
 
 import { ApiError, isAbortError, isApiTimeoutError } from "@/lib/api/errors";
-import { forwardableClientIp, visitorForwardHeaders } from "@/lib/api/search-suggest-params";
+import {
+  forwardableClientIp,
+  standaloneVisitor,
+  visitorForwardHeaders,
+} from "@/lib/api/search-suggest-params";
 import {
   buildLkgKey,
   isLkgCacheClass,
-  isBoundedCachePath,
+  admitsSharedQuery,
+  readFreshMemory,
   markStaleDataServed,
   readLastKnownGood,
   storeLastKnownGood,
 } from "@/lib/api/last-known-good";
+import { missingEntityKey, recentlyMissing, rememberMissing } from "@/lib/api/public-not-found";
+import { publicRenderSignal } from "@/lib/security/public-render-signal";
 import { appConfig } from "@/lib/config";
-import { toNextFetchConfig, type CacheClass } from "@/lib/caching/policies";
+import { CACHE_REVALIDATE_SECONDS, type CacheClass } from "@/lib/caching/policies";
 import { softParseApiPayload } from "@/lib/api/schemas/parse";
 import { captureApiError, isExpectedApiStatus, normalizeApiPath } from "@/lib/telemetry/sentry";
 import { traceApiCall } from "@/lib/telemetry/trace";
@@ -48,9 +55,12 @@ async function visitorRateLimitHeaders(
   try {
     const { headers } = await import("next/headers");
     const incoming = await headers();
-    const ip = forwardableClientIp(
-      incoming.get("cf-connecting-ip") ?? incoming.get("x-forwarded-for")?.split(",")[0] ?? ""
-    );
+    const ip =
+      process.env.NOSTRMASH_STANDALONE === "1"
+        ? standaloneVisitor(incoming)
+        : forwardableClientIp(
+            incoming.get("cf-connecting-ip") ?? incoming.get("x-forwarded-for")?.split(",")[0] ?? ""
+          );
     if (!ip) return {};
     return visitorForwardHeaders(ip);
   } catch (error) {
@@ -259,6 +269,9 @@ export async function fetchApiJson<T>(
     fetcher?: (url: string, init: RequestInit) => Promise<Response>;
   }
 ): Promise<T> {
+  const renderSignal = publicRenderSignal();
+  renderSignal?.throwIfAborted();
+  options?.init?.signal?.throwIfAborted();
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(options?.query ?? {})) {
     if (value !== undefined && value !== "") {
@@ -266,20 +279,33 @@ export async function fetchApiJson<T>(
     }
   }
 
+  const missingKey =
+    !options?.sensitive && !options?.init && !options?.fetcher
+      ? missingEntityKey(path, query)
+      : undefined;
+  if (missingKey && recentlyMissing(missingKey)) {
+    throw new ApiError({
+      status: 404,
+      code: "not_found",
+      message: "API 404: Entity not found.",
+      path,
+    });
+  }
+
   const requestedCacheClass = options?.cacheClass ?? "requestTime";
-  // Central guard: durable caching (Next's fetch cache + LKG) persists to R2,
-  // a billed Class A write per entry. Only the bounded, shared endpoints in
-  // BOUNDED_CACHE_PATHS can ever amortize that write with later reads.
-  // Per-entity paths (notes/profiles/hashtags/domains by id, search) are an
-  // unbounded key space that scraper botnets — spoofed browser UAs across
-  // thousands of residential IPs, immune to robots.txt — walk at millions of
-  // unique keys per day, so caching them durably is a write-only bill.
-  // Enforcing this here (rather than at ~50 call sites) means new endpoints
-  // are safe by default.
-  const cacheClass: CacheClass =
-    options?.sensitive || (requestedCacheClass !== "requestTime" && !isBoundedCachePath(path))
-      ? "requestTime"
-      : requestedCacheClass;
+  // Custom transports and init options can select another principal or representation.
+  const cacheClass =
+    !options?.sensitive && !options?.init && !options?.fetcher && admitsSharedQuery(path, query)
+      ? requestedCacheClass
+      : "requestTime";
+  const lkgKey = isLkgCacheClass(cacheClass) ? buildLkgKey(path, query) : null;
+  const parsePayload = (json: unknown): T =>
+    options?.schema ? (softParseApiPayload(options.schema, json, `api:${path}`) as T) : (json as T);
+  const ttl = CACHE_REVALIDATE_SECONDS[cacheClass];
+  if (lkgKey && ttl) {
+    const fresh = readFreshMemory(lkgKey, ttl * 1000);
+    if (fresh) return parsePayload(fresh.payload);
+  }
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS[cacheClass];
   const timeoutSignal =
     typeof AbortSignal.timeout === "function"
@@ -290,24 +316,24 @@ export async function fetchApiJson<T>(
           return controller.signal;
         })();
   const signal = combineAbortSignals(
-    [timeoutSignal, options?.init?.signal].filter((value): value is AbortSignal => Boolean(value))
+    [timeoutSignal, options?.init?.signal, renderSignal].filter((value): value is AbortSignal =>
+      Boolean(value)
+    )
   );
 
   const outboundRequestId = createOutboundRequestId();
-  // The bounded-path guard above already downgraded unbounded paths to
-  // "requestTime", so a cacheable class here implies an LKG-worthy path.
-  const lkgKey = isLkgCacheClass(cacheClass) ? buildLkgKey(path, query) : null;
-
   async function tryServeLastKnownGood(error: unknown): Promise<T> {
     if (!lkgKey) throw error;
     const entry = await readLastKnownGood(lkgKey);
     if (!entry) throw error;
     markStaleDataServed();
-    return entry.payload as T;
+    return parsePayload(entry.payload);
   }
 
   const performFetch = async () => {
+    signal.throwIfAborted();
     const forwarded = await visitorRateLimitHeaders(options?.init?.headers);
+    signal.throwIfAborted();
     const visitor =
       !options?.sensitive && noteBundlePath.test(path)
         ? (forwarded["CF-Connecting-IP"] ??
@@ -331,16 +357,17 @@ export async function fetchApiJson<T>(
     const request = () =>
       (options?.fetcher ?? fetch)(buildApiUrl(path, query), {
         method: "GET",
-        ...toNextFetchConfig(cacheClass),
         ...options?.init,
+        cache: "no-store",
+        next: { revalidate: 0 },
         signal,
         // workerd supports manual redirects. Reject them before using the response.
-        ...(options?.sensitive ? { cache: "no-store", redirect: "manual" } : {}),
+        ...(options?.sensitive ? { redirect: "manual" } : {}),
         headers: {
           Accept: "application/json",
           "X-Request-Id": outboundRequestId,
           ...forwarded,
-          ...(options?.init?.headers ?? {}),
+          ...Object.fromEntries(new Headers(options?.init?.headers)),
         },
       });
     const result = await (options?.sensitive ? request() : traceApiCall(`api:${path}`, request));
@@ -368,6 +395,7 @@ export async function fetchApiJson<T>(
       response = await performFetch();
     }
   } catch (error) {
+    if (renderSignal?.aborted || options?.init?.signal?.aborted) throw error;
     if (isAbortError(error)) {
       const timeoutError = new Error(`API request timed out after ${timeoutMs}ms: ${path}`);
       if (!options?.sensitive) reportUpstreamFailure(timeoutError, path, outboundRequestId);
@@ -420,6 +448,18 @@ export async function fetchApiJson<T>(
       `${message}${details}`,
       response.headers.get("retry-after") ?? undefined
     );
+    if (
+      missingKey &&
+      apiError.isNotFound &&
+      apiError.code === "not_found" &&
+      !response.headers.has("set-cookie") &&
+      (response.headers.get("vary") ?? "")
+        .split(",")
+        .every((name) => ["", "accept", "accept-encoding"].includes(name.trim().toLowerCase())) &&
+      !/(?:private|no-store|no-cache)/i.test(response.headers.get("cache-control") ?? "")
+    )
+      rememberMissing(missingKey);
+
     if (!options?.sensitive)
       reportUpstreamFailure(apiError, path, apiError.requestId ?? outboundRequestId);
 
@@ -432,11 +472,23 @@ export async function fetchApiJson<T>(
   }
 
   const json = (await response.json()) as T;
-  const parsed = options?.schema
-    ? (softParseApiPayload(options.schema, json, `api:${path}`) as T)
-    : json;
-  if (lkgKey) {
-    await storeLastKnownGood(lkgKey, parsed);
+  const forbidsSharing =
+    response.headers.has("set-cookie") ||
+    /(?:^|,)\s*(?:private|no-store|no-cache|must-revalidate|proxy-revalidate)\b/i.test(
+      response.headers.get("cache-control") ?? ""
+    ) ||
+    (response.headers.get("vary") ?? "")
+      .split(",")
+      .some((header) => !["", "accept", "accept-encoding"].includes(header.trim().toLowerCase()));
+  if (lkgKey && !forbidsSharing) {
+    const control = response.headers.get("cache-control") ?? "";
+    const maxAge =
+      /(?:^|,)\s*s-maxage="?([0-9]+)/i.exec(control) ??
+      /(?:^|,)\s*max-age="?([0-9]+)/i.exec(control);
+    const remaining = maxAge
+      ? Math.max(0, Number(maxAge[1]) - Number(response.headers.get("age") ?? 0)) * 1000
+      : undefined;
+    if (remaining === undefined || remaining > 0) await storeLastKnownGood(lkgKey, json, remaining);
   }
-  return parsed;
+  return parsePayload(json);
 }

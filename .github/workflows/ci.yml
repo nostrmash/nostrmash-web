@@ -62,6 +62,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -81,6 +83,14 @@ jobs:
         run: pnpm cf:build
         env:
           NOSTRMASH_API_BASE_URL: https://api.nostrmash.com
+
+      - name: Compare local runtimes when portability or benchmark files change
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          if ! git diff --quiet HEAD^1 HEAD -- Dockerfile compose.frontend.yml scripts/benchmark cloudflare/worker.ts; then
+            BENCHMARK_BASE_REV=HEAD^1 scripts/benchmark/compare.sh
+          fi
 
   e2e:
     runs-on: ubuntu-latest

@@ -11,6 +11,7 @@ import {
   clientIpFromRequest,
   forwardableClientIp,
   visitorForwardHeaders,
+  standaloneVisitor,
 } from "@/lib/api/search-suggest-params";
 import {
   searchSuggestResponseSchema,
@@ -47,7 +48,10 @@ export async function GET(request: NextRequest) {
   const clientIp = clientIpFromRequest(request.headers);
   // Only echo an address Cloudflare already attested. A synthesized loopback
   // or "unknown" value makes the upstream reject the suggest call.
-  const forwardedIp = forwardableClientIp(request.headers.get("cf-connecting-ip") ?? "");
+  const forwardedIp =
+    process.env.NOSTRMASH_STANDALONE === "1"
+      ? standaloneVisitor(request.headers)
+      : forwardableClientIp(request.headers.get("cf-connecting-ip") ?? "");
   const allowed = await allowEdgeRateLimit(clientIp);
   if (!allowed) {
     return NextResponse.json(

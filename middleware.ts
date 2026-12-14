@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { isValidPubkeyOrNpubParam } from "@/lib/routing/params";
+import { publicRequestStatus } from "@/lib/security/public-request-admission";
 import { RANKING_PATHS, VIEWER_ONLY_PATHS } from "@/lib/routing/ranking-paths";
 import { LANGUAGE_COOKIE, resolveRankingPreference } from "@/lib/search-params/ranking-decision";
 import { VIEWER_COOKIE, resolveViewerPreference } from "@/lib/search-params/viewer";
@@ -67,20 +67,27 @@ export function middleware(request: NextRequest) {
     return redirected;
   }
 
-  const profileMatch = /^\/profiles\/([^/]+)$/.exec(request.nextUrl.pathname);
-  if (profileMatch) {
-    const param = decodeURIComponent(profileMatch[1] ?? "");
-    // Invalid identifiers never match a profile. Rewriting to an unmatched
-    // path renders the root not-found page (the in-page notFound() shell stays
-    // blank) and keeps the 404 status.
-    if (!isValidPubkeyOrNpubParam(param)) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/__profile-not-found";
-      const rewrite = NextResponse.rewrite(url, { request: { headers: requestHeaders } });
-      rewrite.headers.set("Content-Security-Policy", csp);
-      rewrite.headers.set("X-Frame-Options", "DENY");
-      return rewrite;
-    }
+  const rejected = publicRequestStatus(request.method, new URL(request.url));
+  if (rejected === 400) {
+    return new NextResponse(
+      request.method === "HEAD" ? null : "Invalid search or pagination parameters.",
+      {
+        status: 400,
+        headers: {
+          "cache-control": "no-store",
+          "content-type": "text/plain; charset=utf-8",
+          "content-security-policy": csp,
+        },
+      }
+    );
+  }
+  if (rejected === 404) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/__public-entity-not-found";
+    const rewrite = NextResponse.rewrite(url, { request: { headers: requestHeaders } });
+    rewrite.headers.set("Content-Security-Policy", csp);
+    rewrite.headers.set("X-Frame-Options", "DENY");
+    return rewrite;
   }
 
   const response = NextResponse.next({

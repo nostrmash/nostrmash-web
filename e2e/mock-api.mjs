@@ -462,11 +462,41 @@ function readBody(req) {
   });
 }
 
+const modernBenchmark = process.env.MOCK_API_BENCHMARK === "1";
+const noReports = () => ({ count: 0, checked_at: new Date().toISOString() });
+const benchmarkPaths = new Map();
+let benchmarkCalls = 0;
+const benchmarkStream = { started: 0, closed: 0, callsAtClose: 0 };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
   const path = url.pathname;
 
-  if (path === "/healthz") {
+  if (modernBenchmark) {
+    if (path === "/__benchmark/count")
+      return json(res, 200, {
+        calls: benchmarkCalls,
+        routes: Object.fromEntries(benchmarkPaths),
+        stream: benchmarkStream,
+      });
+    if (path.startsWith("/api/v1/")) {
+      benchmarkCalls++;
+      const route = path.replace(/\b[0-9a-f]{64}\b/gi, ":id");
+      benchmarkPaths.set(route, (benchmarkPaths.get(route) ?? 0) + 1);
+    }
+    if (path === `/api/v1/authors/${"f4".repeat(32)}/analytics/insights`) {
+      benchmarkStream.started++;
+      const finish = setTimeout(() => json(res, 200, { partial: false, note_count: 7 }), 30_000);
+      res.once("close", () => {
+        clearTimeout(finish);
+        if (!res.writableEnded) {
+          benchmarkStream.closed++;
+          benchmarkStream.callsAtClose = benchmarkCalls;
+        }
+      });
+      return;
+    }
+  }
+  if (path === "/healthz" || path === "/health") {
     return json(res, 200, { ok: true, forceDown });
   }
 
@@ -892,6 +922,15 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
+  if (path.startsWith("/api/v1/authors/") && path.endsWith("/analytics/insights")) {
+    return json(res, 200, {
+      partial: false,
+      note_count: 7,
+      note_count_delta: 0,
+      topics: [{ hashtag: "nostr", usage_count: 6 }],
+    });
+  }
+
   if (path.startsWith("/api/v1/authors/")) {
     return json(res, 200, {
       events: trendingNotes,
@@ -926,8 +965,23 @@ const server = http.createServer(async (req, res) => {
       });
     }
     return json(res, 200, {
-      pubkey: AUTHOR_PK,
-      profile: authorProfile,
+      ...(modernBenchmark
+        ? {
+            partial: false,
+            report_status: noReports(),
+            display: {
+              status: { statuses: [] },
+              badges: { awards: [], accepted: [] },
+              identity: null,
+              engagement: { windows: [] },
+            },
+          }
+        : {}),
+      pubkey: modernBenchmark ? pk : AUTHOR_PK,
+      profile:
+        modernBenchmark && pk !== AUTHOR_PK
+          ? { ...authorProfile, pubkey: pk, npub: undefined }
+          : authorProfile,
       hero: {
         display_name: authorProfile.display_name,
         handle: authorProfile.nip05,
@@ -1078,6 +1132,28 @@ const server = http.createServer(async (req, res) => {
     const parts = path.split("/").filter(Boolean);
     const id = parts[3] && /^[a-f0-9]{64}$/i.test(parts[3]) ? parts[3].toLowerCase() : FOCAL_ID;
     const isFocal = id === FOCAL_ID;
+    if (modernBenchmark && /^\/api\/v1\/threads\/[^/]+$/.test(path)) {
+      return json(res, 200, {
+        event: notePayload(id).event,
+        ancestors: id === REPLY_B_ID ? [focalNote, replyA] : [],
+        missing_ancestor_ids: [],
+        replies: isFocal
+          ? [
+              replyA,
+              duplicateReply(DUP_1_ID, 1_700_000_300),
+              duplicateReply(DUP_2_ID, 1_700_000_310),
+            ]
+          : [],
+        next_cursor: isFocal ? REPLIES_CURSOR_2 : "",
+      });
+    }
+    if (modernBenchmark && /^\/api\/v1\/notes\/[^/]+\/summary$/.test(path)) {
+      return json(res, 200, {
+        ...notePayload(id),
+        report_status: noReports(),
+        quote_repost_context: { reference_event: quotedEvent, reference_event_id: QUOTED_ID },
+      });
+    }
     if (path.endsWith("/ancestors")) {
       // The nested reply has the focal note and the first reply above it.
       // The deep note has a four-note chain so the middle collapses.

@@ -211,11 +211,11 @@ export async function loadHomePageData(
     getDiscoveryHome("shortTtl", scopedQuery),
     getNetworkStats("shortTtl"),
     getRelayStats("shortTtl", relayStatsWindow(window)),
-    getStatsSeries("note_volume", "7d", "shortTtl"),
-    getStatsSeries("active_authors", "7d", "shortTtl"),
+    lang ? Promise.resolve({ points: [] }) : getStatsSeries("note_volume", "7d", "shortTtl"),
+    lang ? Promise.resolve({ points: [] }) : getStatsSeries("active_authors", "7d", "shortTtl"),
     getStatsSeries("relay_events", "7d", "shortTtl"),
   ]);
-  upstreamCallCount += 3;
+  upstreamCallCount += lang ? 4 : 6;
 
   const [
     homeResult,
@@ -282,36 +282,41 @@ export async function loadHomePageData(
   }
 
   // Backward-compatible empty-section fallbacks for older home bundles.
+  const bundleSections = asRecord(payload?.sections);
+  const bundleProfiles = asRecord(bundleSections?.profiles);
   if (!homeTimedOut) {
     const fallbackRequests: Array<{
       key: "notes" | "profiles" | "risingProfiles" | "hashtags" | "domains";
       promise: Promise<unknown>;
     }> = [];
-    if (homeNotes.length === 0) {
+    if (homeNotes.length === 0 && !Array.isArray(bundleSections?.trending_notes)) {
       fallbackRequests.push({
         key: "notes",
         promise: getTrendingNotes("shortTtl", scopedQuery),
       });
     }
-    if (homeProfiles.length === 0) {
+    if (homeProfiles.length === 0 && !Array.isArray(bundleProfiles?.trending)) {
       fallbackRequests.push({
         key: "profiles",
         promise: getTrendingProfiles("shortTtl", scopedQuery),
       });
     }
-    if (homeRisingProfiles.length === 0) {
+    if (homeRisingProfiles.length === 0 && !Array.isArray(bundleProfiles?.rising)) {
       fallbackRequests.push({
         key: "risingProfiles",
         promise: getRisingProfiles("shortTtl", scopedQuery),
       });
     }
-    if (homeHashtags.length === 0) {
+    if (homeHashtags.length === 0 && !Array.isArray(bundleSections?.trending_hashtags)) {
       fallbackRequests.push({
         key: "hashtags",
         promise: getTrendingHashtags("shortTtl", globalRankingQuery),
       });
     }
-    if (homeDomains.length === 0) {
+    if (
+      homeDomains.length === 0 &&
+      !Array.isArray(bundleSections?.trending_domains ?? bundleSections?.domains)
+    ) {
       fallbackRequests.push({
         key: "domains",
         promise: getTrendingDomains("shortTtl", scopedQuery),
