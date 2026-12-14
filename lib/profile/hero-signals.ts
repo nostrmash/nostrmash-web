@@ -1,5 +1,5 @@
 import { parseTimestamp } from "@/lib/time/freshness";
-import type { TrustSummary } from "@/lib/types/api";
+import type { ProfileStats, TrustSummary } from "@/lib/types/api";
 
 /**
  * NIP-05 root identifiers are written `_@domain`; the convention is to display
@@ -84,4 +84,12 @@ export function formatUnixDate(value: unknown): string | null {
   const date = parseTimestamp(coerced);
   if (!date) return null;
   return date.toISOString().slice(0, 10);
+}
+
+export function unavailableProfileStatsLabel(
+  availability: ProfileStats["availability"]
+): string | null {
+  if (availability === "pending") return "Updating profile counts";
+  if (availability === "unknown") return "Profile counts unavailable";
+  return null;
 }

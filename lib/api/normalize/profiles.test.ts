@@ -262,3 +262,20 @@ it("takes report status only from the summary envelope", () => {
   expect(summary.report_status?.count).toBe(2);
   expect(summary.partial).toBe(true);
 });
+
+it("preserves profile count availability alongside the compatible numeric values", () => {
+  for (const availability of ["ready", "pending", "unknown"]) {
+    expect(
+      normalizeProfileSummaryResponse({
+        stats: { availability, follower_count: 0 },
+      }).stats
+    ).toEqual({ availability, follower_count: 0 });
+  }
+  expect(normalizeProfileSummaryResponse({ stats: { follower_count: 0 } }).stats).toEqual({
+    follower_count: 0,
+  });
+  expect(
+    normalizeProfileSummaryResponse({ stats: { availability: "future", follower_count: 0 } }).stats
+      ?.availability
+  ).toBe("unknown");
+});
