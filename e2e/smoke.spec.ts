@@ -12,6 +12,17 @@ test.describe("explorer smoke", () => {
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
   });
 
+  test("cold Explorer distinguishes an empty search from an unavailable index", async ({
+    page,
+  }) => {
+    await page.goto("/search?q=fixture-cold-corpus");
+    await expect(page.getByText('No matches for "fixture-cold-corpus".')).toBeVisible();
+
+    await page.goto("/search?tab=notes&q=fixture-cold-unavailable");
+    await expect(page.getByText(/no matches/i)).toHaveCount(0);
+    await expect(page.getByText(/temporarily unavailable|search failed/i).first()).toBeVisible();
+  });
+
   test("legacy trending overview redirects with its window", async ({ page }) => {
     await page.goto("/trending?window=7d");
     await expect(page).toHaveURL(/\/\?window=7d$/);
