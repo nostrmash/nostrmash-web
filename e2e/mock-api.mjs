@@ -807,8 +807,24 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (path.startsWith("/api/v1/search")) {
-    if (modernBenchmark && url.searchParams.get("q") === "fixture-index-busy") {
+    const query = url.searchParams.get("q");
+    if (modernBenchmark && query === "fixture-index-busy") {
       return json(res, 503, { error: { code: "dependency_unavailable", message: "Index busy" } });
+    }
+    if (query === "fixture-cold-corpus") {
+      return json(res, 200, {
+        notes: [],
+        profiles: [],
+        hashtags: [],
+        relays: [],
+        suggested_profiles: [],
+        suggested_hashtags: [],
+      });
+    }
+    if (query === "fixture-cold-unavailable") {
+      return json(res, 503, {
+        error: { code: "dependency_unavailable", message: "Search temporarily unavailable" },
+      });
     }
     return json(res, 200, {
       notes: trendingNotes,
