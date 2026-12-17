@@ -57,6 +57,7 @@ type CacheOutcome =
   | "miss_buffer_busy"
   | "bypass_personal"
   | "bypass_flight"
+  | "bypass_nonce"
   | "unavailable"
   | "error";
 type StreamStage =
@@ -276,6 +277,19 @@ function hasResponseNonce(response: Response) {
   );
 }
 
+export function keepNonceResponsePrivate(response: Response): Response {
+  if (!hasResponseNonce(response)) return response;
+  const headers = new Headers(response.headers);
+  headers.set("cache-control", LIVE_ENTITY_CACHE_CONTROL);
+  headers.set("cdn-cache-control", "no-store");
+  headers.set("cloudflare-cdn-cache-control", "no-store");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 export function publicEdgeCacheHeaders(url: URL, response: Response): Headers | null {
   const cacheControl = cacheControlFor(url.pathname);
   if (!cacheControl) return null;
@@ -327,19 +341,8 @@ export function publicEdgeCacheHeaders(url: URL, response: Response): Headers | 
 export function preparePublicEdgeDocument(url: URL, response: Response) {
   const headers = publicEdgeCacheHeaders(url, response);
   if (!headers) {
-    if (!cacheControlFor(url.pathname) || !hasResponseNonce(response)) {
-      return { response, eligible: false };
-    }
-    const privateHeaders = new Headers(response.headers);
-    privateHeaders.set("cache-control", LIVE_ENTITY_CACHE_CONTROL);
-    privateHeaders.set("cdn-cache-control", "no-store");
-    privateHeaders.set("cloudflare-cdn-cache-control", "no-store");
     return {
-      response: new Response(response.body, {
-        status: response.status,
-        statusText: response.statusText,
-        headers: privateHeaders,
-      }),
+      response: cacheControlFor(url.pathname) ? keepNonceResponsePrivate(response) : response,
       eligible: false,
     };
   }

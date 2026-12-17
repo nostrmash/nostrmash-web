@@ -12,6 +12,10 @@ export function isPublicRender(path: string) {
   return publicSurface.test(path);
 }
 
+export function isPublicEntityDocument(path: string) {
+  return entityRoute.test(path) || path === "/search" || path === "/search/";
+}
+
 export function publicRequestStatus(method: string, url: URL): 400 | 404 | undefined {
   if ((method !== "GET" && method !== "HEAD") || !isPublicRender(url.pathname)) return;
   const entity = entityRoute.exec(url.pathname);

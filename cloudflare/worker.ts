@@ -10,11 +10,16 @@ import {
   cacheControlFor,
   RecentEntityVisits,
   isNoteOrProfileFlight,
+  keepNonceResponsePrivate,
   sampleDocumentCache,
   respondWithPublicEdgeCache,
 } from "../lib/caching/public-edge-cache";
 import { createResponseCache } from "../lib/caching/memory-response-cache";
-import { admitsDocument, admitsMemorySearch } from "../lib/caching/document-admission";
+import {
+  admitsDocument,
+  admitsMemorySearch,
+  isNonceDocumentRequest,
+} from "../lib/caching/document-admission";
 import { isPublicRender } from "../lib/security/public-request-admission";
 import { PUBLIC_RENDER_SIGNAL } from "../lib/security/public-render-signal";
 import { videoFrameCacheResponse } from "../lib/caching/video-frame-cache";
@@ -48,6 +53,10 @@ const worker = {
     // and Vary. The shared document cache strips router headers, which makes
     // Next redirect to a hash that the browser's router cannot reuse.
     const report = sampleDocumentCache(request, url);
+    if (isNonceDocumentRequest(request, url.pathname)) {
+      report?.("bypass_nonce");
+      return keepNonceResponsePrivate(await render(request));
+    }
     if (isNoteOrProfileFlight(request, url.pathname)) {
       report?.("bypass_flight");
       return render(request);

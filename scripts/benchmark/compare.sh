@@ -57,6 +57,11 @@ run_worker() {
   echo
   python3 scripts/benchmark/workerd-usage.py "$worker_pid"
   du -sk "$state"
+  echo 'Focused render CPU before workload'
+  python3 scripts/benchmark/workerd-usage.py "$worker_pid"
+  node scripts/benchmark/render-cpu.mjs "$port"
+  echo 'Focused render CPU after workload'
+  python3 scripts/benchmark/workerd-usage.py "$worker_pid"
   if [[ "$port" == 18886 ]]; then node scripts/benchmark/check-stream-abort.mjs "$port"; fi
   kill "$worker_pid"
   wait "$worker_pid" || true
@@ -94,6 +99,11 @@ docker exec "$container" cat /sys/fs/cgroup/cpu.stat
 exercise 18887
 docker exec "$container" cat /sys/fs/cgroup/cpu.stat /sys/fs/cgroup/memory.peak
 docker exec "$container" du -sk /app/state /app/.next/cache
+echo 'Focused render CPU before workload'
+docker exec "$container" cat /sys/fs/cgroup/cpu.stat
+node scripts/benchmark/render-cpu.mjs 18887
+echo 'Focused render CPU after workload'
+docker exec "$container" cat /sys/fs/cgroup/cpu.stat /sys/fs/cgroup/memory.peak
 docker exec -i "$container" sh -c 'cat > /tmp/video-preview.ts' < lib/media/video-preview.ts
 sed 's|../../lib/media/video-preview.ts|./video-preview.ts|' scripts/benchmark/frame.mjs >"$out/frame.mjs"
 docker exec -i "$container" sh -c 'cat > /tmp/frame.mjs' < "$out/frame.mjs"
