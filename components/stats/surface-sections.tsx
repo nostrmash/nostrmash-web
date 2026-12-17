@@ -168,7 +168,7 @@ export function KindStatsSection({
     <SectionCard
       id="kinds"
       title="Kinds"
-      description={`Event kinds over the last ${formatStatsWindowLength(window)}, including kinds that only appear in the census.`}
+      description={`Event kinds for the ${formatStatsWindowLength(window)} view, including census-only kinds. Totals include today's partial UTC date. Each author counts once per kind per date.`}
     >
       {families.length === 0 ? (
         <EmptyState message="No kind totals are recorded for this window yet." />
