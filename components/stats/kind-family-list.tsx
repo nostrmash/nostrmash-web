@@ -50,7 +50,7 @@ function Family({ family, total }: { family: KindFamilyStats; total: number }) {
                 <>
                   {(kind.event_count ?? 0).toLocaleString()}
                   {typeof kind.unique_authors === "number"
-                    ? ` · ${countNoun(kind.unique_authors, "author", "authors")}`
+                    ? ` · ${countNoun(kind.unique_authors, "author-day", "author-days")}`
                     : ""}
                 </>
               }

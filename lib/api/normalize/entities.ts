@@ -325,7 +325,15 @@ export function normalizeProfileStats(value: unknown): ProfileStats | undefined 
   const record = asRecord(value);
   if (!record) return undefined;
 
+  let availability: ProfileStats["availability"];
+  if (record.availability === "ready" || record.availability === "pending") {
+    availability = record.availability;
+  } else if (record.availability !== undefined) {
+    availability = "unknown";
+  }
+
   return compactDefined({
+    availability,
     follower_count: asNumber(record.follower_count),
     following_count: asNumber(record.following_count),
     note_count: asNumber(record.note_count),

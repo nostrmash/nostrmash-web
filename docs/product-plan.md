@@ -19,7 +19,7 @@ that contract and beyond it.
   This is the data-driven-headline pattern the 6 Nov review asked to generalize.
 - **Profile insights** split into their own section with Graph, Zaps, Moderation,
   Identities, exposing real intelligence: net followers 7d/30d, reciprocity, follow-back
-  rate, ghost followers, downvote ratio.
+  rate, followers with no recent indexed activity and downvote ratio.
 - **Note page** has trusted-engagement share, a thread summary line
   ("34 replies · 30 in the last day · 26 people"), and label count.
 - **Hygiene.** Custom emoji shortcodes rendered, machine labels hidden, duplicate labels

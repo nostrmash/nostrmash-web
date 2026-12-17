@@ -179,9 +179,9 @@ function GraphCards({ graph }: { graph: ProfileGraphStats | undefined }) {
       {typeof graph.ghost_follower_bps === "number" ? (
         <StatCard
           plain
-          label="Ghost followers"
+          label="No recent indexed activity"
           value={formatBasisPointsAsPercent(graph.ghost_follower_bps)}
-          description="Followers inactive for 90+ days."
+          description="Share of indexed followers with no activity recorded in the past 90 days, including missing activity records."
         />
       ) : null}
     </StatGrid>
@@ -403,7 +403,7 @@ export async function ProfileSurfacePanel({
             label="Net followers, 7 days"
             value={signedCount(model.net7).text}
             tone={signedCount(model.net7).tone}
-            description="Follower change over 7 days."
+            description="Net change in indexed relationships over 7 days. Newly indexed lists can affect this figure."
           />
         ) : null}
         {typeof model.net30 === "number" ? (
@@ -412,7 +412,7 @@ export async function ProfileSurfacePanel({
             label="Net followers, 30 days"
             value={signedCount(model.net30).text}
             tone={signedCount(model.net30).tone}
-            description="Follower change over 30 days."
+            description="Net change in indexed relationships over 30 days. Newly indexed lists can affect this figure."
           />
         ) : null}
       </StatGrid>
