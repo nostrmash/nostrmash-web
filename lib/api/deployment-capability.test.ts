@@ -24,6 +24,18 @@ describe("deployment capabilities", () => {
     await expect(getDeploymentCapabilities()).resolves.toEqual({ outcome: "unknown" });
   });
 
+  it.each(["available", "unknown", "outside_retained_window", "empty"])(
+    "keeps %s distinct in the public capability report",
+    async (coverage) => {
+      const features = {
+        network_statistics: { support: "supported", coverage },
+        search_and_discovery: { support: "temporarily_unavailable", coverage: "unknown" },
+      };
+      vi.mocked(http.fetchApiJson).mockResolvedValueOnce({ version: 1, features });
+      await expect(getDeploymentCapabilities()).resolves.toEqual({ outcome: "reported", features });
+    }
+  );
+
   it.each([
     [404, "unknown"],
     [503, "temporarily_unavailable"],
