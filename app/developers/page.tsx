@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
+import { Suspense } from "react";
 
 import { PageHero } from "@/components/explorer/page-hero";
+import { getDeploymentCapabilities } from "@/lib/api/deployment-capability";
 
 export const metadata: Metadata = {
   title: "Developers",
@@ -44,6 +47,51 @@ const EXAMPLES = [
   },
 ];
 
+const CAPABILITY_FEATURES = {
+  search_and_discovery: "Search and discovery",
+  network_statistics: "Network statistics",
+  communities: "Communities",
+};
+
+const SUPPORT_LABEL = {
+  supported: "Supported",
+  temporarily_unavailable: "Temporarily unavailable",
+  unsupported: "Unsupported by this deployment",
+  unknown: "Unknown",
+};
+
+const COVERAGE_LABEL = {
+  available: "Coverage available",
+  partial: "Partial coverage",
+  unknown: "Historical coverage unknown",
+  outside_retained_window: "Outside retained history",
+  empty: "Empty for the reported coverage",
+};
+
+async function DeploymentCapabilities() {
+  await connection();
+  const report = await getDeploymentCapabilities();
+  if (report.outcome !== "reported") {
+    return <p>{SUPPORT_LABEL[report.outcome]}</p>;
+  }
+  return (
+    <dl className="space-y-2">
+      {Object.entries(CAPABILITY_FEATURES).map(([key, label]) => {
+        const status = report.features[key as keyof typeof CAPABILITY_FEATURES];
+        return (
+          <div className="flex flex-wrap gap-x-3" key={key}>
+            <dt className="text-ink">{label}</dt>
+            <dd>
+              {SUPPORT_LABEL[status?.support ?? "unknown"]}
+              {status?.support === "supported" ? ` · ${COVERAGE_LABEL[status.coverage]}` : null}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
 export default function DevelopersPage() {
   return (
     <article className="space-y-8">
@@ -68,6 +116,17 @@ export default function DevelopersPage() {
           ))}
         </ul>
       </div>
+      <section
+        aria-labelledby="deployment-capabilities-heading"
+        className="text-ink-soft max-w-[46rem] space-y-3 text-base leading-7"
+      >
+        <h2 id="deployment-capabilities-heading" className="text-ink text-xl font-semibold">
+          Deployment capabilities
+        </h2>
+        <Suspense fallback={<p>Checking deployment capabilities…</p>}>
+          <DeploymentCapabilities />
+        </Suspense>
+      </section>
       <section
         id="open-ranking"
         aria-labelledby="open-ranking-heading"
