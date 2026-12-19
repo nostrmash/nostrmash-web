@@ -604,6 +604,7 @@ export interface NoteSummaryResponse extends NativeApiSemantics {
 
 export interface ProfileSummaryResponse extends NativeApiSemantics {
   report_status?: SummaryReportStatus;
+  follower_coverage?: "legacy" | "within_scope" | "observed" | "unavailable";
   display?: {
     status?: ProfileStatusResponse;
     badges?: ProfileBadgesResponse;

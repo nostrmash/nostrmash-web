@@ -14,6 +14,7 @@ import {
   formatNip05,
   formatTrustTier,
   lastActiveLabel,
+  profileFollowerCountLabel,
   unavailableProfileStatsLabel,
 } from "@/lib/profile/hero-signals";
 import { isValidPubkeyOrNpubParam, resolvePubkeyParam } from "@/lib/routing/params";
@@ -71,7 +72,8 @@ export default async function ProfileOpenGraphImage({ params }: { params: Params
     : summary?.stats;
   const meta: OgMetaItem[] = [];
   const followers = compactCount(stats?.follower_count);
-  if (followers) meta.push({ label: "Followers", value: followers });
+  const followerLabel = profileFollowerCountLabel(summary?.follower_coverage);
+  if (followers && followerLabel) meta.push({ label: followerLabel, value: followers });
   const notes = compactCount(stats?.note_count);
   if (notes) meta.push({ label: "Notes", value: notes });
   const active = lastActiveLabel(stats?.recent_activity_at, Date.now());

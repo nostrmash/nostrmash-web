@@ -168,6 +168,42 @@ export function normalizeUserMutedByResponse(value: unknown): UserMutedByRespons
   });
 }
 
+function normalizeFollowerCoverage(
+  value: unknown,
+  count: number | undefined
+): ProfileSummaryResponse["follower_coverage"] {
+  if (value === undefined) return "legacy";
+  const graph = asRecord(value);
+  const generation = asNumber(graph?.measurement_generation);
+  if (
+    graph?.version !== 1 ||
+    graph.direction !== "incoming" ||
+    (graph.continuity !== "legacy_v1" &&
+      graph.continuity !== "break" &&
+      graph.continuity !== "unknown") ||
+    !asString(graph.scope_id) ||
+    generation === undefined ||
+    !Number.isSafeInteger(generation) ||
+    generation < 1 ||
+    count === undefined ||
+    !Number.isSafeInteger(count) ||
+    count < 0
+  )
+    return "unavailable";
+  if (
+    graph.measurement === "exact_within_scope" &&
+    (graph.coverage === "available" || (graph.coverage === "empty" && count === 0))
+  )
+    return graph.continuity === "legacy_v1" ? "legacy" : "within_scope";
+  if (
+    graph.measurement === "observed_subset" &&
+    (graph.coverage === "available" || graph.coverage === "partial") &&
+    count > 0
+  )
+    return "observed";
+  return "unavailable";
+}
+
 export function normalizeProfileSummaryResponse(value: unknown): ProfileSummaryResponse {
   const record = asRecord(value) ?? {};
   // The summary envelope also contains whole feeds. Avatars receive the
@@ -185,6 +221,7 @@ export function normalizeProfileSummaryResponse(value: unknown): ProfileSummaryR
     "display",
     "stats",
     "trust_summary",
+    "graph_coverage",
   ]) {
     delete profileRecord[key];
   }
@@ -210,6 +247,7 @@ export function normalizeProfileSummaryResponse(value: unknown): ProfileSummaryR
     ...(stats ?? {}),
     // Only the API envelope can authorize skipping a moderation lookup.
     report_status: readSummaryReportStatus(record.report_status),
+    follower_coverage: normalizeFollowerCoverage(record.graph_coverage, stats?.follower_count),
     partial: asBoolean(record.partial),
     pubkey: asString(record.pubkey) ?? profile?.pubkey,
     profile: profile ?? undefined,
