@@ -93,3 +93,11 @@ export function unavailableProfileStatsLabel(
   if (availability === "unknown") return "Profile counts unavailable";
   return null;
 }
+export function profileFollowerCountLabel(
+  coverage: "legacy" | "within_scope" | "observed" | "unavailable" | undefined
+): string | null {
+  if (coverage === "unavailable") return null;
+  if (coverage === "within_scope") return "Followers in scope";
+  if (coverage === "observed") return "Observed followers";
+  return "Followers";
+}

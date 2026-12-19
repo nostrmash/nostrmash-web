@@ -135,6 +135,43 @@ describe("normalizeRelatedProfilesResponse", () => {
 });
 
 describe("normalizeProfileSummaryResponse", () => {
+  it("recognizes incoming graph coverage independently of summary enrichment", () => {
+    const graph_coverage = {
+      version: 1,
+      scope_id: "covered-sources",
+      measurement_generation: 3,
+      direction: "incoming",
+      coverage: "partial",
+      measurement: "observed_subset",
+      continuity: "break",
+    };
+    const stats = { availability: "ready", follower_count: 24 };
+    const summary = normalizeProfileSummaryResponse({ graph_coverage, stats, partial: false });
+    expect(summary.follower_coverage).toBe("observed");
+    expect(summary.partial).toBe(false);
+    expect(normalizeProfileSummaryResponse({ stats }).follower_coverage).toBe("legacy");
+    for (const bad of [
+      null,
+      { ...graph_coverage, direction: "outgoing" },
+      { ...graph_coverage, coverage: "outside_retained_window" },
+      { ...graph_coverage, version: 2 },
+    ]) {
+      expect(
+        normalizeProfileSummaryResponse({ graph_coverage: bad, stats }).follower_coverage
+      ).toBe("unavailable");
+    }
+    const zero = { ...stats, follower_count: 0 };
+    expect(normalizeProfileSummaryResponse({ graph_coverage, stats: zero }).follower_coverage).toBe(
+      "unavailable"
+    );
+    expect(
+      normalizeProfileSummaryResponse({
+        graph_coverage: { ...graph_coverage, measurement: "exact_within_scope", coverage: "empty" },
+        stats: zero,
+      }).follower_coverage
+    ).toBe("within_scope");
+  });
+
   it("keeps complete empty display sections distinct from missing ones and off the avatar", () => {
     const summary = normalizeProfileSummaryResponse({
       pubkey: PUBKEY,

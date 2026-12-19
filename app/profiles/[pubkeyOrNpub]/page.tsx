@@ -49,6 +49,7 @@ import {
   formatNip05,
   formatUnixDate,
   unavailableProfileStatsLabel,
+  profileFollowerCountLabel,
 } from "@/lib/profile/hero-signals";
 import {
   getProfileSummaryCached,
@@ -170,11 +171,16 @@ function routeIdentityLabel(pubkeyOrNpub: string, pubkeyHex: string | null): str
 }
 
 function toCounterRows(
-  stats: ProfileStats | undefined
+  stats: ProfileStats | undefined,
+  followerLabel: string | null
 ): Array<{ key: string; label: string; value: number }> {
   if (!stats) return [];
   const rows = [
-    { key: "follower_count", label: "Followers", value: stats.follower_count },
+    {
+      key: "follower_count",
+      label: followerLabel ?? "",
+      value: followerLabel ? stats.follower_count : undefined,
+    },
     { key: "following_count", label: "Following", value: stats.following_count },
     { key: "note_count", label: "Notes", value: stats.note_count },
     { key: "reply_count", label: "Replies", value: stats.reply_count },
@@ -388,9 +394,10 @@ export default async function ProfilePage({
     summary?.stats?.availability ?? heroStats?.availability
   );
   const versionedAudience = process.env.NOSTRMASH_VERSIONED_AUDIENCE_ENABLED === "true";
+  const followerLabel = profileFollowerCountLabel(summary?.follower_coverage);
   const heroCounters = statsNotice
     ? []
-    : toCounterRows(heroStats).filter((row) => !versionedAudience || row.key !== "follower_count");
+    : toCounterRows(heroStats, versionedAudience ? null : followerLabel);
   const externalHeroActions = normalizeHeroActions(hero?.actions);
   const nowMs = getRequestNowMs();
   const trustSummary = summary?.trust_summary ?? null;
@@ -656,6 +663,8 @@ export default async function ProfilePage({
           <Suspense fallback={<Skeleton className="mt-4 h-10 w-48" />}>
             <ProfileAudience pubkey={pubkeyHex ?? lookupKey} />
           </Suspense>
+        ) : !followerLabel && !statsNotice ? (
+          <p className="text-ink-muted mt-2 text-xs">Follower coverage unavailable</p>
         ) : null}
         {evidenceLine ? <p className="text-ink-muted mt-3 text-sm">{evidenceLine}</p> : null}
         <Link
