@@ -71,7 +71,11 @@ export default async function ProfileOpenGraphImage({ params }: { params: Params
     ? undefined
     : summary?.stats;
   const meta: OgMetaItem[] = [];
-  const followers = compactCount(stats?.follower_count);
+  // Shared cards can outlive a publication or source change.
+  const followers =
+    process.env.NOSTRMASH_VERSIONED_AUDIENCE_ENABLED === "true"
+      ? undefined
+      : compactCount(stats?.follower_count);
   const followerLabel = profileFollowerCountLabel(summary?.follower_coverage);
   if (followers && followerLabel) meta.push({ label: followerLabel, value: followers });
   const notes = compactCount(stats?.note_count);

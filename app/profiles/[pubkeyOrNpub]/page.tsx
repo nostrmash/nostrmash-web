@@ -172,7 +172,8 @@ function routeIdentityLabel(pubkeyOrNpub: string, pubkeyHex: string | null): str
 
 function toCounterRows(
   stats: ProfileStats | undefined,
-  followerLabel: string | null
+  followerLabel: string | null,
+  versionedAudience: boolean
 ): Array<{ key: string; label: string; value: number }> {
   if (!stats) return [];
   const rows = [
@@ -181,7 +182,11 @@ function toCounterRows(
       label: followerLabel ?? "",
       value: followerLabel ? stats.follower_count : undefined,
     },
-    { key: "following_count", label: "Following", value: stats.following_count },
+    {
+      key: "following_count",
+      label: "Following",
+      value: versionedAudience ? undefined : stats.following_count,
+    },
     { key: "note_count", label: "Notes", value: stats.note_count },
     { key: "reply_count", label: "Replies", value: stats.reply_count },
   ];
@@ -397,7 +402,7 @@ export default async function ProfilePage({
   const followerLabel = profileFollowerCountLabel(summary?.follower_coverage);
   const heroCounters = statsNotice
     ? []
-    : toCounterRows(heroStats, versionedAudience ? null : followerLabel);
+    : toCounterRows(heroStats, versionedAudience ? null : followerLabel, versionedAudience);
   const externalHeroActions = normalizeHeroActions(hero?.actions);
   const nowMs = getRequestNowMs();
   const trustSummary = summary?.trust_summary ?? null;
