@@ -12,7 +12,7 @@ describe("normalizeHotConversationNotes", () => {
     const notes = normalizeHotConversationNotes([
       {
         root_event_id: rootId,
-        author_pubkey: "pk_author",
+        author_pubkey: "a".repeat(64),
         content: "hot thread root",
         reply_count: 42,
         repost_count: 7,
@@ -27,7 +27,7 @@ describe("normalizeHotConversationNotes", () => {
     expect(notes).toHaveLength(1);
     expect(notes[0]).toMatchObject({
       id: rootId,
-      pubkey: "pk_author",
+      pubkey: "a".repeat(64),
       content: "hot thread root",
       reply_count: 42,
       repost_count: 7,
@@ -47,7 +47,7 @@ describe("normalizeHotConversationNotes", () => {
         zap_count: 1,
         note: {
           id: rootId,
-          pubkey: "pk_nested",
+          pubkey: "b".repeat(64),
           content: "nested note body",
         },
       },
@@ -56,7 +56,7 @@ describe("normalizeHotConversationNotes", () => {
     expect(notes).toHaveLength(1);
     expect(notes[0]).toMatchObject({
       id: rootId,
-      pubkey: "pk_nested",
+      pubkey: "b".repeat(64),
       reply_count: 10,
       repost_count: 2,
       reaction_count: 4,
@@ -69,7 +69,7 @@ describe("normalizeHotConversationNotes", () => {
       normalizeHotConversationNotes([
         {
           root_event_id: rootId,
-          author_pubkey: "pk_author",
+          author_pubkey: "a".repeat(64),
           content: "month thread",
           reply_count: 3,
           activity: { replies_24h: 3, replies_7d: 11, replies_30d: 40 },

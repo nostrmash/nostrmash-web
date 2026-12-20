@@ -12,11 +12,11 @@ describe("softParseApiPayload", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const parsed = softParseApiPayload(
       profileSchema,
-      { pubkey: "abc", display_name: "Ada", extra: true },
+      { pubkey: "a".repeat(64), display_name: "Ada", extra: true },
       "profile"
     );
 
-    expect(parsed.pubkey).toBe("abc");
+    expect(parsed.pubkey).toBe("a".repeat(64));
     expect(parsed.display_name).toBe("Ada");
     expect((parsed as { extra?: boolean }).extra).toBe(true);
     expect(warn).not.toHaveBeenCalled();

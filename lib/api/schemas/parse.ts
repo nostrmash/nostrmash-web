@@ -29,8 +29,8 @@ export function softParseApiPayload<TSchema extends z.ZodType>(
 }
 
 /**
- * Fail closed when required identity strings are missing. Optionally require
- * hex64 for Nostr event/pubkey identities; otherwise report drift and continue.
+ * Fail closed when required identity strings are missing or are not hex64.
+ * Malformed Nostr identities are not promoted into trusted evidence.
  */
 export function parseEntityWithIdentity<TSchema extends z.ZodType>(
   schema: TSchema,
@@ -58,11 +58,9 @@ export function parseEntityWithIdentity<TSchema extends z.ZodType>(
     captureSchemaDrift(`${context}:non_hex_id`, [{ id }]);
     return null;
   }
-  if (options.strictHexPubkey && pubkey && !isHex64Identity(pubkey)) {
+  if ((options.strictHexPubkey || options.requirePubkey) && pubkey && !isHex64Identity(pubkey)) {
     captureSchemaDrift(`${context}:non_hex_pubkey`, [{ pubkey }]);
-    // Soft: keep the row but report drift when hex is expected.
-  } else if (options.requirePubkey && pubkey && !isHex64Identity(pubkey)) {
-    captureSchemaDrift(`${context}:non_hex_pubkey`, [{ pubkey }]);
+    return null;
   }
 
   return softParseApiPayload(schema, value, context);

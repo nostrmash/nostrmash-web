@@ -94,7 +94,7 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     needs: quality
 
     steps:
@@ -136,6 +136,20 @@ jobs:
           CI: "true"
           PLAYWRIGHT_RELAY_MOBILE: "1"
           RELAY_MANAGER_ARTIFACTS: "1"
+
+      - name: Visual evidence
+        run: pnpm test:visual
+        env:
+          CI: "true"
+          VISUAL_BROWSERS: chromium,webkit
+          NOSTRMASH_API_BASE_URL: http://127.0.0.1:8080
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: visual-evidence
+          path: artifacts/visual-evidence
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v7
         if: always()

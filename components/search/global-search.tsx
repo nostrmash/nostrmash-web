@@ -1,28 +1,17 @@
 "use client";
 
+import { Dialog } from "@base-ui/react/dialog";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 
 import { SearchForm } from "@/components/search/search-form";
+import { AppCspProvider } from "@/components/ui/csp-provider";
 
 export function GlobalSearch() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-
-  useEffect(() => {
-    if (!mobileOpen) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setMobileOpen(false);
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = previous;
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [mobileOpen]);
+  const openButtonRef = useRef<HTMLButtonElement>(null);
+  const searchFieldRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -61,6 +50,7 @@ export function GlobalSearch() {
       </div>
 
       <button
+        ref={openButtonRef}
         type="button"
         onClick={() => setMobileOpen(true)}
         aria-label="Open search"
@@ -81,37 +71,44 @@ export function GlobalSearch() {
         </svg>
       </button>
 
-      {mobileOpen
-        ? createPortal(
-            <div
-              role="dialog"
-              aria-modal="true"
+      <AppCspProvider>
+        <Dialog.Root
+          open={mobileOpen}
+          onOpenChange={(next) => {
+            setMobileOpen(next);
+          }}
+        >
+          <Dialog.Portal>
+            <Dialog.Popup
+              initialFocus={() =>
+                searchFieldRef.current?.querySelector("input") ?? searchFieldRef.current
+              }
+              finalFocus={openButtonRef}
               aria-label="Search NostrMash"
-              className="bg-background/98 fixed inset-0 z-[90] px-4 pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-xl md:hidden"
+              className="bg-background/98 fixed inset-0 z-[90] px-4 pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-xl outline-none md:hidden"
             >
+              <Dialog.Title className="sr-only">Search NostrMash</Dialog.Title>
               <div className="mx-auto flex w-full max-w-xl items-center gap-3">
-                <SearchForm
-                  variant="global"
-                  autoFocus
-                  enableRecents
-                  onNavigate={() => setMobileOpen(false)}
-                  className="min-w-0 flex-1"
-                />
-                <button
-                  type="button"
-                  onClick={() => setMobileOpen(false)}
-                  className="text-ink-muted hover:text-ink focus-visible:ring-accent-soft/60 min-h-11 shrink-0 rounded-lg px-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
-                >
+                <div ref={searchFieldRef} className="min-w-0 flex-1">
+                  <SearchForm
+                    variant="global"
+                    autoFocus
+                    enableRecents
+                    onNavigate={() => setMobileOpen(false)}
+                    className="min-w-0 flex-1"
+                  />
+                </div>
+                <Dialog.Close className="text-ink-muted hover:text-ink focus-visible:ring-accent-soft/60 min-h-11 shrink-0 rounded-lg px-2 text-sm focus-visible:ring-2 focus-visible:outline-none">
                   Cancel
-                </button>
+                </Dialog.Close>
               </div>
-              <p className="text-ink-faint mx-auto mt-4 max-w-xl text-sm">
+              <Dialog.Description className="text-ink-faint mx-auto mt-4 max-w-xl text-sm">
                 Search names, npubs, notes, hashtags, domains, and relay URLs.
-              </p>
-            </div>,
-            document.body
-          )
-        : null}
+              </Dialog.Description>
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </AppCspProvider>
     </>
   );
 }

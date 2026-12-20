@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -42,6 +42,44 @@ describe("EnlargeableImage", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("restores focus to the enlarge button after Escape", async () => {
+    const user = userEvent.setup();
+    render(
+      <EnlargeableImage src="https://media.example/photo.jpg" alt="Attached photo">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="https://media.example/photo.jpg" alt="" />
+      </EnlargeableImage>
+    );
+
+    const trigger = screen.getByRole("button", { name: "Enlarge Attached photo" });
+    await user.click(trigger);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    });
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(trigger).toHaveFocus();
+    });
+  });
+
+  it("keeps Tab focus inside the dialog", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <button type="button">Outside</button>
+        <EnlargeableImage src="https://media.example/photo.jpg" alt="Attached photo">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="https://media.example/photo.jpg" alt="" />
+        </EnlargeableImage>
+      </>
+    );
+
+    await user.click(screen.getByRole("button", { name: "Enlarge Attached photo" }));
+    await user.tab();
+    expect(screen.queryByRole("button", { name: "Outside" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+  });
+
   it("closes when the backdrop is clicked", async () => {
     const user = userEvent.setup();
     render(
@@ -52,7 +90,7 @@ describe("EnlargeableImage", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Enlarge Wide shot" }));
-    await user.click(screen.getByRole("button", { name: "Dismiss enlarged image" }));
+    await user.click(screen.getByLabelText("Dismiss enlarged image"));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 

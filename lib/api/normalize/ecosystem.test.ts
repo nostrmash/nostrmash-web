@@ -191,7 +191,7 @@ describe("ecosystem normalizers", () => {
 
   it("keeps an author zap series and lifetime totals", () => {
     const normalized = normalizeAuthorZapAnalytics({
-      pubkey: "ab",
+      pubkey: "a".repeat(64),
       window: "7d",
       series: [
         {
@@ -215,7 +215,7 @@ describe("ecosystem normalizers", () => {
   it("keeps profile identity fields and a blank NIP-05 status", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const normalized = normalizeProfileIdentity({
-      pubkey: "ab",
+      pubkey: "a".repeat(64),
       nip05: "ada@example.com",
       nip05_verified: false,
       nip05_status: "",
@@ -226,7 +226,7 @@ describe("ecosystem normalizers", () => {
       consistency: "eventual",
     });
     expect(normalized).toMatchObject({
-      pubkey: "ab",
+      pubkey: "a".repeat(64),
       nip05: "ada@example.com",
       nip05_verified: false,
       nip05_status: "",
@@ -247,7 +247,7 @@ describe("ecosystem normalizers", () => {
 
   it("keeps an engagement rate and omits a window that lacks one and a name", () => {
     const normalized = normalizeAuthorAnalyticsSummary({
-      pubkey: "ab",
+      pubkey: "a".repeat(64),
       windows: [
         { window: "7d", engagement_rate_per_post: 1.5, post_count: 4 },
         { window: "30d" },
