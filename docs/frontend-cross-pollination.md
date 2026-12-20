@@ -29,9 +29,11 @@ Base UI runs under `CSPProvider disableStyleElements`. The site CSP already allo
 
 ### API evidence
 
-OpenAPI generation now reads a pinned `nostrmash/nostrmash` revision from `lib/types/generated/openapi-source.json`.
+OpenAPI generation reads a pinned `nostrmash/nostrmash` revision from `lib/types/generated/openapi-source.json`. The current pin is the merged backend `main` revision `df62249727c4320ca06fdf60eaba117b02b2f02b` from PR #249, digest `9235530a0d5270ce8211fcd30c79b5a8ee6e05773303833824e6532e7a5d0a6b`. The published artifact `nostrmash-openapi-df62249727c4320ca06fdf60eaba117b02b2f02b` contains the same OpenAPI bytes.
 
-Malformed profile pubkeys and relationship identities are dropped. A note with a valid event id remains readable, but a malformed author pubkey is not promoted. Last-known-good fallback is unchanged and still labelled stale.
+`pnpm generate:api-types` and `pnpm check:api-types` verify the digest, write or compare deterministic `openapi-typescript` output, and clean temporary files. Sources are a verified local file, a published artifact directory or tarball, or the GitHub blob at the pinned revision. CI runs the check on every pull request.
+
+Malformed profile pubkeys, event IDs, and relationship identities are dropped. Nested engagement counts keep genuine zeroes and omit unknown or malformed values. Batch count rows with a non-hex event id or a non-available status are not promoted. Last-known-good fallback is unchanged and still labelled stale.
 
 ## Deliberately rejected
 
@@ -71,7 +73,9 @@ Recorded locally on the same Node 24.9.0 and pnpm 10.18.1 after the Base UI dial
 | `pnpm cf:build`                 | passed on OpenNext 1.21.1                         |
 | `pnpm audit:deps`               | no known vulnerabilities                          |
 
-The client-JavaScript increase is the Base UI dialog runtime on the existing client islands. It is a local transfer measurement, not a production Worker CPU or billed-cost result. The Linux Docker Worker benchmark was not rerun on this Darwin host.
+The client-JavaScript increase is the Base UI dialog runtime on the existing client islands. It is a local transfer measurement, not a production Worker CPU or billed-cost result.
+
+Linux arm64 workerd qualification compared `7463dc2` with the candidate under Node 22.24.0, pnpm 10.18.1, and the same mock fixture. Four matched passes kept identical origin-call counts, cache counters, and HTML byte sizes. Quiet passes measured 7.66s versus 7.74s and 7.78s versus 7.67s of local workerd CPU after the focused render workload. Two later passes showed host-wide latency movement on both revisions. These are local workerd measurements, not billed Cloudflare CPU.
 
 Matched local HTML responses against the mock API kept the same status and byte size on Discover, search, trending notes, a note, a profile, relays, stats, and Relay Manager. Local `next start` timings stayed in the same few-millisecond range and are not Worker CPU measurements.
 
@@ -79,7 +83,7 @@ Matched local HTML responses against the mock API kept the same status and byte 
 
 `pnpm test:visual` writes `artifacts/visual-evidence/` with commit identity, browser version, viewport, theme, and overflow findings. Default browsers are Chromium and WebKit. Firefox runs when `VISUAL_BROWSERS` includes it. The harness rewrites same-origin HTTPS asset requests back to the local HTTP server so `upgrade-insecure-requests` does not strip CSS in WebKit and Firefox. Native Safari is not claimed.
 
-Local qualification captured 148 before views from `7463dc2` and 148 after views in Chromium 160.0.8195.19 and WebKit 27.2, covering both themes at 1440, 768, and 390 widths. 146 views were pixel-identical. The two Chromium dialog captures differed: the mobile search overlay kept the same layout, and the lightbox capture showed the failed mock image after the longer settled wait. Firefox 162 failed to launch on this Darwin host (`Could not find profile folder`) and is not claimed.
+Local qualification captured 148 before views from `7463dc2` and 148 after views from the final candidate in Chromium 160.0.8195.19 and WebKit 27.2, covering both themes at 1440, 768, and 390 widths. 146 views were pixel-identical. The two Chromium dialog captures differed by at most one channel value on a few hundred pixels: the mobile search overlay kept the same layout, and the lightbox capture showed the failed mock image. Firefox failed to launch on this Darwin host (`Could not find profile folder`) and is qualified in Ubuntu CI instead. Native Safari is not claimed.
 
 ## Remaining limitations
 
@@ -93,5 +97,5 @@ The tab overflow menu is still a native `<details>` control. Current public page
 
 - Dialogs: revert the Base UI dependency and restore the previous lightbox and mobile search overlays.
 - Evidence: restore `strictHexPubkey: false` and the previous identity checks.
-- OpenAPI pin: restore the previous `generate:api-types` command.
+- OpenAPI pin: restore the previous pin, generator, and `generate:api-types` command.
 - Visual script and CI artifact upload can be removed independently.

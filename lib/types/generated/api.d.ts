@@ -492,7 +492,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description The running contract. Unknown history is distinct from an empty query result. */
+                /** @description The running contract. Coverage `unknown` means history has not been assessed. Coverage `empty` means an assessed window contained no matching records. Coverage `available` means assessed records exist. `generation` is omitted on the legacy baseline. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -501,6 +501,11 @@ export interface paths {
                         "application/json": {
                             version: number;
                             applied_policy: string;
+                            /**
+                             * Format: int64
+                             * @description Present when a coordinated lifecycle generation is serving. Omitted on the legacy baseline.
+                             */
+                            generation?: number;
                             features: {
                                 [key: string]: {
                                     /** @enum {string} */
@@ -765,7 +770,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Found and missing events. Found event payloads include eventual engagement counters (`reply_count`, `repost_count`, `reaction_count`, `zap_count`, `zap_msats`, and nested `counts`) for note-card rendering. */
+                /** @description Found and missing events. Found event payloads include eventual engagement counters (`reply_count`, `repost_count`, `reaction_count`, `zap_count`, `zap_msats`, and nested `counts`) for note-card rendering. A successful read omits `degraded`. When the batch read fails, the handler still returns HTTP 200 with `degraded: true`, an empty `events` list, and every requested ID in `missing`. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -776,6 +781,8 @@ export interface paths {
                                 [key: string]: unknown;
                             }[];
                             missing: string[];
+                            /** @description Present and true when the batch read failed and every requested ID is reported missing. */
+                            degraded?: boolean;
                         };
                     };
                 };
@@ -812,7 +819,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["EventSeenOnResponse"];
+                    };
                 };
                 404: components["responses"]["Error"];
             };
@@ -844,12 +853,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Projected note engagement counters. The measurement object identifies the shared metric dictionary and the note-counts projection version. */
+                /** @description Projected note engagement counters. The measurement object identifies the shared metric dictionary and the note-counts projection version. `reply_count`, `reaction_count`, `repost_count`, `zap_count`, and `zap_msats` are always present, including authoritative zero. `quote_count` is omitted unless it is greater than zero. */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["EventCountsResponse"];
+                    };
                 };
             };
         };
@@ -1054,7 +1065,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["NoteCountsBatchResponse"];
+                    };
                 };
                 400: components["responses"]["Error"];
                 503: components["responses"]["Error"];
@@ -1208,7 +1221,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Note payload with author summary, counts, thread context, quote/repost context, and optional conversation activity. A confirmed zero-reaction summary includes an empty reaction_breakdown and a nullable trusted_engagement_share in counts. The measurement object identifies the shared metric dictionary and note-counts projection. */
+                /** @description Note payload with author summary, counts, thread context, quote/repost context, and optional conversation activity. A confirmed zero-reaction summary includes an empty reaction_breakdown and a nullable trusted_engagement_share in counts. The measurement object identifies the shared metric dictionary and note-counts projection. When some optional projections are unavailable the payload includes partial true and Cache-Control no-store. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2604,7 +2617,7 @@ export interface paths {
         };
         /**
          * Get bounded weekly analytics evidence for an indexed account
-         * @description The API retention setting must match the worker. A week can be covered for the configured live relay scope after every required subscription has uninterrupted processed evidence for the interval. The scope_relays field lists those sources when verified. Empty or incomplete observations remain pending, and nonempty provisional counts are observed. Per-family status is covered, observed, pending, or limited. Zap amounts describe indexed Nostr receipts.
+         * @description The API retention setting must match the worker. A week can be covered for the configured live relay scope after every required subscription has uninterrupted processed evidence for the interval. The scope_relays field lists those sources when verified. Empty or incomplete observations remain pending, and nonempty provisional counts are observed. Per-family status is covered, observed, pending, or limited. Pending and limited families publish a null count. Covered and observed families publish an integer count, including authoritative zero when covered. Zap amounts describe indexed Nostr receipts.
          */
         get: {
             parameters: {
@@ -2628,24 +2641,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            measurement: components["schemas"]["AnalyticsMeasurement"];
-                            /**
-                             * Format: date-time
-                             * @description NostrMash request time for the measurement, independent of ingestion.
-                             */
-                            measured_at: string;
-                            coverage: {
-                                /** Format: int64 */
-                                retained_from: number;
-                                conversations_reason: components["schemas"]["AnalyticsCoverageReason"];
-                                support_reason: components["schemas"]["AnalyticsCoverageReason"];
-                                /** @description Configured live relays verified across the requested period. */
-                                scope_relays?: string[];
-                            };
-                        } & {
-                            [key: string]: unknown;
-                        };
+                        "application/json": components["schemas"]["WeeklyAnalyticsResponse"];
                     };
                 };
                 400: components["responses"]["Error"];
@@ -9674,6 +9670,136 @@ export interface components {
             source: "nostrmash";
             dictionary_version: string;
             projection_version: string;
+        };
+        NoteCountMetrics: {
+            /** Format: int64 */
+            reply_count: number;
+            /** Format: int64 */
+            reaction_count: number;
+            /** Format: int64 */
+            repost_count: number;
+            /** Format: int64 */
+            zap_count: number;
+            /** Format: int64 */
+            zap_msats: number;
+            /** Format: int64 */
+            quote_count: number;
+        };
+        NoteCountsBatchItem: {
+            event_id: string;
+            /** @enum {string} */
+            status: "available";
+            /** Format: date-time */
+            first_indexed_at: string;
+            counts: components["schemas"]["NoteCountMetrics"];
+        } | {
+            event_id: string;
+            /** @enum {string} */
+            status: "missing";
+        };
+        NoteCountsBatchResponse: {
+            measurement: components["schemas"]["AnalyticsMeasurement"];
+            /**
+             * Format: date-time
+             * @description Start of the source read, distinct from each event first-index time.
+             */
+            measured_at: string;
+            items: components["schemas"]["NoteCountsBatchItem"][];
+        };
+        EventCountsResponse: {
+            event_id: string;
+            /** Format: int64 */
+            reply_count: number;
+            /** Format: int64 */
+            reaction_count: number;
+            /** Format: int64 */
+            repost_count: number;
+            /** Format: int64 */
+            zap_count: number;
+            /** Format: int64 */
+            zap_msats: number;
+            /**
+             * Format: int64
+             * @description Present only when greater than zero. Omission is distinct from the always-present zero counters.
+             */
+            quote_count?: number;
+            measurement: components["schemas"]["AnalyticsMeasurement"];
+            /** @enum {string} */
+            consistency: "eventual";
+            reaction_breakdown?: {
+                [key: string]: unknown;
+            }[];
+            trusted_engagement_share?: number;
+        };
+        EventSeenOnResponse: {
+            event_id: string;
+            seen_on: {
+                relay_url: string;
+                /** Format: date-time */
+                seen_at: string;
+            }[];
+        };
+        WeeklyEvidenceReply: {
+            id: string;
+            /** Format: int64 */
+            at: number;
+            actor: string;
+            parent: string;
+            root: string;
+            excerpt: string;
+            parent_excerpt: string;
+        };
+        WeeklyEvidenceZap: {
+            id: string;
+            /** Format: int64 */
+            at: number;
+            /** Format: int64 */
+            sats: number;
+            /** @enum {string} */
+            target: "profile" | "work" | "unknown";
+            target_id: string;
+            public_sender?: string;
+        };
+        WeeklyConversationEvidence: {
+            /** @enum {string} */
+            status: "covered" | "observed" | "pending" | "limited";
+            /** @description Null when status is pending or limited. Zero is a valid covered count. */
+            count: number | null;
+            items: components["schemas"]["WeeklyEvidenceReply"][];
+        };
+        WeeklySupportEvidence: {
+            /** @enum {string} */
+            status: "covered" | "observed" | "pending" | "limited";
+            /** @description Null when status is pending or limited. Zero is a valid covered count. */
+            count: number | null;
+            items: components["schemas"]["WeeklyEvidenceZap"][];
+        };
+        WeeklyAnalyticsResponse: {
+            measurement: components["schemas"]["AnalyticsMeasurement"];
+            /**
+             * Format: date-time
+             * @description NostrMash request time for the measurement, independent of ingestion.
+             */
+            measured_at: string;
+            coverage: {
+                /** Format: int64 */
+                retained_from: number;
+                conversations_reason: components["schemas"]["AnalyticsCoverageReason"];
+                support_reason: components["schemas"]["AnalyticsCoverageReason"];
+                /** @description Configured live relays verified across the requested period. */
+                scope_relays?: string[];
+            };
+            pubkey: string;
+            /** Format: int64 */
+            start: number;
+            /** Format: int64 */
+            end: number;
+            revision: string;
+            /** Format: int64 */
+            coverage_start: number;
+            conversations: components["schemas"]["WeeklyConversationEvidence"];
+            support_public_attribution: boolean;
+            support: components["schemas"]["WeeklySupportEvidence"];
         };
         /** @enum {string} */
         AnalyticsCoverageReason: "indexed_scope_confirmed" | "coverage_unconfirmed" | "projection_pending" | "evidence_limit" | "outside_retention";

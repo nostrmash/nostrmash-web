@@ -35,6 +35,9 @@ jobs:
       - name: Validate (format, lint, typecheck)
         run: pnpm validate
 
+      - name: Check generated OpenAPI types
+        run: pnpm check:api-types
+
       - name: Audit dependencies
         run: pnpm audit:deps
 
@@ -115,8 +118,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Install Playwright Chromium and WebKit
-        run: pnpm exec playwright install --with-deps chromium webkit
+      - name: Install Playwright Chromium, WebKit, and Firefox
+        run: pnpm exec playwright install --with-deps chromium webkit firefox
 
       - name: Build
         run: pnpm build
@@ -141,7 +144,7 @@ jobs:
         run: pnpm test:visual
         env:
           CI: "true"
-          VISUAL_BROWSERS: chromium,webkit
+          VISUAL_BROWSERS: chromium,webkit,firefox
           NOSTRMASH_API_BASE_URL: http://127.0.0.1:8080
 
       - uses: actions/upload-artifact@v7

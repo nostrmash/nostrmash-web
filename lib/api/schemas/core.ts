@@ -40,7 +40,7 @@ const hex64 = z.string().regex(/^[0-9a-f]{64}$/i, "expected 64-char hex identity
 export const eventRecordSchema = z
   .object({
     id: hex64,
-    pubkey: z.string().optional(),
+    pubkey: hex64.optional(),
     kind: z.number().optional(),
     created_at: z.number().optional(),
     content: z.string().optional(),

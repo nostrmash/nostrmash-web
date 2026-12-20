@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { getEventCountsBatch } from "@/lib/api/endpoints/notes";
 import { fetchApiJson } from "@/lib/api/http";
+import { normalizeEventCountsResponse } from "@/lib/api/normalize/notes";
 import {
   __resetLkgMemoryForTests,
   buildLkgKey,
@@ -116,5 +118,47 @@ describe("unavailable, malformed, empty, and stale API responses", () => {
   it("does not keep a partial malformed identity payload as a current profile", () => {
     expect(normalizeProfile({ display_name: "No identity" })).toBeNull();
     expect(normalizeProfile({ pubkey: "", display_name: "Blank" })).toBeNull();
+  });
+
+  it("drops a malformed event identity instead of promoting the original payload", () => {
+    expect(normalizeEventRecord({ id: "not-an-event", content: "hello" })).toBeNull();
+  });
+
+  it("keeps a genuine zero count and omits unknown or malformed counts", () => {
+    expect(normalizeEventCountsResponse({ reply_count: 0, reaction_count: "3" }).counts).toEqual({
+      reply_count: 0,
+    });
+    expect(
+      normalizeEventCountsResponse({
+        counts: { reply_count: 0, zap_count: null, quote_count: -1 },
+      }).counts
+    ).toEqual({ reply_count: 0 });
+    expect(
+      normalizeEventCountsResponse({ counts: { reply_count: "unknown" } }).counts
+    ).toBeUndefined();
+  });
+
+  it("does not treat unavailable batch counts as authoritative zeroes", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          items: [
+            { event_id: HEX_ID, status: "unavailable", counts: { reply_count: 0 } },
+            { event_id: "not-hex", status: "available", counts: { reply_count: 4 } },
+            {
+              event_id: HEX_ID,
+              status: "available",
+              counts: { reply_count: 2, reaction_count: "nope" },
+            },
+          ],
+        })
+      )
+    );
+
+    const batch = await getEventCountsBatch([HEX_ID, "not-hex"], "requestTime");
+    expect(batch?.get(HEX_ID)?.counts).toEqual({ reply_count: 2 });
+    expect(batch?.has("not-hex")).toBe(false);
+    expect(batch?.size).toBe(1);
   });
 });

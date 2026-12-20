@@ -63,5 +63,34 @@ export function parseEntityWithIdentity<TSchema extends z.ZodType>(
     return null;
   }
 
-  return softParseApiPayload(schema, value, context);
+  const parsed = softParseApiPayload(schema, value, context);
+  const parsedRecord =
+    parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : value;
+  const parsedId = typeof parsedRecord.id === "string" ? parsedRecord.id.trim() : "";
+  const parsedPubkey = typeof parsedRecord.pubkey === "string" ? parsedRecord.pubkey.trim() : "";
+
+  if (options.requireId && !parsedId) {
+    captureSchemaDrift(`${context}:parsed_missing_id`, [{ id: parsedId }]);
+    return null;
+  }
+  if (options.strictHexId && parsedId && !isHex64Identity(parsedId)) {
+    captureSchemaDrift(`${context}:parsed_non_hex_id`, [{ id: parsedId }]);
+    return null;
+  }
+  if (
+    (options.strictHexPubkey || options.requirePubkey) &&
+    parsedPubkey &&
+    !isHex64Identity(parsedPubkey)
+  ) {
+    captureSchemaDrift(`${context}:parsed_non_hex_pubkey`, [{ pubkey: parsedPubkey }]);
+    return null;
+  }
+  if (options.requirePubkey && !parsedPubkey) {
+    captureSchemaDrift(`${context}:parsed_missing_pubkey`, [{ pubkey: parsedPubkey }]);
+    return null;
+  }
+
+  return parsed;
 }
