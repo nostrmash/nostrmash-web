@@ -22,7 +22,7 @@ describe("versioned profile audience", () => {
     expect(screen.getByText("Observed followers")).toBeInTheDocument();
     expect(screen.getByText("0")).toBeInTheDocument();
     expect(screen.getByText("Updating")).toBeInTheDocument();
-    expect(screen.getByText("2026-12-13 UTC")).toBeInTheDocument();
+    expect(screen.getByText("2026-12-13 10:00 UTC")).toBeInTheDocument();
     expect(read).toHaveBeenCalledWith(`/api/v1/profiles/${pubkey}/audience`, {
       cacheClass: "requestTime",
       timeoutMs: 1200,
@@ -36,7 +36,7 @@ describe("versioned profile audience", () => {
       qualified: { status: "stale" },
     });
     render(await ProfileAudience({ pubkey }));
-    expect(screen.getByText("Unknown")).toBeInTheDocument();
+    expect(screen.getAllByText("Unknown")).toHaveLength(2);
     expect(screen.getByText("Out of date")).toBeInTheDocument();
     expect(screen.queryByText("0")).not.toBeInTheDocument();
   });
@@ -46,7 +46,46 @@ describe("versioned profile audience", () => {
       throw new Error("unavailable");
     });
     render(await ProfileAudience({ pubkey }));
-    expect(screen.getAllByText("Unavailable")).toHaveLength(2);
+    expect(screen.getAllByText("Unavailable")).toHaveLength(3);
+    expect(screen.queryByText("0")).not.toBeInTheDocument();
+  });
+
+  const ready = {
+    status: "ready",
+    count: 0,
+    generation: 3,
+    policy: "local-qualified-genuine-v1/1/scope/seeds",
+    observed_at: "2025-01-01T10:00:00Z",
+    computed_at: "2025-01-01T10:03:00Z",
+    expires_at: "2099-01-01T12:00:00Z",
+  };
+  it("shows a known empty outgoing list and a qualified zero independently", async () => {
+    read.mockResolvedValue({
+      version: "local-audience-v1",
+      observed: { status: "ready", count: 7 },
+      qualified: ready,
+      follows: 0,
+    });
+    render(await ProfileAudience({ pubkey }));
+    expect(screen.getAllByText("0")).toHaveLength(2);
+    expect(screen.getByText("2025-01-01 10:03 UTC")).toBeInTheDocument();
+  });
+  it.each([
+    [{ ...ready, expires_at: "2025-01-01T11:00:00Z" }, "Out of date"],
+    [{ ...ready, generation: undefined }, "Unavailable"],
+    [{ ...ready, count: 8 }, "Unavailable"],
+    [{ ...ready, policy: "another-policy" }, "Unavailable"],
+    [{ status: "pending", count: 0 }, "Unavailable"],
+  ] as const)("isolates invalid qualification %j", async (qualified, label) => {
+    read.mockResolvedValue({
+      version: "local-audience-v1",
+      observed: { status: "ready", count: 7 },
+      qualified,
+    });
+    render(await ProfileAudience({ pubkey }));
+    expect(screen.getByText("7")).toBeInTheDocument();
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByText("Unknown")).toBeInTheDocument();
     expect(screen.queryByText("0")).not.toBeInTheDocument();
   });
 });

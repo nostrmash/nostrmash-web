@@ -27,6 +27,7 @@
   },
   "vars": {
     "NEXT_PUBLIC_SITE_URL": "https://nostrmash.com",
+    "NOSTRMASH_VERSIONED_AUDIENCE_ENABLED": "true",
     "NOSTRMASH_API_BASE_URL": "https://api.nostrmash.com",
     // Set NEXT_PUBLIC_SENTRY_DSN in the Cloudflare dashboard / via wrangler secret when ready.
   },
