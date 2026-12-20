@@ -4,3 +4,6 @@ pnpm-lock.yaml
 
 # Generated from wrangler.jsonc.
 cloudflare/bindings.d.ts
+
+# Generated from the pinned NostrMash OpenAPI document.
+lib/types/generated/api.d.ts

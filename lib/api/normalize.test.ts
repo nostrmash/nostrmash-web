@@ -18,7 +18,7 @@ import { hexToNpub, npubToHex } from "../nostr/npub";
 describe("normalizeProfile", () => {
   it("maps camelCase identity aliases to canonical fields", () => {
     const profile = normalizeProfile({
-      pubkey: "abc123",
+      pubkey: "a".repeat(64),
       displayName: "Alice",
       image: "https://cdn.example.com/alice.jpg",
       avatar_url: "https://cdn.example.com/unused.jpg",
@@ -29,7 +29,7 @@ describe("normalizeProfile", () => {
     });
 
     expect(profile).not.toBeNull();
-    expect(profile?.pubkey).toBe("abc123");
+    expect(profile?.pubkey).toBe("a".repeat(64));
     expect(profile?.display_name).toBe("Alice");
     expect(profile?.name).toBe("alice_user");
     expect(profile?.picture).toBe("https://cdn.example.com/alice.jpg");
@@ -40,7 +40,7 @@ describe("normalizeProfile", () => {
 
   it("hydrates fields from stringified nostr metadata content", () => {
     const profile = normalizeProfile({
-      pubkey: "def456",
+      pubkey: "d".repeat(64),
       content: JSON.stringify({
         name: "bob",
         display_name: "Bob",
@@ -50,7 +50,7 @@ describe("normalizeProfile", () => {
     });
 
     expect(profile).not.toBeNull();
-    expect(profile?.pubkey).toBe("def456");
+    expect(profile?.pubkey).toBe("d".repeat(64));
     expect(profile?.display_name).toBe("Bob");
     expect(profile?.name).toBe("bob");
     expect(profile?.picture).toBe("https://cdn.example.com/bob.png");
@@ -59,7 +59,7 @@ describe("normalizeProfile", () => {
 
   it("drops null numeric fields instead of failing the profile schema", () => {
     const profile = normalizeProfile({
-      pubkey: "nullmetric",
+      pubkey: "b".repeat(64),
       display_name: "Null Metric",
       follower_count: 4,
       recent_activity_at: null,
@@ -75,7 +75,7 @@ describe("normalizeProfile", () => {
 
   it("preserves discovery profile metrics from API payloads", () => {
     const profile = normalizeProfile({
-      pubkey: "metric123",
+      pubkey: "c".repeat(64),
       display_name: "Metric Profile",
       recent_new_followers: 14,
       recent_engagement_received: 37,
@@ -91,7 +91,7 @@ describe("normalizeProfile", () => {
   it("merges nested metadata and profile wrappers", () => {
     const profile = normalizeProfile({
       profile: {
-        author_pubkey: "ffeedd",
+        author_pubkey: "f".repeat(64),
         metadata: JSON.stringify({
           displayName: "Carol",
           pfp: "https://cdn.example.com/carol.webp",
@@ -102,7 +102,7 @@ describe("normalizeProfile", () => {
     });
 
     expect(profile).not.toBeNull();
-    expect(profile?.pubkey).toBe("ffeedd");
+    expect(profile?.pubkey).toBe("f".repeat(64));
     expect(profile?.display_name).toBe("Carol");
     expect(profile?.picture).toBe("https://cdn.example.com/carol.webp");
     expect(profile?.about).toBe("from metadata string");
@@ -112,7 +112,7 @@ describe("normalizeProfile", () => {
   it("gracefully ignores invalid JSON metadata/content", () => {
     expect(() =>
       normalizeProfile({
-        pubkey: "112233",
+        pubkey: "1".repeat(64),
         content: "{not-json",
         metadata: "{also-not-json",
         displayName: "Fallback Name",
@@ -121,7 +121,7 @@ describe("normalizeProfile", () => {
     ).not.toThrow();
 
     const profile = normalizeProfile({
-      pubkey: "112233",
+      pubkey: "1".repeat(64),
       content: "{not-json",
       metadata: "{also-not-json",
       displayName: "Fallback Name",
@@ -129,7 +129,7 @@ describe("normalizeProfile", () => {
     });
 
     expect(profile).not.toBeNull();
-    expect(profile?.pubkey).toBe("112233");
+    expect(profile?.pubkey).toBe("1".repeat(64));
     expect(profile?.display_name).toBe("Fallback Name");
     expect(profile?.picture).toBe("https://cdn.example.com/fallback.png");
   });
@@ -140,7 +140,7 @@ describe("normalizeEventRecord", () => {
     const eventId = "ab".repeat(32);
     const note = normalizeEventRecord({
       event_id: eventId,
-      author_pubkey: "pubkey_abc",
+      author_pubkey: "c".repeat(64),
       content: "hello nostr",
       counts: {
         reply_count: 3,
@@ -154,7 +154,7 @@ describe("normalizeEventRecord", () => {
 
     expect(note).not.toBeNull();
     expect(note?.id).toBe(eventId);
-    expect(note?.pubkey).toBe("pubkey_abc");
+    expect(note?.pubkey).toBe("c".repeat(64));
     expect(note?.reply_count).toBe(3);
     expect(note?.reaction_count).toBe(5);
     expect(note?.repost_count).toBe(2);
@@ -318,7 +318,7 @@ describe("normalizeAuthorZapsResponse", () => {
         {
           id: "cd".repeat(32),
           kind: 9735,
-          pubkey: "sender-pubkey",
+          pubkey: "c".repeat(64),
           created_at: 1_700_000_000,
           content: "",
           tags: [
@@ -336,7 +336,7 @@ describe("normalizeAuthorZapsResponse", () => {
       ],
     });
 
-    expect(payload.zaps?.[0]?.sender_pubkey).toBe("sender-pubkey");
+    expect(payload.zaps?.[0]?.sender_pubkey).toBe("c".repeat(64));
     expect(payload.zaps?.[0]?.target_event_id).toBe("ef".repeat(32));
     expect(payload.zaps?.[0]?.sats).toBe(21);
     expect(payload.zaps?.[0]?.zap_text).toBe("great post");

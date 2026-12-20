@@ -85,7 +85,7 @@ Set your API base URL in `.env.local`:
 cp .env.example .env.local
 ```
 
-`.env.example` points at `http://localhost:8080`, which is a local [NostrMash](https://github.com/nostrmash/nostrmash) API (`make` / Docker in that repo). The production Worker var is `https://api.nostrmash.com`. `pnpm generate:api-types` reads `../nostrmash/docs/openapi.yaml`, so that checkout has to sit next to this one.
+`.env.example` points at `http://localhost:8080`, which is a local [NostrMash](https://github.com/nostrmash/nostrmash) API (`make` / Docker in that repo). The production Worker var is `https://api.nostrmash.com`. `pnpm generate:api-types` regenerates types from the pinned OpenAPI revision in `lib/types/generated/openapi-source.json`. `pnpm check:api-types` fails when the committed types differ from that pin. The generator accepts `--source`, `--artifact`, or the immutable GitHub blob; it does not read a sibling working tree.
 
 ## Local development
 
@@ -108,9 +108,10 @@ pnpm validate
 pnpm test
 pnpm audit:deps
 pnpm build
+pnpm test:visual
 ```
 
-`pnpm validate` runs format check, lint, and typecheck. `pnpm audit:deps` prints every advisory and fails on ones that are not listed, with a reason, in `security/accepted-advisories.json`.
+`pnpm validate` runs format check, lint, and typecheck. `pnpm check:api-types` verifies the generated OpenAPI types. `pnpm audit:deps` prints every advisory and fails on ones that are not listed, with a reason, in `security/accepted-advisories.json`. `pnpm test:visual` writes local screenshot evidence under `artifacts/visual-evidence/`. The evaluation notes are in `docs/frontend-cross-pollination.md`.
 
 ## Cloudflare deployment
 

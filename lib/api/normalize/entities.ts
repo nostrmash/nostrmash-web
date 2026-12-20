@@ -21,8 +21,12 @@ import {
   parseNumericAmount,
 } from "@/lib/api/normalize/helpers";
 import { eventRecordSchema, profileSchema } from "@/lib/api/schemas/core";
-import { parseEntityWithIdentity } from "@/lib/api/schemas/parse";
+import { isHex64Identity, parseEntityWithIdentity } from "@/lib/api/schemas/parse";
 import { normalizeDiscoveryRanking } from "@/lib/api/normalize/ranking";
+
+function trustedEventPubkey(value: string | undefined): string | undefined {
+  return value && isHex64Identity(value) ? value : undefined;
+}
 
 export function normalizeEventRecord(value: unknown): EventRecord | null {
   const raw = asRecord(value);
@@ -56,7 +60,7 @@ export function normalizeEventRecord(value: unknown): EventRecord | null {
     ...record,
     id,
     moderator_confirmed_spam: record.moderator_confirmed_spam === true ? true : undefined,
-    pubkey: asString(record.pubkey) ?? asString(record.author_pubkey),
+    pubkey: trustedEventPubkey(asString(record.pubkey) ?? asString(record.author_pubkey)),
     reply_count:
       asNumber(record.reply_count) ?? asNumber(record.replies) ?? asNumber(counts?.reply_count),
     reaction_count:
@@ -311,7 +315,7 @@ export function normalizeProfile(value: unknown): Profile | null {
   return parseEntityWithIdentity(profileSchema, normalized, "normalizeProfile", {
     requireId: false,
     requirePubkey: true,
-    strictHexPubkey: false,
+    strictHexPubkey: true,
   }) as Profile | null;
 }
 

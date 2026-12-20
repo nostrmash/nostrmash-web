@@ -6,7 +6,7 @@ import {
   normalizeKindMix,
   normalizeProfileGraph,
 } from "@/lib/api/normalize/surfaces";
-import { softParseApiPayload } from "@/lib/api/schemas/parse";
+import { isHex64Identity, softParseApiPayload } from "@/lib/api/schemas/parse";
 import {
   accountStatsSchema,
   authorAnalyticsSummarySchema,
@@ -61,6 +61,11 @@ function nonNegative(value: unknown): number | undefined {
 function text(value: unknown): string | undefined {
   const raw = asString(value)?.trim();
   return raw && raw.length > 0 ? raw : undefined;
+}
+
+function trustedPubkey(value: unknown): string | undefined {
+  const raw = text(value);
+  return raw && isHex64Identity(raw) ? raw : undefined;
 }
 
 function dayString(value: unknown): string | undefined {
@@ -345,7 +350,7 @@ export function normalizeAuthorZapAnalytics(value: unknown): AuthorZapAnalytics 
   const repeatZappers = nonNegative(record.repeat_zappers);
   const satsPerThousand = nonNegative(record.sats_per_1k_followers);
   const zapReaction = finite(record.zap_to_reaction_ratio);
-  const pubkey = text(record.pubkey);
+  const pubkey = trustedPubkey(record.pubkey);
   const window = statsWindow(record.window);
   const consistency = consistencyOf(record);
   return {
@@ -372,13 +377,14 @@ export function normalizeProfileIdentity(value: unknown): ProfileIdentity {
   const activeStatuses = nonNegative(record.active_statuses);
   const graph = normalizeProfileGraph(record.graph);
   const consistency = consistencyOf(record);
+  const pubkey = trustedPubkey(record.pubkey);
   const bool = (key: string) => {
     const value = asBoolean(record[key]);
     return value === undefined ? {} : { [key]: value };
   };
   return {
     ...(consistency ? { consistency } : {}),
-    ...(text(record.pubkey) ? { pubkey: text(record.pubkey) } : {}),
+    ...(pubkey ? { pubkey } : {}),
     ...(text(record.name) ? { name: text(record.name) } : {}),
     ...(text(record.display_name) ? { display_name: text(record.display_name) } : {}),
     ...(text(record.nip05) ? { nip05: text(record.nip05) } : {}),
@@ -417,7 +423,7 @@ export function normalizeAuthorAnalyticsSummary(value: unknown): AuthorAnalytics
       },
     ];
   });
-  const pubkey = text(record.pubkey);
+  const pubkey = trustedPubkey(record.pubkey);
   const graph = normalizeProfileGraph(record.graph);
   const downvote = nonNegative(record.downvote_ratio_bps);
   const net7 = finite(record.net_follower_change_7d);

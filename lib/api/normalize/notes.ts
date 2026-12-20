@@ -216,9 +216,7 @@ export function normalizeEventCountsResponse(value: unknown): EventCountsRespons
   };
 
   if (countsRecord) {
-    const counts = { ...countsRecord };
-    delete counts.reaction_breakdown;
-    return withBreakdown(counts);
+    return withBreakdown(sanitizeCountRecord(countsRecord));
   }
 
   const counts = compactDefined({
@@ -231,4 +229,23 @@ export function normalizeEventCountsResponse(value: unknown): EventCountsRespons
   });
 
   return withBreakdown(Object.keys(counts).length > 0 ? counts : undefined);
+}
+
+const COUNT_FIELDS = [
+  "reply_count",
+  "reaction_count",
+  "repost_count",
+  "zap_count",
+  "zap_msats",
+  "quote_count",
+  "bookmark_count",
+] as const;
+
+function sanitizeCountRecord(record: Record<string, unknown>): Record<string, number> | undefined {
+  const counts: Record<string, number> = {};
+  for (const key of COUNT_FIELDS) {
+    const value = asNumber(record[key]);
+    if (value !== undefined && value >= 0) counts[key] = value;
+  }
+  return Object.keys(counts).length > 0 ? counts : undefined;
 }

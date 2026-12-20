@@ -4,8479 +4,10556 @@
  */
 
 export interface paths {
-  "/health": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Liveness probe */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Process is alive */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": {
-              /** @example ok */
-              status: string;
-            };
-          };
+    "/.well-known/open-ranking.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/ready": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Readiness probe */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Database is reachable */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": {
-              /** @example ready */
-              status: string;
-            };
-          };
-        };
-        503: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/metrics": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Prometheus metrics exposition */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Prometheus text format metrics */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/events/{id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get canonical event plus relay provenance */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Event and provenance */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": {
-              event: {
-                [key: string]: unknown;
-              };
-              provenance: {
-                relays?: {
-                  relay_url?: string;
-                  /** Format: date-time */
-                  seen_at?: string;
-                }[];
-              };
-              /** @enum {string} */
-              consistency: "strong";
-            };
-          };
-        };
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/events/batch": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Batch fetch canonical events */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            ids: string[];
-          };
-        };
-      };
-      responses: {
-        /** @description Found and missing events. Found event payloads include eventual engagement counters (`reply_count`, `repost_count`, `reaction_count`, `zap_count`, `zap_msats`, and nested `counts`) for note-card rendering. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": {
-              events: {
-                [key: string]: unknown;
-              }[];
-              missing: string[];
-            };
-          };
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/events/{id}/seen-on": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get relay provenance for one event */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Seen-on rows */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/events/{id}/counts": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get eventual interaction counters */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Reply/reaction/repost counters */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/events/{id}/replies": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get direct replies with cursor pagination */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-          cursor?: string;
-        };
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Reply page with eventual engagement counters attached for note-card rendering. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/events/{id}/ancestors": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get root-to-parent chain */
-    get: {
-      parameters: {
-        query?: {
-          max_depth?: number;
-        };
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Ancestor chain with missing IDs. Present ancestor payloads include eventual engagement counters for note-card rendering. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/events/{id}/actions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Repost, reaction, or zap-receipt events for one note */
-    get: {
-      parameters: {
-        query: {
-          /** @description 6 reposts, 7 reactions, or 9735 zap receipts. The page items are those events. */
-          kind: 6 | 7 | 9735;
-          limit?: number;
-          cursor?: string;
-        };
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Action events (id, pubkey, kind, created_at, tags, content) for the requested kind, newest first, with next_cursor when another page exists. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/events/{id}/zaps": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Kind 9735 zap receipts for one note */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-          cursor?: string;
-        };
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Zap receipt events, newest first, with next_cursor when another page exists. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/threads/{eventId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get thread slice for one event */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-          max_depth?: number;
-          cursor?: string;
-        };
-        header?: never;
-        path: {
-          eventId: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Thread view */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/threads/{root_event_id}/summary": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get root-level thread summary projection */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          root_event_id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Thread summary primitives and velocity hints */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/threads/{root_event_id}/activity": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get root-level thread activity hotspot metrics */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-        };
-        header?: never;
-        path: {
-          root_event_id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Thread activity snapshot with velocity score */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/notes/{event_id}/summary": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Product-shaped summary payload for one note page */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Include an optional report_status with an exact NIP-56 target count and RFC 3339 checked_at time. A missing status means the reports endpoint must be consulted. */
-          include_report_count?: boolean;
-          include_activity?: boolean;
-        };
-        header?: never;
-        path: {
-          event_id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Note payload with author summary, counts, thread context, quote/repost context, and optional conversation activity */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/notes/{event_id}/related": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Bounded related notes for one focal note */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          event_id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Related note cards with bounded heuristic reasons */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/profiles/{pubkey}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get projected latest profile */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Profile projection */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/profiles/{pubkey}/topics": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Profile topic affinity rows from author analytics rollups */
-    get: {
-      parameters: {
-        query?: {
-          window?: "7d" | "30d" | "90d";
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Profile topic usage rows for the selected window */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/profiles/batch": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Batch get profile projections */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            pubkeys: string[];
-          };
-        };
-      };
-      responses: {
-        /** @description Found and missing profiles */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/authors/{pubkey}/events": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Recent authored events */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-          /** @description Optional kind filter (e.g. 9735 for sent zap receipts in author feed) */
-          kind?: number;
-          /** @description Opaque keyset continuation token from a prior response's `next_cursor`. Omit for the first page. */
-          cursor?: string;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Event list with eventual engagement counters attached (`reply_count`, `repost_count`, `reaction_count`, `zap_count`, `zap_msats`, and nested `counts`) for note-card rendering. Includes `next_cursor` when another page exists. When the local projection is thin, the first page may be augmented on demand from fallback relays (results are persisted asynchronously). */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/authors/{pubkey}/replies": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Replies authored by pubkey */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-          /** @description Opaque keyset continuation token from a prior response's next_cursor. */
-          cursor?: string;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Reply list with eventual engagement counters attached (`reply_count`, `repost_count`, `reaction_count`, `zap_count`, `zap_msats`, and nested `counts`) for note-card rendering. Includes next_cursor when another page exists. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/authors/{pubkey}/zaps": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Zap receipts sent by pubkey */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-          cursor?: string;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Sent zap records with optional embedded target notes */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/authors/{pubkey}/reactions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Kind 7 reactions authored by pubkey */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-          cursor?: string;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Reaction records with optional embedded target notes */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/authors/{pubkey}/analytics/summary": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Windowed author analytics summary for account intelligence */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Author analytics windows with cadence, engagement, and media mix */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/authors/{pubkey}/analytics/topics": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Top author hashtags for selected analytics window */
-    get: {
-      parameters: {
-        query?: {
-          window?: "7d" | "30d" | "90d";
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Author topic usage rows for the selected window */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/authors/{pubkey}/analytics/grouped-notes": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Generic grouped-note analytics rollup for one author and group key */
-    get: {
-      parameters: {
-        query: {
-          group_by?: "hashtag" | "metadata";
-          group_key: string;
-          metadata_tag?: "d" | "g" | "group" | "series";
-          window?: "7d" | "30d" | "90d";
-          top_notes_limit?: number;
-          topics_limit?: number;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Grouped note count, engagement totals, top notes, and grouped media/topic summaries */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/authors/{pubkey}/analytics/media-mix": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Author media mix for selected analytics window */
-    get: {
-      parameters: {
-        query?: {
-          window?: "7d" | "30d" | "90d";
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Author media mix counts for the selected window */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/authors/{pubkey}/analytics/activity-windows": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Author audience activity windows by UTC hour/day over rolling windows */
-    get: {
-      parameters: {
-        query?: {
-          window?: "7d" | "30d" | "90d";
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Engagement timing aggregates (UTC) by hour, day, and heatmap buckets */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/authors/{pubkey}/analytics/insights": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Display sections for a public author's 30-day profile insights */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Hourly and weekday posting patterns, up to eight topics and three ranked notes, current note count and change from the preceding 30 days, and media mix. Unavailable optional sections are null and set partial to true. A successful empty list contains zero items. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": {
-              pubkey: string;
-              /** @enum {string} */
-              window: "30d";
-              by_hour: {
-                hour_of_day: number;
-                post_count: number;
-              }[];
-              by_day: {
-                day_of_week: number;
-                post_count: number;
-              }[];
-              topics:
-                | {
-                    hashtag: string;
-                    usage_count: number;
-                  }[]
-                | null;
-              top_notes:
-                | {
-                    event_id: string;
-                    content: string;
-                  }[]
-                | null;
-              note_count: number | null;
-              note_count_delta: number | null;
-              media_mix: {
-                text_only_count?: number;
-                with_article_count?: number;
-                with_image_count?: number;
-                with_video_count?: number;
-              } | null;
-              partial: boolean;
-            };
-          };
-        };
-        400: components["responses"]["Error"];
-        500: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/authors/{pubkey}/analytics/posting-patterns": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Author posting cadence by UTC hour/day over rolling windows */
-    get: {
-      parameters: {
-        query?: {
-          window?: "7d" | "30d" | "90d";
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Posting cadence aggregates (UTC) by hour, day, and heatmap buckets */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/authors/{pubkey}/analytics/top-notes": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Top-performing authored notes by explicit weighted engagement */
-    get: {
-      parameters: {
-        query?: {
-          window?: "7d" | "30d" | "90d";
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Ranked top notes with weighted engagement scores, media segment, and primary topic */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/authors/{pubkey}/analytics/performance-summary": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Recent author performance summary with averages, medians, totals, and prior-window comparison */
-    get: {
-      parameters: {
-        query?: {
-          window?: "7d" | "30d" | "90d";
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Window-scoped performance summary with weighted engagement formula and comparison deltas */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/authors/{pubkey}/analytics/recycle-candidates": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Bounded list of older authored notes suitable for repost/recycle workflows */
-    get: {
-      parameters: {
-        query?: {
-          window?: "7d" | "30d" | "90d";
-          min_age?: "3d" | "7d" | "14d" | "30d" | "60d" | "90d" | "180d" | "365d";
-          min_performance_percentile?: number;
-          include_replies?: boolean;
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Ranked recycle candidates filtered by age, percentile, and recent repost markers */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/relays/health": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Aggregate persisted relay ingest health */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Relay health rows from checkpoint state */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": {
-              consistency?: string;
-              /** @description ingest_checkpoints. Each row is one relay URL, mode, and filter group. total is that row count, not a relay population. */
-              scope?: string;
-              total?: number;
-              relays?: {
-                relay_url?: string;
-                /** @description Subscription kind (live or backfill), not a liveness flag. */
-                mode?: string;
-                filter_group?: string;
-                /** @description Stored checkpoint status. Not rewritten when the row is old. */
-                status?: string;
-                /** @description True when latest_checkpoint_at is older than 24h. mode remains the subscription kind. */
-                stale?: boolean;
-                last_error?: string | null;
-                /** Format: date-time */
-                latest_checkpoint_at?: string;
-                /** Format: date-time */
-                eose_seen_at?: string | null;
-              }[];
-            };
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/relays/popular": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Most popular relays from user relay lists */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-          /** @description Omit to use the Registry's discovery ranking. Public counts an account once per endpoint across both public roles. The other scopes count accounts in the selected effective role. */
-          scope?: "public" | "public_inbox" | "public_outbox" | "dm_inbox";
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Public endpoints with at least three listing accounts, ranked by count descending and canonical URL ascending. total counts all eligible endpoints before limit. Registry and NIP-11 metadata describe the endpoint separately from its adoption count. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": {
-              total: number;
-              limit: number;
-              /**
-               * @description Echoed for scoped requests. Omitted for the discovery ranking.
-               * @enum {string}
-               */
-              scope?: "public" | "public_inbox" | "public_outbox" | "dm_inbox";
-              relays: {
-                normalized_url: string;
-                distinct_users: number;
-                in_registry: boolean;
-                admission_state?: string;
-                name?: string;
-                icon?: string;
-                /** @description Published NIP-11 claim */
-                auth_required?: boolean;
-                /** @description Published NIP-11 claim */
-                payment_required?: boolean;
-              }[];
-            };
-          };
-        };
-        /** @description Invalid scope or limit. */
-        400: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-        /** @description The requested data is unavailable. An available snapshot with no matching relays returns 200 with an empty list. */
-        503: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/relays/roles": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Relay roles this server understands */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Static catalog. algorithm is relay-intel-v1. tie_break is lower_event_id, matching NIP-01 and replaceable-event retention. A locally stored event is not necessarily the latest on the network. Each role names its event kinds, default list size, and whether it is a positive adoption signal. private_storage is client-side. blocked is not a usage signal. The server does not sign or publish events. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["RelayRolesResponse"];
-          };
-        };
-        /** @description Relay intelligence is disabled. The body uses the standard error envelope with code feature_disabled. */
-        404: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-        /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
-        429: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/relays/rankings": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Global role-specific relay rankings */
-    get: {
-      parameters: {
-        query: {
-          role:
-            | "public_inbox"
-            | "public_outbox"
-            | "dm_inbox"
-            | "search"
-            | "favorite"
-            | "keypackage"
-            | "blossom"
-            | "wiki"
-            | "blocked";
-          limit?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Precomputed public-safe adoption for one role. distinct_users counts a pubkey once for that role. Blocked-relay references are not adoption. A relay absent from NostrMash's ingest set can still rank. score is null when evidence is thin. fallbacks includes stats_not_ready until the worker's first aggregate refresh. An empty relays array is success. Admission state does not exclude a relay. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            /**
-             * @example {
-             *       "algorithm": "relay-intel-v1",
-             *       "score_version": "relay-score-v1",
-             *       "optimizer_version": "relay-opt-v3",
-             *       "tie_break": "lower_event_id",
-             *       "role": "public_outbox",
-             *       "positive_adoption": true,
-             *       "fallbacks": [],
-             *       "relays": [
-             *         {
-             *           "url": "wss://relay.example.com",
-             *           "role": "public_outbox",
-             *           "distinct_users": 1200,
-             *           "trust_weighted": 340.5,
-             *           "active_users": 180,
-             *           "modern_users": 1100,
-             *           "legacy_users": 100,
-             *           "score": 0.72,
-             *           "confidence": 0.61,
-             *           "confidence_label": "medium",
-             *           "eligible": true
-             *         }
-             *       ]
-             *     }
-             */
-            "application/json": components["schemas"]["RelayRankingsResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-        /** @description Relay intelligence is disabled. */
-        404: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-        /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
-        429: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-        /** @description Migration 000133 has not been applied. */
-        503: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/relays/capabilities": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Stored capability evidence for one relay */
-    get: {
-      parameters: {
-        query: {
-          /** @description Websocket or Blossom URL. It is not dialed by this request. */
-          relay_url: string;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Advertised, observed, verified, unsupported, unknown, stale, and restricted capabilities. A successful kind-0 EOSE is read_subscription only. NIP-11 support for NIP-17, NIP-42, or NIP-50 is advertised, not verified. giftwrap_private is comprehensive only at evidence version 2, after the recipient exact-id and recipient-tag subscriptions retrieve the event while authenticated and the observer and anonymous paths do not. A nil privacy boolean is unknown, not false. A timeout, rate limit, payment restriction, or incomplete authentication leaves the affected exposure field null. Verified false requires every applicable path to finish without a retrieval. Confidence, freshness, and evidence version come from the capability that decides the assessment. giftwrap_accept, giftwrap_private, and giftwrap_public are separate. A kind 1 write does not verify keypackage. This request performs no network I/O. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            /**
-             * @example {
-             *       "relay_url": "wss://relay.example.com",
-             *       "capabilities": {
-             *         "read_subscription": {
-             *           "status": "observed",
-             *           "confidence": 0.68,
-             *           "source": "read_probe"
-             *         },
-             *         "search": {
-             *           "status": "advertised",
-             *           "confidence": 0.4,
-             *           "source": "nip11",
-             *           "detail": "NIP-50 is advertised and has not been verified"
-             *         },
-             *         "giftwrap": {
-             *           "status": "unknown",
-             *           "confidence": 0.15,
-             *           "source": "none"
-             *         }
-             *       },
-             *       "privacy": {
-             *         "assessment": "publicly_accessible",
-             *         "recipient_retrieval_verified": true,
-             *         "gift_wrap_accepted": true,
-             *         "exposure_confirmed": true,
-             *         "exposure_unresolved": true,
-             *         "recipient_auth_verified": true,
-             *         "publication_auth_verified": null,
-             *         "stale": false,
-             *         "confidence": 0.8,
-             *         "freshness": "fresh",
-             *         "recipient_exact_verified": true,
-             *         "recipient_tag_verified": true,
-             *         "unauthenticated_exposure": true,
-             *         "authenticated_observer_exposure": false,
-             *         "comprehensive": false,
-             *         "access_paths": [
-             *           {
-             *             "name": "recipient_exact",
-             *             "status": "verified",
-             *             "retrieved": true,
-             *             "unauthenticated": true,
-             *             "authenticated": true,
-             *             "confidence": 0.7,
-             *             "freshness": "fresh"
-             *           }
-             *         ]
-             *       }
-             *     }
-             */
-            "application/json": components["schemas"]["RelayCapabilitiesResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-        /** @description Relay intelligence is disabled. */
-        404: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-        /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
-        429: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-        /** @description Migration 000133 has not been applied. */
-        503: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/relays/optimize": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Propose a complementary relay configuration
-     * @description Returns an unsigned preview. The server never signs or publishes it. Request bodies are not cached and private URLs in the body are not logged. An unknown preset is 400. Conflicting constraints return 200 with constraints_satisfied false and unsatisfied_constraints filled in.
-     */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          /**
-           * @example {
-           *       "pubkey": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-           *       "preset": "balanced",
-           *       "constraints": {
-           *         "max": {
-           *           "public_inbox": 3,
-           *           "public_outbox": 3,
-           *           "dm_inbox": 2
-           *         },
-           *         "pinned": [
-           *           "wss://self.example.com"
-           *         ],
-           *         "free_only": true,
-           *         "retain_existing": true
-           *       }
-           *     }
-           */
-          "application/json": {
-            /** @description 64 hex characters or an npub */
-            pubkey: string;
-            /** @enum {string} */
-            preset?: "balanced" | "creator" | "privacy" | "minimal" | "decentralization" | "custom";
-            roles?: string[];
-            constraints?: {
-              max?: {
-                [key: string]: number;
-              };
-              min?: {
-                [key: string]: number;
-              };
-              pinned?: string[];
-              excluded?: string[];
-              preferred?: string[];
-              custom?: string[];
-              paid_access?: string[];
-              free_only?: boolean;
-              /** @enum {string} */
-              auth_read?: "allow" | "prefer_without" | "require" | "reject";
-              /** @enum {string} */
-              auth_write?: "allow" | "prefer_without" | "require" | "reject";
-              min_reliability?: number;
-              min_capability_confidence?: number;
-              /** @description Soft operator-diversity preference. It does not block signing. */
-              diversity?: number;
-              /** @description Mandatory operator diversity. The selected configuration must use more than one known operator. It stays unsatisfied when the list is a single operator, operator ownership is unknown, or no eligible alternative exists. It is not waived because no diverse relay is available. Omit it, or leave it false, for the soft diversity preference. */
-              require_operator_diversity?: boolean;
-              /** @description When set on dm_inbox, every selected DM relay must have a comprehensive recipient-only gift-wrap result. Acceptance, advertisements, unknown evidence, and an unresolved exposure do not satisfy it. */
-              require_verified_privacy?: boolean;
-              retain_existing?: boolean;
-              weights?: {
-                [key: string]: number;
-              };
-              global?: {
-                [key: string]: unknown;
-              };
-              /** @description Per-role overrides of the same constraint fields. A role may set require_verified_privacy, min_capability_confidence, or require_operator_diversity. */
-              by_role?: {
-                [key: string]: unknown;
-              };
-            };
-            supplied_relays?: {
-              role?: string;
-              url?: string;
-            }[];
-            /** @description Signed configuration events for this request, including kind 3 migration evidence and deleted versions needed to establish an e-tag target. Supply up to four distinct versions per coordinate in any order. Request-local only. */
-            source_events?: components["schemas"]["RelaySignedNostrEvent"][];
-            /** @description Signed kind 5 events by the same author. A matching a tag covers the address up to its timestamp. An e tag covers its exact target ID. Submit sufficient relevant proofs within the 64 KiB total body limit. Evidence too large for the event limits returns source_evidence_limit. Request-local only. */
-            deletion_events?: components["schemas"]["RelaySignedNostrEvent"][];
-            /** @description Exact final endpoints by role. An empty array clears a role. When roles is supplied, its set must match the keys. Omitted roles keep their memberships. Use HTTP URLs only for Blossom and WebSocket URLs for Nostr roles. */
-            desired_relays?: {
-              [key: string]: string[];
-            };
-            /** @description Request a creation preview where no applicable modern source has been established. Owner consent must follow fresh client checks. */
-            allow_create?: boolean;
-            /** @description Request a recreation preview for a known deleted coordinate. Owner consent and a new timestamp above the known floor are required. */
-            allow_recreate?: boolean;
-          };
-        };
-      };
-      responses: {
-        /** @description algorithm, score_version, and optimizer_version identify the model. coverage is the share of cohort members with a stored declaration whose matching role includes the relay. Accounts with no stored declaration are unknown_weight, not unreachable. public_relays is one unsigned kind 10002 covering inbox and outbox. based_on_event_id is the source the client should compare before signing. Kind 3 is never proposed. Use event_groups for application eligibility. Rerun the exact selected roles with the original constraints before applying a subset. See the architecture documentation for required source checks and explicit owner consent before client-side signing. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            /**
-             * @example {
-             *       "algorithm": "relay-intel-v1",
-             *       "score_version": "relay-score-v1",
-             *       "optimizer_version": "relay-opt-v3",
-             *       "tie_break": "lower_event_id",
-             *       "preset": "balanced",
-             *       "constraints_satisfied": true,
-             *       "cohort": {
-             *         "size": 40,
-             *         "truncated": false,
-             *         "trust_data": true,
-             *         "used": "personalized"
-             *       },
-             *       "roles": [
-             *         {
-             *           "role": "public_inbox",
-             *           "availability": "present",
-             *           "selection": {
-             *             "selected": [
-             *               {
-             *                 "url": "wss://in.example.com"
-             *               }
-             *             ],
-             *             "constraints_satisfied": true,
-             *             "independently_satisfied": true
-             *           }
-             *         }
-             *       ],
-             *       "proposal": {
-             *         "note": "Unsigned preview. The client must sign and publish.",
-             *         "proposal_safe": true,
-             *         "source_complete": true,
-             *         "ready_to_sign": false,
-             *         "public_relays": {
-             *           "kind": 10002,
-             *           "content": "",
-             *           "based_on_event_id": "abcdef",
-             *           "based_on_created_at": 1700000000,
-             *           "tags": [
-             *             [
-             *               "r",
-             *               "wss://in.example.com",
-             *               "read"
-             *             ],
-             *             [
-             *               "r",
-             *               "wss://out.example.com",
-             *               "write"
-             *             ]
-             *           ]
-             *         }
-             *       }
-             *     }
-             */
-            "application/json": components["schemas"]["RelayOptimizeResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-        /** @description Relay intelligence is disabled. */
-        404: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-        /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
-        429: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-        /** @description Migration 000133 has not been applied, or this process is already running RELAY_INTEL_OPTIMIZE_CONCURRENCY optimizations. The overload body uses error code overloaded and sets Retry-After. That refusal is not a completed optimization and it is not the per-client 429 rate_limited response. */
-        503: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/relays/verify": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Read a published event back from named relays
-     * @description Read-only. The server does not publish the event. sample_verified means the checked relays returned the event and agreed on the latest replaceable version. It is not network-wide propagation. global_success is the deprecated alias of that sample result. exact_retrieved_count is how many relays returned the submitted event. latest_agreement_count is how many of those also agreed it is the latest version.
-     */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          /**
-           * @example {
-           *       "event": {
-           *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-           *         "pubkey": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-           *         "created_at": 1700000000,
-           *         "kind": 10002,
-           *         "tags": [
-           *           [
-           *             "r",
-           *             "wss://relay.example.com"
-           *           ]
-           *         ],
-           *         "content": "",
-           *         "sig": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-           *       },
-           *       "relays": [
-           *         "wss://relay.example.com",
-           *         "wss://other.example.com"
-           *       ]
-           *     }
-           */
-          "application/json": {
-            event: components["schemas"]["RelaySignedNostrEvent"];
-            relays: string[];
-          };
-        };
-      };
-      responses: {
-        /** @description signature_valid false returns 200 and does not dial. Outcomes are retrieved, not_found, conflict, timeout, unavailable, rejected, incomplete, and not_queried. reason is ok, insufficient_relay_sample, conflict, timeout, partial_propagation, incomplete, unsupported_kind, or signature_invalid. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            /**
-             * @example {
-             *       "signature_valid": true,
-             *       "retrieved_count": 2,
-             *       "exact_retrieved_count": 2,
-             *       "latest_agreement_count": 2,
-             *       "latest_agreement": true,
-             *       "partial": false,
-             *       "sample_verified": true,
-             *       "global_success": true,
-             *       "reason": "ok",
-             *       "relays": [
-             *         {
-             *           "relay_url": "wss://relay.example.com",
-             *           "outcome": "retrieved"
-             *         },
-             *         {
-             *           "relay_url": "wss://other.example.com",
-             *           "outcome": "retrieved"
-             *         }
-             *       ]
-             *     }
-             */
-            "application/json": components["schemas"]["RelayVerifyResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-        /** @description Relay intelligence is disabled. */
-        404: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-        /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
-        429: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/profiles/{pubkey}/relay-config": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Effective public relay configuration for one account */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Ignored. The pubkey is the path value, hex or npub. */
-          pubkey?: string;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Unknown pubkeys return 200 with availability missing, not 404. An explicit empty kind 10002 stays empty and does not fall back to kind 3. A missing kind 10002 uses kind 3. kind 10013 is reported as client_side with no URLs. Public URLs the account published are returned even when public_safe is false; they stay out of rankings. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            /**
-             * @example {
-             *       "algorithm": "relay-intel-v1",
-             *       "tie_break": "lower_event_id",
-             *       "account": {
-             *         "pubkey": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-             *         "modern_public": "present",
-             *         "legacy_public": "missing",
-             *         "keypackage_discovery": "nip65_outbox",
-             *         "roles": [
-             *           {
-             *             "role": "public_inbox",
-             *             "availability": "present",
-             *             "relays": [
-             *               {
-             *                 "url": "wss://in.example.com",
-             *                 "marker": "read",
-             *                 "public_safe": true,
-             *                 "source_kind": 10002
-             *               }
-             *             ]
-             *           }
-             *         ]
-             *       },
-             *       "note": "Kind 10013 contents are not decrypted. Private URLs in public events are returned here and excluded from rankings."
-             *     }
-             */
-            "application/json": components["schemas"]["RelayConfigResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-        /** @description Relay intelligence is disabled. */
-        404: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-        /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
-        429: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-        /** @description Migration 000133 has not been applied. */
-        503: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/profiles/{pubkey}/relay-diagnostics": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Account relay configuration findings */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Findings use severity critical, warning, suggestion, or info. One failed probe is info. Repeated failures are a warning, not a removal. Codes include missing_modern_config, explicit_empty_config, obsolete_legacy_config, unreachable, repeated_connection_failures, blocked_relay_in_active_config, dm_privacy_unverified, and private_config_client_side. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["RelayDiagnosticsResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-        /** @description Relay intelligence is disabled. */
-        404: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-        /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
-        429: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-        /** @description Migration 000133 has not been applied. */
-        503: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/profiles/{pubkey}/relay-recommendations": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Personalized or global relay recommendations */
-    get: {
-      parameters: {
-        query?: {
-          role?: string;
-          preset?: "balanced" | "creator" | "privacy" | "minimal" | "decentralization" | "custom";
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Uses the account's public follows, followers, interactions, and trust scores when they exist. fallbacks names global_fallback, cohort_only, stats_not_ready, sparse_declarations, or insufficient_evidence. No authentication and no private key. Actions are add, remove, replace, retain, and investigate. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["RelayOptimizeResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-        /** @description Relay intelligence is disabled. */
-        404: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-        /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
-        429: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-        /** @description Migration 000133 has not been applied. */
-        503: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/relays/catalog": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Popular relays with a recent successful read probe */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Relays from relay_registry with a successful read probe inside the freshness window, ordered by distinct_users, score, then relay_url. A later failed attempt does not remove the relay until that success ages out. Localhost, private-network, and directory relays are omitted, as are blocked and drained relays. Admission state is ignored. generated_at is the query time. freshness_seconds is the window. Each relay has relay_url, distinct_users, score (number), last_probe_at, last_probe_status, avg_connect_latency_ms, and avg_eose_latency_ms. last_probe_at and last_probe_status are the latest attempt, which can be a failure while the relay is still listed. name, icon, auth_required, and payment_required are added when a stored NIP-11 document includes them. auth_required and payment_required are omitted when the relay did not say. An empty relays array is a successful response. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        503: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/relays/info": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** One registry relay, including its stored NIP-11 document */
-    get: {
-      parameters: {
-        query: {
-          /** @description Websocket URL. It is normalized the same way as registry keys. */
-          relay_url: string;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description The registry row for relay_url. distinct_users and score match the catalog. probe is the latest read-probe rollup; last_probe_status is empty when the relay has not been probed. activity.event_count_24h and activity.event_count_7d are sums from the hourly event rollup. nip11 is null until a background fetch has completed. nip11.ok false means the last fetch failed; nip11.error is a short code (timeout, connect_failed, private_address, redirect_rejected, too_large, not_json, or http_<status>). nip11.info is what the relay published. auth_required and payment_required inside nip11.info.limitation are omitted when the relay did not say. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        404: components["responses"]["Error"];
-        503: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/relays/probe-health": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Health probe results for monitored relays */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Relay probe health summaries. total is the number of registry relays that have been probed; relays is the score-ordered page after limit, skipping rows that have never been probed. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/contact-lists/{pubkey}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Latest projected contact list */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Contact list projection */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/relay-lists/{pubkey}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Latest projected relay list */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Relay list projection */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/replaceable": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Current parameterized replaceable event */
-    get: {
-      parameters: {
-        query: {
-          pubkey: string;
-          kind: number;
-          /** @description d-tag identifier. An empty string is a valid d-tag. */
-          identifier: string;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description The current raw event. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/search": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Combined event/profile full-text search */
-    get: {
-      parameters: {
-        query: {
-          /** @description Search text. Quoted phrases are a phrase operator (`"not your keys"`). A weak typo may be rewritten; see `corrected_query`. */
-          q: string;
-          limit?: number;
-          /** @description Optional comma-separated extras. `suggest` folds suggestion profiles/hashtags into the response. */
-          include?: "suggest";
-          sort?: "relevant" | "latest";
-          window?: "24h" | "7d" | "30d" | "all";
-          /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
-          lang?: components["parameters"]["DiscoveryLanguage"];
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Search results with trust metadata (`trust_mode`, `trust_applied`, `result_scope`), `consistency`, and `search_engine`. `total` is a corpus estimate (`total_is_estimate` says whether it is exact). `section_totals` is `{notes, profiles, hashtags, relays}`. `corrected_query` and `correction_applied` report spelling correction. `surface_cursors.notes` and `surface_cursors.profiles` are opaque cursors for the notes and profiles routes. `surface_errors` is present when a section was dropped instead of failing the request. Profile rows include `name`, `follower_count`, `recent_post_count`, `recent_activity_at`, `nip05`, and `bot`. When `include=suggest`, also returns `suggested_profiles`, `suggested_hashtags`, and `profile_suggestions`. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/search/notes": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Notes-only full-text search with minimal product filters */
-    get: {
-      parameters: {
-        query: {
-          q: string;
-          sort?: "relevant" | "latest";
-          window?: "24h" | "7d" | "30d" | "all";
-          /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
-          lang?: components["parameters"]["DiscoveryLanguage"];
-          limit?: number;
-          offset?: number;
-          /** @description Opaque continuation token from a prior response's `next_cursor`. Mutually exclusive with `offset`; bound to the original `q`, `sort`, `window`, and `lang`. */
-          cursor?: string;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Notes search results with trust metadata (`trust_mode`, `trust_applied`, `result_scope`) and eventual engagement counters on each note payload for note-card rendering. Includes `total`, `total_is_estimate`, `correction_applied`, optional `corrected_query`, and `next_cursor` when another page may exist. Ranking matches `GET /api/v1/search` for the same `q`. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/search/profiles": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Profiles-only full-text search with minimal product filters */
-    get: {
-      parameters: {
-        query: {
-          q: string;
-          sort?: "relevant" | "latest";
-          window?: "24h" | "7d" | "30d" | "all";
-          /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
-          lang?: components["parameters"]["DiscoveryLanguage"];
-          limit?: number;
-          offset?: number;
-          /** @description Opaque continuation token from a prior response's `next_cursor`. Mutually exclusive with `offset`; bound to the original `q`, `sort`, `window`, and `lang`. */
-          cursor?: string;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Profiles search results with trust metadata (`trust_mode`, `trust_applied`, `result_scope`). Each row includes `name`, `follower_count`, `recent_post_count`, `recent_activity_at`, `nip05`, and `bot`. Includes `total`, `total_is_estimate`, `correction_applied`, optional `corrected_query`, and `next_cursor` when another page may exist. Ranking matches `GET /api/v1/search` for the same `q`. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/search/suggest": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Lightweight grouped suggestions for profiles, hashtags, and notes */
-    get: {
-      parameters: {
-        query: {
-          q: string;
-          limit?: number;
-          sort?: "relevant" | "latest";
-          window?: "24h" | "7d" | "30d" | "all";
-          /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
-          lang?: components["parameters"]["DiscoveryLanguage"];
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Grouped suggestions. `profiles` use the same ranking as `/api/v1/search/profiles` and include `follower_count` and `nip05`. `notes` contains up to 3 previews (`id`, `pubkey`, `created_at`, `content_preview`, `match_spans`). `corrected_query` and `correction_applied` report spelling correction. `hashtags` is unchanged. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/notes/trending": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Trending notes from projection-backed discovery stats */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-          /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
-          lang?: components["parameters"]["DiscoveryLanguage"];
-          /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
-          viewer?: components["parameters"]["Viewer"];
-          limit?: number;
-          offset?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Ranked trending notes (kind 1 only) with trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["DiscoveryListResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/long-form/trending": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Trending long-form articles (kind 30023) from projection-backed discovery stats */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-          /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
-          lang?: components["parameters"]["DiscoveryLanguage"];
-          /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
-          viewer?: components["parameters"]["Viewer"];
-          limit?: number;
-          offset?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Ranked trending long-form articles with trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["DiscoveryListResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-        501: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/media/trending": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Trending media from projection-backed discovery stats
-     * @description Ranked separately by format so pictures, videos, and shorts do not share one score list. `pictures` is kind 20. `videos` is kinds 21 and 34235. `shorts` is kinds 22 and 34236.
-     */
-    get: {
-      parameters: {
-        query: {
-          format: "pictures" | "videos" | "shorts";
-          window?: "24h" | "7d" | "30d";
-          /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
-          lang?: components["parameters"]["DiscoveryLanguage"];
-          /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
-          viewer?: components["parameters"]["Viewer"];
-          limit?: number;
-          offset?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Ranked media events for one format, with trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["DiscoveryListResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-        501: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/conversations/hot": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Hot conversations from projection-backed thread activity windows */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-          /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
-          lang?: components["parameters"]["DiscoveryLanguage"];
-          /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
-          viewer?: components["parameters"]["Viewer"];
-          limit?: number;
-          offset?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Active conversation hotspots ranked by velocity score and recency. Each conversation includes thread reply totals (`reply_count`, `activity.replies_24h` / `replies_7d`) from `thread_summaries` plus root-note engagement (`repost_count`, `reaction_count`, `zap_count`, `zap_msats`) from `note_discovery_stats`. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["DiscoveryListResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/notes/bookmarked": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Notes and articles people currently have saved
-     * @description Ranks kind-1 notes and kind-30023 articles by distinct public bookmarkers (kind 10003 lists and kind 30003 bookmark sets). A person counts once even if they save the same event in more than one list. The author saving their own note does not count. There is no time window: `window` is `all`. `lang` filters the saved notes. Each note includes `bookmark_count`. `reasons[0].code` is `saved_by`.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
-          lang?: components["parameters"]["DiscoveryLanguage"];
-          /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
-          viewer?: components["parameters"]["Viewer"];
-          limit?: number;
-          offset?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Notes and articles ranked by current public bookmarks */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["DiscoveryListResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/notes/zapped": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Notes and articles ranked by sats received in the window
-     * @description Ranks root kind-1 notes and kind-30023 articles that were published inside the window by sats other people zapped onto them during that same window. An older note zapped today is not on the 24h list. Replies are omitted. A zap the author sent to their own note does not count. `zap_msats` and `zap_count` are the window totals, and `score` is the window sats. The default window is 7d. The worker refreshes this list every few minutes. `reasons[0].code` is `zap_volume`.
-     */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-          /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
-          lang?: components["parameters"]["DiscoveryLanguage"];
-          /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
-          viewer?: components["parameters"]["Viewer"];
-          limit?: number;
-          offset?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Notes and articles ranked by sats received in the window */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["DiscoveryListResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/home": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Product-shaped homepage discovery bundle for nostrmash.com */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-          /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
-          lang?: components["parameters"]["DiscoveryLanguage"];
-          /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
-          viewer?: components["parameters"]["Viewer"];
-          notes_limit?: number;
-          hashtags_limit?: number;
-          profiles_limit?: number;
-          domains_limit?: number;
-          hashtag_stat_limit?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Homepage discovery bundle with bounded notes, hashtags, domains, network summary, and inline-hydrated profile ranking sections */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["DiscoveryHomeResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-        501: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/profiles/trending": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Profiles ranked by engagement earned per post ("Profiles in motion")
-     * @description Ranks profiles by how much engagement their posts earn (engagement received per post), not by raw posting volume or audience size — intended to back a "Profiles in motion" UI surface. Profiles with no (optionally trust-weighted) engagement in the window are ineligible, so posting volume or consistency alone cannot occupy a slot. `reasons[0]` is one metric that does not rise down the page. On a 24h list that is `engagement_quality` when the per-post rate is non-increasing; otherwise `engagement_received`, `recency`, or `combined_engagement` (no number) when no single metric agrees with the order. The 7d list does not cite a per-post rate, because stored post counts are the 24h window. Evidence cites the same scored engagement the ranking used. Does not use `follower_growth`; see `/discovery/profiles/rising` for that.
-     */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-          /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
-          lang?: components["parameters"]["DiscoveryLanguage"];
-          /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
-          viewer?: components["parameters"]["Viewer"];
-          limit?: number;
-          offset?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Ranked trending profiles with inline identity fields (`npub`, `name`, `display_name`, `picture`, `about`, `nip05`, `lud16`, `website`) and profile discovery metrics (`recent_post_count`, `recent_reply_count`, `recent_engagement_received`, `recent_new_followers`, `recent_zap_volume_msats`, `recent_active_days`, `recent_activity_at`, `follower_count`) plus trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["DiscoveryListResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/profiles/rising": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Small accounts gaining momentum fast ("Up and coming")
-     * @description Ranks small/lower-follower profiles that are either gaining followers quickly or earning engagement that's large relative to their own (small) audience, even without new followers yet — intended to back an "Up and coming" UI surface. Audience size is penalized continuously (no hard follower-count cutoff), with a steeper hinge above ~500 followers so the list stays mostly sub-500 without excluding larger accounts that have enormous growth. New-follower counts of 2 or fewer are treated as noise (common for any brand-new account) and both omitted from the `follower_growth` reason and discounted in the underlying score, so accounts with substantial absolute growth (e.g. +60 followers on a 400-follower account) reliably outrank barely-started ones (e.g. +5 followers on a 5-follower account) rather than the reverse. Engagement has a matching noise floor: a single (weighted) interaction contributes nothing, and the engagement-momentum term is shrunk for small samples and discounted when concentrated in a single day of activity, so a lone boosted note (the bridged-bot pattern) cannot carry an account into the list -- while sustained, multi-account engagement on a tiny account still can. Eligibility requires above-noise follower growth or engagement of the account's own; a trending score alone does not qualify. Meaningful follower growth can rank even when the profile has no trending engagement. Reason evidence cites the same scored (optionally trust-weighted) engagement and new-follower values the ranking used. `reasons[0]` is the larger additive piece of that score when the piece does not rise down the page. `follower_growth` evidence is audience-adjusted momentum (the first two followers never count, and growth past 500 followers is divided by followers/500), and only when that term dominates the row. Otherwise the row cites `relative_engagement_growth`, `engagement_received`, `recency`, or `combined_engagement` when no single metric agrees with the order.
-     */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-          /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
-          lang?: components["parameters"]["DiscoveryLanguage"];
-          /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
-          viewer?: components["parameters"]["Viewer"];
-          limit?: number;
-          offset?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Ranked rising profiles with inline identity fields (`npub`, `name`, `display_name`, `picture`, `about`, `nip05`, `lud16`, `website`) and profile discovery metrics (`recent_post_count`, `recent_reply_count`, `recent_engagement_received`, `recent_new_followers`, `recent_zap_volume_msats`, `recent_active_days`, `recent_activity_at`, `follower_count`) plus trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["DiscoveryListResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/profiles/followed": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Accounts ranked by trusted follower count
-     * @description Directory of accounts that have a profile, ordered by how many followers are in the published trust graph (`trusted_follower_count`), then pubkey. Dormant accounts and accounts under 1000 raw followers stay in the list when that count is positive. A trusted count of zero does not rank. `window` is `all`. `lang` is accepted and ignored. `follower_count` is everyone on a latest contact list. `trusted_follower_count` and the `reasons[0]` evidence value are the trust-graph count. `score` matches that count on the global list. With `viewer` set, `score` is the blended rank and a profile the viewer already follows has `viewer_follows: true`. `reasons[0].code` is `audience_size` and the unit is `followers`.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
-          viewer?: components["parameters"]["Viewer"];
-          limit?: number;
-          offset?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Profiles ranked by trusted follower count */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["DiscoveryListResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/profiles/supported": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Accounts ranked by capped sats received in the window
-     * @description Ranks profiles by sats received in the window after each sender is capped at `sender_cap_sats` (100000). A self-zap does not count. The default window is 30d. `capped_sats` is the rank score, `sats_received` is the uncapped total, and `supporter_count` is the number of distinct senders. The worker refreshes this list every few minutes. `lang` is accepted and ignored. `reasons[0].code` is `supporter_sats`.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
-          viewer?: components["parameters"]["Viewer"];
-          window?: "24h" | "7d" | "30d";
-          limit?: number;
-          offset?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Profiles ranked by capped sats received in the window */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["DiscoveryListResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/profiles/{pubkey}/related": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Bounded related profiles for one focal pubkey */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Related profiles ranked by bounded topic overlap, reply/interaction adjacency, and quote/repost adjacency with inline identity fields (`npub`, `name`, `display_name`, `picture`, `about`, `nip05`, `lud16`, `website`) plus trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/hashtags/trending": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Trending hashtags over rolling windows */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-          /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
-          lang?: components["parameters"]["DiscoveryLanguage"];
-          /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
-          viewer?: components["parameters"]["Viewer"];
-          limit?: number;
-          offset?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Ranked trending hashtags with trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["DiscoveryListResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/hashtags/{hashtag}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Hashtag page summary with bounded activity stats */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          hashtag: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Hashtag summary and recent activity windows with trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/hashtags/{hashtag}/notes": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Hashtag notes feed (latest or top) over bounded windows */
-    get: {
-      parameters: {
-        query?: {
-          sort?: "latest" | "top";
-          window?: "24h" | "7d" | "30d" | "all";
-          limit?: number;
-          offset?: number;
-          /** @description Opaque continuation token from a previous response's `next_cursor`. Mutually exclusive with `offset`; scoped to the same hashtag, sort, and window. */
-          cursor?: string;
-        };
-        header?: never;
-        path: {
-          hashtag: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Hashtag notes list with trust metadata (`trust_mode`, `trust_applied`, `result_scope`). Includes `next_cursor` when another page is available. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/hashtags/{hashtag}/related": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Bounded related hashtags for one hashtag */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          hashtag: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Related hashtags with co-occurrence counts and trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/domains/trending": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Trending linked domains over rolling windows */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-          /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
-          lang?: components["parameters"]["DiscoveryLanguage"];
-          /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
-          viewer?: components["parameters"]["Viewer"];
-          limit?: number;
-          offset?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Ranked trending domains with bounded trend windows and trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["DiscoveryListResponse"];
-          };
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/domains/{domain}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Domain summary page with trend windows and recent/top notes */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          domain: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Domain summary with link/note/author counts and recent/top note lists */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/domains/{domain}/notes": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Domain-linked notes feed (latest or top) over bounded windows */
-    get: {
-      parameters: {
-        query?: {
-          sort?: "latest" | "top";
-          window?: "24h" | "7d" | "30d" | "all";
-          limit?: number;
-          offset?: number;
-        };
-        header?: never;
-        path: {
-          domain: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Domain-linked note list with trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/network": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Public product-shaped discovery network stats */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Public network stats snapshot. Network and content stats are rendered from one shared snapshot. sections describes each count (scope, trust_applied, summary, computed_at). result_scope is mixed because note volume is all indexed notes while hashtags are trust-graph scoped. relays.top is the 7-day leaderboard; relays.top_24h and relays.top_7d are both present. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/content": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Public product-shaped discovery content stats */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Public content stats from the same snapshot as network stats. sections carries per-count scope and computed_at. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/relays": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Public relay summary stats */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Selects which leaderboard is returned as relays.top. Both windows are also returned as relays.top_24h and relays.top_7d. */
-          window?: "24h" | "7d";
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Relay activity snapshot. total is distinct relay URLs that have delivered events, excluding localhost, 127.0.0.0/8, and [::1]. unique_authors counts every pubkey seen on a counted relay. relays.top follows window and is ranked by event count. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/clients": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Client, bridge, content-warning, and proof-of-work mix */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Daily client and content-flag rollups */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/identity": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Profile identity and NIP-05 verification coverage */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Kind-0 field prevalence and provider domains. profiles counts profile_fields rows, the same population as /discovery/stats/accounts profiles. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/zaps": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Lightning and nutzap volume */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Daily zap and nutzap totals, histogram, and participant counts */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/accounts": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** New authors, posting activity, and profile age */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description new_authors is pubkeys first seen by the index, by day. active_authors_1d, active_authors_7d, and active_authors_30d count pubkeys with a post in that window, including pubkeys that never published a kind-0 profile. profiles is the kind-0 population (same count as /discovery/stats/identity profiles). profiles_posted_30d is how many of those profiles posted in 30 days, and dormant_30d is the rest. account_age buckets those profiles by the oldest stored event created_at into indices 0 through 5 (under 1 day, 1–7, 7–30, 30–90, 90–365, 1 year or more). account_age_unknown counts profiles whose oldest event is missing, in the future, or before 2020-01-01. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/relays/propagation": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Per-relay first-seen, exclusivity, and latency */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Completed UTC-day relay propagation rollups */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/relays/overlap": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Pairwise event overlap for admitted relays */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Shared-event counts for admitted relay pairs */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/authors/{pubkey}/analytics/zaps": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Zap and nutzap series for one author */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Daily sent and received zap totals */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/profiles/{pubkey}/identity": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Decomposed profile fields and NIP-05 verification status */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Identity fields, verification status, and nutzap acceptance */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/profiles/{pubkey}/external-identities": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** NIP-39 external identity claims from the latest kind-0 event */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Platform, identity, and proof for each claim */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/events/{id}/labels": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** NIP-32 labels on one event */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Self labels and labels that target this event */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/labels": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Label distribution and language-label agreement */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Top namespace/label pairs and ISO-639-1 agreement totals */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/emoji": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Custom emoji shortcode counts */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Shortcode counts for the window */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/groups": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Relay groups ordered by activity, members, or recency */
-    get: {
-      parameters: {
-        query?: {
-          sort?: "active" | "members" | "recent";
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Group list */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/groups/{relayHost}/{groupId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** One relay group */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          relayHost: string;
-          groupId: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Group metadata */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/groups/{relayHost}/{groupId}/messages": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Recent messages in one relay group */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          relayHost: string;
-          groupId: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Group messages */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/relays/{relayHost}/groups": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Groups hosted by one relay */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          relayHost: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Groups on the relay */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/groups": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Group census */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Group counts and recent message volume */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/live/{address}/chat": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Live-activity chat counters */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          address: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Chat count and unique chatters */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/events/{id}/poll": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Poll question and option counts */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Poll */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/polls": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Recent or most-voted polls */
-    get: {
-      parameters: {
-        query?: {
-          sort?: "recent" | "votes";
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Poll list */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/polls": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Poll census */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Poll and vote counts */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/profiles/{pubkey}/badges": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Badges awarded to and accepted by a profile */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Badge awards and accepted badges */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/badges/{address}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** One badge definition */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          address: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Badge definition */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/badges": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Badge census */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Definition and award counts */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/events/{id}/goal": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Zap goal progress */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Goal amount and raised sats */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/goals": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Zap goals ordered by sats raised */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Goal list */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/profiles/{pubkey}/status": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Latest user status */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Status records */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/curation-sets": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Article and bookmark curation sets */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Curation sets */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/curation-sets/{address}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** One curation set and its items */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          address: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Curation set */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/profiles/{pubkey}/interests": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Hashtags a profile lists as interests */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Interest lists */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/profiles/{pubkey}/lists": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Relay preference lists for a profile */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description List summaries */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/kinds": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Event volume grouped by kind family */
-    get: {
-      parameters: {
-        query?: {
-          window?: "24h" | "7d" | "30d";
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Family totals and per-kind counts */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/conversations": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Daily thread shape */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Thread shape series */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/zaps/leaderboard": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Top zap senders or receivers */
-    get: {
-      parameters: {
-        query?: {
-          role?: "sender" | "receiver";
-          window?: "24h" | "7d" | "30d";
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Zap leaderboard */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/zaps/heatmap": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Zap volume by weekday and hour */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Zap heatmap */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/hashtags/emerging": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Hashtags gaining volume */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Emerging hashtags */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/domains/emerging": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Domains shared by more people than their recent pace */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Emerging domains */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/archive": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** UTC days that have an overview snapshot */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Archived days, newest first */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/archive/{date}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Overview snapshot for one UTC day */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          date: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Archived overview */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description That day has not been archived */
-        404: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/relays/coverage-changes": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Relays added to or dropped from the index */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Coverage change log */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/hashtags/{tag}/history": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Daily history for one hashtag */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          tag: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Hashtag history */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/deletions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Deletion volume and time to delete */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Deletion stats */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/moderation": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Report volume and most-reported targets */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Moderation stats */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/profiles/{pubkey}/moderation": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Mute and report counts for a profile */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Profile moderation stats */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/spam": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Duplicate content clusters and burst authors */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Spam stats */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/relay-lists": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Declared relay list size */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Relay list stats */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/relays/{relayHost}/health/history": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Daily relay probe history */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          relayHost: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Relay health history */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/relay-software": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Relay software and NIP-11 limitation share */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Relay software matrix */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/media-hosts": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Observed media hosts and declared Blossom servers */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Media host share */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/profiles/{pubkey}/labels": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Labels applied to or by a profile */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Profile labels */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/stats/series": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Hourly history of rolling 24-hour discovery metrics */
-    get: {
-      parameters: {
-        query: {
-          metric:
-            | "note_volume"
-            | "active_authors"
-            | "relay_events"
-            | "zap_count_24h"
-            | "sats_24h"
-            | "new_authors_24h"
-            | "nip17_dm_count_24h"
-            | "bridged_share_bps"
-            | "group_messages_24h"
-            | "poll_votes_24h"
-            | "live_chat_24h"
-            | "reports_24h"
-            | "deletions_24h"
-            | "labels_24h"
-            | "census_events_24h";
-          /** @description How much hourly history to return. Each point is a rolling 24-hour total sampled once per UTC hour, not an hourly increment. */
-          window?: "24h" | "7d" | "30d";
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Eventual-consistency series of rolling 24-hour totals sampled hourly (`{ metric, window, computed_at, points: [{ t, v }], consistency, trust_applied, result_scope, point_meaning, summary }`) */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/network/stats": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Discovery network-level content stats */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Current network stats snapshot */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/discovery/content/stats": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Discovery content-level stats */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Current content stats snapshot */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/users/{pubkey}/bookmarks": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Kind 10003 bookmark events for pubkey */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Bookmark events */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/users/{pubkey}/highlights": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Kind 9802 highlight events for pubkey */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Highlight events with eventual engagement counters attached for note-card rendering. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/users/{pubkey}/media": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Picture and video events for pubkey */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Kinds 20, 21, 22, 34235, and 34236. Addressable video is the current replaceable winner. Envelope is pubkey, items, and consistency. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/users/{pubkey}/live": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Current kind 30311 live activities for pubkey */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Latest kind 30311 row per d tag for the pubkey. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/users/{pubkey}/pins": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** e and a tags from the latest kind 10001 pin list */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Pin items as tag and value, with eventual consistency. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/live": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Current kind 30311 live activities */
-    get: {
-      parameters: {
-        query?: {
-          status?: "planned" | "live" | "ended";
-          limit?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Current live activities. status=live keeps streams whose start and end still cover the present, ordered by current viewers, then replies, reposts, reactions, and zaps. planned and ended stay in start-time order. Counts are attached beside the event. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/events/{id}/comments": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Kind 1111 comments on an event or its address */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Comment events with eventual consistency. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/events/{id}/reports": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** NIP-56 reports targeting an event */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Report targets for the event. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/users/{pubkey}/reports": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** NIP-56 reports targeting a pubkey */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Report targets for the pubkey. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/users/{pubkey}/long-form": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Kind 30023 long-form events for pubkey */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-          /** @description Opaque keyset continuation token from a prior response's next_cursor. */
-          cursor?: string;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Kind 30023 events the index still has for the pubkey, newest first, with eventual engagement counters. Includes next_cursor when another page exists. The same kind can also be paged via /api/v1/authors/{pubkey}/events?kind=30023. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/users/{pubkey}/zaps": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Zap receipts received by pubkey */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Zap events */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/users/{pubkey}/mentions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Events referencing pubkey in p-tags */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Referencing events */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/users/{pubkey}/followers": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Followers derived from latest kind-3 contact lists */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-          /** @description Opaque keyset token. Order is contact_list_created_at DESC, source_event_id DESC, follower_pubkey ASC. */
-          cursor?: string;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Follower edge rows, with next_cursor when another page exists. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/users/{pubkey}/mutual-follows": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Mutual follow pubkeys */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Second account. Omit it, or pass the path pubkey, for that account's mutuals. */
-          user_pubkey?: string;
-          limit?: number;
-          cursor?: string;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Pubkeys ordered ascending, with next_cursor when another page exists. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/users/{pubkey}/notifications": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Engagement notifications for one pubkey */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-          cursor?: string;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Page of likes, reposts, quote reposts, zaps, replies, mentions, and new follows. Each row has type, created_at, actor_pubkey, and event_id. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        501: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/users/{pubkey}/mute-list": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Muted identifiers from the user's latest kind-10000 mute list */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Mute list with typed tags (p, e, t, word) and the raw kind 10000 event when the index has it. mute_list remains the tag values. */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        501: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/users/{pubkey}/muted-by": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Authors whose latest kind-10000 mute list includes this pubkey */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Muter rows (muter pubkey + source mute-list event metadata) */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        501: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/users/{pubkey}/summary": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Public profile explorer summary for one user */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Include an optional report_status with an exact NIP-56 target count and RFC 3339 checked_at time. A missing status means the reports endpoint must be consulted. */
-          include_report_count?: boolean;
-          /** @description Set to false to skip the global ranking and omit related_discovery.rising_profiles. Related profiles are still returned. */
-          include_rising_profiles?: boolean;
-          /** @description Include compact status, badges, identity, and engagement fields for the profile page. Missing sections can be read from their individual endpoints. */
-          include_display?: boolean;
-          /** @description Set to false to skip loading and returning recent_notes and recent_note_previews. */
-          include_recent_notes?: boolean;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
         /**
-         * @description Product-shaped profile explorer payload with a single identity-first `hero` section plus ordered exploration modules:
-         *     `recent_notes`, `related_discovery`, and `identity_details`.
-         *
-         *     The response keeps legacy compatibility fields (`pubkey`, `metadata_event_id`, `metadata_created_at`, `profile`, `stats`) while adding:
-         *     - `hero` (avatar, display identity, compact counter row, metadata strip, discovery actions)
-         *     - `recent_notes` (authored notes surface)
-         *     - `related_discovery` (`related_profiles` + `rising_profiles`)
-         *     - `identity_details` (truncated/copy-friendly metadata primitives)
+         * Discover Open Ranking algorithms and endpoints
+         * @description Available when the Open Ranking provider is enabled.
          */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/trust/scores/{pubkey}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Published trust score for a single pubkey */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Trust score row */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/trust/scores": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Top published trust scores */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Ranked trust score rows */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/v1/events/{id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Primal-compatible event by id */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Compatibility event payload */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        404: components["responses"]["Error"];
-        500: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/v1/events/batch": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Primal-compatible batch events */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            ids?: string[];
-          };
-        };
-      };
-      responses: {
-        /** @description Found and missing compatibility events */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        500: components["responses"]["Error"];
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/v1/profiles/{pubkey}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Primal-compatible profile by pubkey */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Compatibility profile payload */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        404: components["responses"]["Error"];
-        500: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/v1/user_infos": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Primal-compatible batch profile lookup */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            pubkeys: string[];
-          };
-        };
-      };
-      responses: {
-        /** @description Found and missing profiles */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/v1/threads/{eventId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Primal-compatible thread view */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-          max_depth?: number;
-          cursor?: string;
-        };
-        header?: never;
-        path: {
-          eventId: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Thread view */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/v1/authors/{pubkey}/events": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Primal-compatible author events */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Author events */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/v1/authors/{pubkey}/replies": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Primal-compatible author replies */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Author replies */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/v1/events/{id}/actions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Primal-compatible event action counters */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          id: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Action counters */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/v1/contact-lists/{pubkey}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Primal-compatible contact list projection */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Contact list projection */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/v1/relay-lists/{pubkey}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Primal-compatible relay list projection */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          pubkey: string;
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Relay list projection */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/v1/dms/messages": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Primal-compatible DM message history */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            pubkey: string;
-            peer_pubkey?: string;
-            sender?: string;
-            since?: number;
-            until?: number;
-            /** @default 20 */
-            limit?: number;
-            /** @default 0 */
-            offset?: number;
-          };
-        };
-      };
-      responses: {
-        /** @description Mixed event envelope mirroring legacy get_directmsgs output */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        500: components["responses"]["Error"];
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/v1/dms/contacts": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Primal-compatible DM contact summary */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            pubkey: string;
-            /** @enum {string} */
-            relation?: "any" | "follows" | "other";
-            since?: number;
-            until?: number;
-            /** @default 20 */
-            limit?: number;
-            /** @default 0 */
-            offset?: number;
-          };
-        };
-      };
-      responses: {
-        /** @description Mixed event envelope mirroring legacy get_directmsg_contacts output */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        500: components["responses"]["Error"];
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/v1/dms/count": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Primal-compatible DM unread count */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            pubkey: string;
-            sender?: string;
-          };
-        };
-      };
-      responses: {
-        /** @description Direct-message count kind envelope */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        500: components["responses"]["Error"];
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/v1/dms/count2": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Primal-compatible DM unread count v2 */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            pubkey: string;
-            sender?: string;
-          };
-        };
-      };
-      responses: {
-        /** @description Direct-message count v2 kind envelope */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        500: components["responses"]["Error"];
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/v1/dms/reset-count": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Primal-compatible DM counter reset for a peer */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            peer_pubkey?: string;
-            sender?: string;
-            event_from_user: {
-              [key: string]: unknown;
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
             };
-          };
-        };
-      };
-      responses: {
-        /** @description Empty event list on successful reset */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        500: components["responses"]["Error"];
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/v1/dms/reset-counts": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Primal-compatible DM counter reset for all peers */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            event_from_user: {
-              [key: string]: unknown;
+            requestBody?: never;
+            responses: {
+                /** @description Endpoints mapped to supported algorithms in default-first order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: components["schemas"]["OpenRankingAlgorithm"][];
+                        };
+                    };
+                };
+                429: components["responses"]["OpenRankingError"];
             };
-          };
         };
-      };
-      responses: {
-        /** @description Empty event list on successful reset-all */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-        500: components["responses"]["Error"];
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/ws": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Primal-compatible WebSocket REQ/CLOSE gateway */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description WebSocket protocol switch */
-        101: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/primal/ws/v1": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Primal iOS cache WebSocket (zlib EVENTS, mega feeds, enrichment) */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description WebSocket protocol switch */
-        101: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/admin/v1/relays": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Relay ingest state by relay URL */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Relay checkpoint and config status */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": {
-              relays?: {
-                relay_url?: string;
-                configured?: boolean;
-                disabled?: boolean;
-                /** Format: date-time */
-                latest_checkpoint_at?: string | null;
-                checkpoints?: {
-                  mode?: string;
-                  filter_group?: string;
-                  state?: string;
-                  status?: string;
-                  since?: number | null;
-                  until?: number | null;
-                  cursor?: string | null;
-                  /** Format: date-time */
-                  last_connected_at?: string | null;
-                  /** Format: date-time */
-                  last_disconnected_at?: string | null;
-                  /** Format: date-time */
-                  last_progress_at?: string | null;
-                  last_error?: string | null;
-                  /** Format: date-time */
-                  last_error_at?: string | null;
-                  /** Format: date-time */
-                  eose_seen_at?: string | null;
-                  /** Format: date-time */
-                  updated_at?: string;
-                }[];
-              }[];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
             };
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/admin/v1/relays/suggestions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Trust-informed relay suggestion state */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Relay recommendation rows */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/admin/v1/jobs": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Queue status and recent jobs */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Queue counts and sample jobs */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/admin/v1/invalid-events": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Invalid event quarantine stats and latest rows */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Invalid event stats + records */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/admin/v1/status/projections": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Projection freshness and stale-subsystem summary */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Projection freshness overview for operators */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/admin/v1/status/discovery": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Discovery ranking freshness and readiness summary */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Discovery freshness and stale subsystem flags */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/admin/v1/status/search": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Search freshness and readiness summary */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Search freshness and stale subsystem flags */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/admin/v1/rebuilds": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Projection rebuild run history */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Rebuild runs */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    /** Enqueue projection rebuild run */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            derivation_name: string;
-            target_version?: number;
-            scope: {
-              /** @enum {string} */
-              type: "full" | "event" | "pubkey" | "time_range";
-              event_id?: string;
-              pubkey?: string;
-              start_created_at?: number;
-              end_created_at?: number;
+            requestBody?: never;
+            responses: {
+                /** @description CORS preflight */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
-          };
         };
-      };
-      responses: {
-        /** @description Rebuild run accepted and enqueued */
-        202: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stats/pubkey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        400: components["responses"]["Error"];
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/admin/v1/storage": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Storage footprint and core table cardinality */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Storage stats */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
+        get?: never;
+        put?: never;
+        /**
+         * Read a global trust score using Open Ranking
+         * @description Available when the Open Ranking provider is enabled.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        pubkey: components["schemas"]["OpenRankingPubkey"];
+                        /**
+                         * @default nostrmash-trust-v1
+                         * @enum {string}
+                         */
+                        algorithm?: "nostrmash-trust-v1";
+                        /** @description Ignored for this global algorithm. */
+                        pov?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Score for a key in the NostrMash trust projection */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OpenRankingScore"] & {
+                            /** @description Application cache hint in seconds bounded by remaining score freshness. */
+                            ttl?: number;
+                            /** @description Optional bounded count of valid followers in the local graph projection. */
+                            followers?: number;
+                            /** @description Optional provider extension from a ready qualification generation. TTL also respects the qualification expiry. */
+                            qualified_followers?: number;
+                            /** @description Optional valid targets in the verified locally authoritative outgoing list. */
+                            follows?: number;
+                        };
+                    };
+                };
+                202: components["responses"]["OpenRankingBuilding"];
+                400: components["responses"]["OpenRankingError"];
+                404: components["responses"]["OpenRankingError"];
+                413: components["responses"]["OpenRankingError"];
+                415: components["responses"]["OpenRankingError"];
+                422: components["responses"]["OpenRankingError"];
+                429: components["responses"]["OpenRankingError"];
+                503: components["responses"]["OpenRankingError"];
+            };
         };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/admin/v1/storage/indexes": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Index usage audit evidence (pg_stat_user_indexes) and per-table dead-tuple pressure */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Per-index scan counts and sizes plus per-table vacuum stats */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
+        delete?: never;
+        options: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CORS preflight */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
         };
-      };
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/admin/v1/system": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Runtime and DB health snapshot */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Runtime + pool + ping status */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
+    "/rank/pubkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/admin/v1/derivation-versions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Active vs target projection versions */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Derivation version status list */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
+        get?: never;
+        put?: never;
+        /**
+         * Rank a batch of pubkeys using Open Ranking
+         * @description Available when the Open Ranking provider is enabled.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        pubkeys: components["schemas"]["OpenRankingPubkey"][];
+                        /**
+                         * @default nostrmash-trust-v1
+                         * @enum {string}
+                         */
+                        algorithm?: "nostrmash-trust-v1";
+                        /** @description Ignored for this global algorithm. */
+                        pov?: string;
+                        /** @description Defaults to the input length and is clamped to it. */
+                        limit?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Requested keys by descending score and then by ascending pubkey. Missing scores use zero. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            results: components["schemas"]["OpenRankingScore"][];
+                            /** @description Application cache hint in seconds bounded by remaining score freshness. */
+                            ttl?: number;
+                        };
+                    };
+                };
+                202: components["responses"]["OpenRankingBuilding"];
+                400: components["responses"]["OpenRankingError"];
+                413: components["responses"]["OpenRankingError"];
+                415: components["responses"]["OpenRankingError"];
+                422: components["responses"]["OpenRankingError"];
+                429: components["responses"]["OpenRankingError"];
+                503: components["responses"]["OpenRankingError"];
+            };
         };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/admin/v1/trust/runs": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Trust run history and current phase metadata */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
+        delete?: never;
+        options: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CORS preflight */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
         };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Trust runs */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    put?: never;
-    /** Enqueue a new trust run */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Trust run accepted and enqueued */
-        202: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
+    "/search/pubkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/admin/v1/trust/runs/{runID}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Trust run detail by run id */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          runID: string;
+        get?: never;
+        put?: never;
+        /**
+         * Search indexed profiles using Open Ranking
+         * @description Requires the Open Ranking provider and its optional search extension. Rank values encode order within this response.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        query: string;
+                        /**
+                         * @default nostrmash-profile-relevance-v1
+                         * @enum {string}
+                         */
+                        algorithm?: "nostrmash-profile-relevance-v1";
+                        /** @description Ignored for this global algorithm. */
+                        pov?: string;
+                        /** @default 20 */
+                        limit?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Up to the requested number of indexed profiles in descending relevance order. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            results: components["schemas"]["OpenRankingScore"][];
+                        };
+                    };
+                };
+                400: components["responses"]["OpenRankingError"];
+                413: components["responses"]["OpenRankingError"];
+                415: components["responses"]["OpenRankingError"];
+                422: components["responses"]["OpenRankingError"];
+                429: components["responses"]["OpenRankingError"];
+                503: components["responses"]["OpenRankingError"];
+            };
         };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Trust run detail */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
+        delete?: never;
+        options: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CORS preflight */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
         };
-        400: components["responses"]["Error"];
-        404: components["responses"]["Error"];
-      };
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/admin/v1/trust/scores": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Top published trust scores for operator inspection */
-    get: {
-      parameters: {
-        query?: {
-          limit?: number;
+    "/recommend/pubkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Ranked trust score rows */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
+        get?: never;
+        put?: never;
+        /**
+         * Recommend locally indexed profiles from published global reputation
+         * @description Requires API_GLOBAL_RECOMMENDATIONS_ENABLED and an enabled Open Ranking provider. Returns a bounded global candidate result.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @default nostrmash-global-profile-reputation-v1
+                         * @enum {string}
+                         */
+                        algorithm?: "nostrmash-global-profile-reputation-v1";
+                        /** @description Ignored for this global algorithm. */
+                        pov?: string;
+                        /** @description Ignored for this topic-independent algorithm. */
+                        topic?: string;
+                        /** @default 20 */
+                        limit?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Candidates ordered by descending score and ascending pubkey */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            results: components["schemas"]["OpenRankingScore"][];
+                            ttl: number;
+                        };
+                    };
+                };
+                202: components["responses"]["OpenRankingBuilding"];
+                400: components["responses"]["OpenRankingError"];
+                413: components["responses"]["OpenRankingError"];
+                415: components["responses"]["OpenRankingError"];
+                422: components["responses"]["OpenRankingError"];
+                429: components["responses"]["OpenRankingError"];
+                503: components["responses"]["OpenRankingError"];
+            };
         };
-        400: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/admin/v1/trust/interaction-rank-comparison": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Compare follow-only vs follow+interaction trust rankings
-     * @description Operator-facing report for evaluating TRUST_ENABLE_INTERACTION_GRAPH before enabling it for score publication. Expensive on large graphs.
-     */
-    get: {
-      parameters: {
-        query?: {
-          top_n?: number;
-          /** @description When true, rebuild trust_interaction_edge_weights before comparing. */
-          refresh?: boolean;
+        delete?: never;
+        options: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CORS preflight */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
         };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Rank correlation and top-N overlap report */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        400: components["responses"]["Error"];
-      };
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
+    "/followers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read exact ranked local followers using Open Ranking
+         * @description Requires the Open Ranking provider and its optional ranked-follower extension. A page beyond its compute budget returns unavailable.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        pubkey: components["schemas"]["OpenRankingPubkey"];
+                        /**
+                         * @default nostrmash-trust-v1
+                         * @enum {string}
+                         */
+                        algorithm?: "nostrmash-trust-v1";
+                        /** @description Ignored for this global algorithm. */
+                        pov?: string;
+                        /** @default 20 */
+                        limit?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Exact top followers in the locally indexed collection. Total is present when the complete local degree was verified within budget. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            results: components["schemas"]["OpenRankingScore"][];
+                            total?: number;
+                            ttl?: number;
+                        };
+                    };
+                };
+                202: components["responses"]["OpenRankingBuilding"];
+                400: components["responses"]["OpenRankingError"];
+                404: components["responses"]["OpenRankingError"];
+                413: components["responses"]["OpenRankingError"];
+                415: components["responses"]["OpenRankingError"];
+                422: components["responses"]["OpenRankingError"];
+                429: components["responses"]["OpenRankingError"];
+                503: components["responses"]["OpenRankingError"];
+            };
+        };
+        delete?: never;
+        options: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CORS preflight */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Report active deployment capabilities and coverage knowledge */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The running contract. Coverage `unknown` means history has not been assessed. Coverage `empty` means an assessed window contained no matching records. Coverage `available` means assessed records exist. `generation` is omitted on the legacy baseline. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            version: number;
+                            applied_policy: string;
+                            /**
+                             * Format: int64
+                             * @description Present when a coordinated lifecycle generation is serving. Omitted on the legacy baseline.
+                             */
+                            generation?: number;
+                            features: {
+                                [key: string]: {
+                                    /** @enum {string} */
+                                    support: "supported" | "temporarily_unavailable" | "unsupported" | "unknown";
+                                    /** @enum {string} */
+                                    coverage: "unknown" | "partial" | "outside_retained_window" | "empty" | "available";
+                                    v1_socket?: boolean;
+                                };
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shared NostrMash metric dictionary */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Versioned indexed engagement definitions used by creator and note analytics. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example 1 */
+                            version: string;
+                            /** @enum {string} */
+                            source: "nostrmash";
+                            notes: string;
+                            metrics: {
+                                id: string;
+                                label: string;
+                                subject: string;
+                                unit: string;
+                                /** @enum {string} */
+                                time_basis: "lifetime" | "activity window";
+                                definition: string;
+                                policy: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Liveness probe */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Process is alive */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example ok */
+                            status: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Readiness probe */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Database is reachable */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example ready */
+                            status: string;
+                        };
+                    };
+                };
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Prometheus metrics exposition */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Prometheus text format metrics */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get canonical event plus relay provenance */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Event and provenance */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            event: {
+                                [key: string]: unknown;
+                            };
+                            provenance: {
+                                relays?: {
+                                    relay_url?: string;
+                                    /** Format: date-time */
+                                    seen_at?: string;
+                                }[];
+                            };
+                            /** @enum {string} */
+                            consistency: "strong";
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Batch fetch canonical events */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        ids: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Found and missing events. Found event payloads include eventual engagement counters (`reply_count`, `repost_count`, `reaction_count`, `zap_count`, `zap_msats`, and nested `counts`) for note-card rendering. A successful read omits `degraded`. When the batch read fails, the handler still returns HTTP 200 with `degraded: true`, an empty `events` list, and every requested ID in `missing`. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            events: {
+                                [key: string]: unknown;
+                            }[];
+                            missing: string[];
+                            /** @description Present and true when the batch read failed and every requested ID is reported missing. */
+                            degraded?: boolean;
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/seen-on": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get relay provenance for one event */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Seen-on rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EventSeenOnResponse"];
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get eventual interaction counters */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Projected note engagement counters. The measurement object identifies the shared metric dictionary and the note-counts projection version. `reply_count`, `reaction_count`, `repost_count`, `zap_count`, and `zap_msats` are always present, including authoritative zero. `quote_count` is omitted unless it is greater than zero. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EventCountsResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get direct replies with cursor pagination */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Reply page with eventual engagement counters attached for note-card rendering. Matching replies include moderator_confirmed_spam=true as display metadata. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/ancestors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get root-to-parent chain */
+        get: {
+            parameters: {
+                query?: {
+                    max_depth?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ancestor chain with missing IDs. Present ancestor payloads include eventual engagement counters for note-card rendering. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Repost, reaction, or zap-receipt events for one note */
+        get: {
+            parameters: {
+                query: {
+                    /** @description 6 reposts, 7 reactions, or 9735 zap receipts. The page items are those events. */
+                    kind: 6 | 7 | 9735;
+                    limit?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Action events (id, pubkey, kind, created_at, tags, content) for the requested kind, newest first, with next_cursor when another page exists. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/zaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Kind 9735 zap receipts for one note */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Zap receipt events, newest first, with next_cursor when another page exists. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/batch/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read canonical note-page counts for up to 50 indexed events
+         * @description Counts follow the note-summary projection. Available results carry each metric including known zero, and missing results omit counts. Measured time is the start of the source read, distinct from each event's first index time.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        ids: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description A measurement envelope and one available or missing result per distinct requested event ID */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NoteCountsBatchResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get thread slice for one event */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    max_depth?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    eventId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thread view */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{root_event_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get root-level thread summary projection */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    root_event_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thread summary primitives and velocity hints */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{root_event_id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get root-level thread activity hotspot metrics */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                };
+                header?: never;
+                path: {
+                    root_event_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thread activity snapshot with velocity score */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notes/{event_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Product-shaped summary payload for one note page */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Include an optional report_status with an exact NIP-56 target count and RFC 3339 checked_at time. A missing status means the reports endpoint must be consulted. */
+                    include_report_count?: boolean;
+                    include_activity?: boolean;
+                    /** @description Request an optional first_indexed_at RFC 3339 timestamp from the retained canonical event row. Older recovered rows reflect the current index observation. Omission means timing is unavailable. */
+                    include_index_timing?: boolean;
+                };
+                header?: never;
+                path: {
+                    event_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Note payload with author summary, counts, thread context, quote/repost context, and optional conversation activity. A confirmed zero-reaction summary includes an empty reaction_breakdown and a nullable trusted_engagement_share in counts. The measurement object identifies the shared metric dictionary and note-counts projection. When some optional projections are unavailable the payload includes partial true and Cache-Control no-store. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notes/{event_id}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bounded related notes for one focal note */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    event_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Related note cards with bounded heuristic reasons */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{pubkey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get projected latest profile */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Profile projection */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{pubkey}/audience": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read versioned local audience measures
+         * @description Requires API_VERSIONED_AUDIENCE_ENABLED. Counts reflect the locally projected graph at read time. Coverage varies and recent events may still be awaiting projection.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Audience values and independent availability */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            version: "local-audience-v1";
+                            observed: components["schemas"]["AudienceCount"];
+                            /** @description Optional count from the verified locally authoritative outgoing contact list. */
+                            follows?: number;
+                            qualified: components["schemas"]["AudienceCount"];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{pubkey}/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Profile topic affinity rows from author analytics rollups */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "7d" | "30d" | "90d";
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Profile topic usage rows for the selected window */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Batch get profile projections */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        pubkeys: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Found and missing profiles */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent authored events */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    /** @description Optional kind filter (e.g. 9735 for sent zap receipts in author feed) */
+                    kind?: number;
+                    /** @description Opaque keyset continuation token from a prior response's `next_cursor`. Omit for the first page. */
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Event list with eventual engagement counters attached (`reply_count`, `repost_count`, `reaction_count`, `zap_count`, `zap_msats`, and nested `counts`) for note-card rendering. Includes `next_cursor` when another page exists. When the local projection is thin, the first page may be augmented on demand from fallback relays (results are persisted asynchronously). */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Replies authored by pubkey */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    /** @description Opaque keyset continuation token from a prior response's next_cursor. */
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Reply list with eventual engagement counters attached (`reply_count`, `repost_count`, `reaction_count`, `zap_count`, `zap_msats`, and nested `counts`) for note-card rendering. Includes next_cursor when another page exists. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/zaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Zap receipts sent by pubkey */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sent zap records with optional embedded target notes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/reactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Kind 7 reactions authored by pubkey */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Reaction records with optional embedded target notes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Windowed author analytics summary for account intelligence */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Author analytics windows with cadence, engagement, and media mix */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Top author hashtags for selected analytics window */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "7d" | "30d" | "90d";
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Author topic usage rows for the selected window */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/grouped-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Generic grouped-note analytics rollup for one author and group key */
+        get: {
+            parameters: {
+                query: {
+                    group_by?: "hashtag" | "metadata";
+                    group_key: string;
+                    metadata_tag?: "d" | "g" | "group" | "series";
+                    window?: "7d" | "30d" | "90d";
+                    top_notes_limit?: number;
+                    topics_limit?: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Grouped note count, engagement totals, top notes, and grouped media/topic summaries */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/media-mix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Author media mix for selected analytics window */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "7d" | "30d" | "90d";
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Author media mix counts for the selected window */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/activity-windows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Author audience activity windows by UTC hour/day over rolling windows */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "7d" | "30d" | "90d";
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Engagement timing aggregates (UTC) by hour, day, and heatmap buckets */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Display sections for a public author's 30-day profile insights */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Hourly and weekday posting patterns, up to eight topics and three ranked notes, current note count and change from the preceding 30 days, and media mix. Unavailable optional sections are null and set partial to true. A successful empty list contains zero items. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            pubkey: string;
+                            /** @enum {string} */
+                            window: "30d";
+                            by_hour: {
+                                hour_of_day: number;
+                                post_count: number;
+                            }[];
+                            by_day: {
+                                day_of_week: number;
+                                post_count: number;
+                            }[];
+                            topics: {
+                                hashtag: string;
+                                usage_count: number;
+                            }[] | null;
+                            top_notes: {
+                                event_id: string;
+                                content: string;
+                            }[] | null;
+                            note_count: number | null;
+                            note_count_delta: number | null;
+                            media_mix: {
+                                text_only_count?: number;
+                                with_article_count?: number;
+                                with_image_count?: number;
+                                with_video_count?: number;
+                            } | null;
+                            partial: boolean;
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                500: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/posting-patterns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Author posting cadence by UTC hour/day over rolling windows */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "7d" | "30d" | "90d";
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Posting cadence aggregates (UTC) by hour, day, and heatmap buckets */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/top-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Top-performing authored notes by explicit weighted engagement */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "7d" | "30d" | "90d";
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ranked top notes with weighted engagement scores, media segment, and primary topic */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/milestones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get fixed-age measurements for indexed original notes
+         * @description Returns durable indexed measurements for 1, 24, and 168 hours after publication. An omitted milestone is unavailable. Enrolled measurements can be corrected after raw retention and report when a saved total last changed. The optional focal event limits comparable notes to earlier publications. The sample is bounded to 100 recent original notes.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Optional focal event ID */
+                    event?: string;
+                    /** @description Select original kind-1 notes or exact kind-30023 article revisions. Article counts use references to that edition's event ID. */
+                    kind?: 1 | 30023;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Author, focal event, and milestone observations */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/cohort": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare indexed original notes at the same age
+         * @description Read covered checkpoints for this author's earlier original notes in the 90 days before the focal note. The response includes the eligible population, uncovered exclusions, and metric-sorted evidence. Quartiles require at least ten eligible notes.
+         */
+        get: {
+            parameters: {
+                query: {
+                    event: string;
+                    hours: 1 | 24 | 168;
+                    metric: "replies" | "reactions" | "reposts" | "zaps" | "sats";
+                    format: "same" | "all";
+                    limit?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The focal checkpoint, cohort statistics, and paginated evidence */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/post-age": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the cumulative age curve for an indexed original note
+         * @description Counts cover the half-open interval from publication to each checkpoint. The series uses hourly checkpoints through hour 48 and daily checkpoints through day 30. A missing checkpoint is unavailable. Each point identifies whether NostrMash confirms indexed coverage. Measurements enrolled while raw evidence is still retained can replay corrections through 120 days after publication. Older captures keep their last saved values and coverage. Up to 24 previously captured, same-format original notes by this author from the preceding 90 days accompany the selected note. A request without an event refreshes at most 20 due series for the author and returns their number without returning their measurements.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Optional original note ID */
+                    event?: string;
+                    /** @description Select original kind-1 notes or exact kind-30023 article revisions. Article counts use references to that edition's event ID. */
+                    kind?: 1 | 30023;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The selected curve, earlier same-format curves, and the raw-retention frontier at query time */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            pubkey: string;
+                            captured: number;
+                            /** Format: int64 */
+                            retained_since: number;
+                            series?: components["schemas"]["CreatorPostAgeSeries"];
+                            peers: components["schemas"]["CreatorPostAgeSeries"][];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/engagement-calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get indexed content engagement by local calendar day
+         * @description Returns one metric for up to 30 completed days, defined by consecutive caller-supplied local-midnight Unix-second boundaries. Buckets are half-open and use interaction time, including engagement with notes and articles published before the window. Replies are direct public replies from other accounts. Reactions and reposts are projected events. Zaps and sats count positive receipts with an event target owned by this author. Profile receipts and address-only receipts are available separately in account Support. Observed counts may be incomplete. Pending or out-of-retention days have null counts. For the selected day, returns up to eight content items ordered by the same metric.
+         */
+        get: {
+            parameters: {
+                query: {
+                    boundary: number[];
+                    /** @description Selected bucket start */
+                    day: number;
+                    metric: "replies" | "reactions" | "reposts" | "zaps" | "sats";
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The selected metric, measured calendar days, and supporting content for the requested day */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            pubkey: string;
+                            /** @enum {string} */
+                            metric: "replies" | "reactions" | "reposts" | "zaps" | "sats";
+                            /** Format: date-time */
+                            captured_at: string;
+                            /** Format: int64 */
+                            selected: number;
+                            days: {
+                                /** Format: int64 */
+                                start: number;
+                                /** Format: int64 */
+                                end: number;
+                                /** @enum {string} */
+                                status: "covered" | "observed" | "pending" | "unavailable";
+                                /** Format: int64 */
+                                count: number | null;
+                                targets: number;
+                            }[];
+                            works: {
+                                id: string;
+                                /** @enum {integer} */
+                                kind: 1 | 30023;
+                                /** Format: int64 */
+                                at: number;
+                                excerpt: string;
+                                /** Format: int64 */
+                                count: number;
+                            }[];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/performance-week": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Weekly content performance with metric-specific rankings
+         * @description Daily and ranked counts share one database snapshot. Rankings cover the full retained interval before the limit applies. Interactions sum direct replies, reactions and native reposts from other accounts. Quotes and zap receipts are separate. Posts counts authored top-level notes, including quote notes. Dates outside retention and unconfirmed empty buckets have null measurements. With work_days enabled, the response includes sparse daily counts for public work IDs. The work list is null for expired dates or dates with more than 256 contributing works. An absent work means zero recorded activity only on a covered date.
+         */
+        get: {
+            parameters: {
+                query: {
+                    boundary: number[];
+                    limit?: number;
+                    work_days?: boolean;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Weekly daily values, coverage, relay scope, ranked public work IDs and optional per-work day counts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ranked public accounts for an authorized creator
+         * @description Requires the dedicated creator Analytics service bearer token and eight successive local-midnight Unix-second boundaries.
+         */
+        get: {
+            parameters: {
+                query: {
+                    boundary: number[];
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ten ranked accounts per supported sort and observed account totals */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid period or creator */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid service bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Account rankings are disabled */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The requested period is beyond source retention */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Account rankings are unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/follower-activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public activity of currently indexed followers
+         * @description Counts distinct accounts in recurring three-hour local windows over the four latest completed weeks. Small values and complements are withheld. An indexed follower set exceeding 10,000 accounts returns a limit indication. For hour-aligned timezones, posting activity uses the hourly author projection. With activity_scope=auto, a slow broader query can return posting alone. Larger cohorts use a deterministic sample of up to 256 currently indexed followers. The response identifies the measured scope and sample size.
+         */
+        get: {
+            parameters: {
+                query: {
+                    timezone: string;
+                    activity_scope?: "auto";
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Follower cohort size, measurement period and weekday/time buckets with coverage */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/shares/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recorded share events and activity after each share
+         * @description Returns up to 20 exact native repost or quote events. Directly linked activity on a share is separate from later activity on the original and account-wide follow gains. Where two 24-hour windows overlap, the account and original measurements are withheld. These are observations without referral attribution.
+         */
+        get: {
+            parameters: {
+                query: {
+                    start: number;
+                    end: number;
+                    hours?: 1 | 6 | 24;
+                    /** @description Share ID for the matched-post comparison */
+                    compare?: string;
+                    /** @description Share ID for the aggregate 24-hour follow sequence */
+                    follow?: string;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Bounded share timeline with retention and overlap indicators. An optional follow_sequence counts directly interacting accounts with signed evidence of still not following after the interaction and a subsequent recorded contact-list gain. Incomplete ordering and small groups are withheld. The sequence does not establish a referral source. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/shares/{id}/participation/{quote}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Subsequent public participation after a quote
+         * @description Counts accounts that directly replied in the first 24 hours of the specified quote and interacted with another work by the original creator within seven days of their first reply. Requires verified coverage for the full envelope. Small groups and their complements are withheld.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                    id: string;
+                    quote: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Coverage state and eligible and subsequently engaged aggregate account counts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/resurfaced-conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find public replies and quotes that arrived on earlier work
+         * @description Reads a half-open interaction window and the author's most recent 200 original notes and articles published within the preceding 90 days. Returns at most six works, with up to three recent direct replies and three quotes each. An event that replies and quotes appears once in samples and distinct event totals and contributes to both type counts. Address quotes attach to the current edition. Counts exclude self interactions and are observations within the stated scope.
+         */
+        get: {
+            parameters: {
+                query: {
+                    start: number;
+                    end: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The checked window, scanned and truncated catalog scope, and ranked work with supporting events */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            pubkey: string;
+                            /** Format: int64 */
+                            start: number;
+                            /** Format: int64 */
+                            end: number;
+                            /** Format: date-time */
+                            captured_at: string;
+                            /** @enum {string} */
+                            status: "observed" | "unavailable";
+                            scanned: number;
+                            truncated: boolean;
+                            works: {
+                                id: string;
+                                /** @enum {integer} */
+                                kind: 1 | 30023;
+                                /** Format: int64 */
+                                at: number;
+                                excerpt: string;
+                                replies: number;
+                                quotes: number;
+                                events: number;
+                                accounts: number;
+                                samples: {
+                                    id: string;
+                                    /** Format: int64 */
+                                    at: number;
+                                    reply: boolean;
+                                    quote: boolean;
+                                    excerpt: string;
+                                }[];
+                            }[];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/series-participation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Measure distinct replying accounts across a creator's hashtag series
+         * @description Counts direct kind-1 replies from other accounts to this creator's original kind-1 notes tagged with the selected hashtag. Time windows use signed reply time and half-open bounds. The current interval is seven local days and the immediately preceding lookback is 14 local days. Note publication may precede either interval. One pubkey counts once across notes. Returning means an account replied in both windows. First observed means it replied in the current window and had no reply in the covered lookback. Both classifications require coverage in both intervals. Counts from incomplete current coverage are observations. Positive groups smaller than five and their complementary splits are withheld. The read caps at 10,000 eligible replies per interval and returns no account identifiers. With prior_topic, compare first-window repliers on a different hashtag against the current series. Notes with both hashtags are excluded from this comparison. Both periods need verified coverage.
+         */
+        get: {
+            parameters: {
+                query: {
+                    topic: string;
+                    prior_topic?: string;
+                    lookback_start: number;
+                    start: number;
+                    end: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The measured intervals, coverage, aggregate cohorts, and up to eight contributing public notes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            pubkey: string;
+                            topic: string;
+                            /** Format: int64 */
+                            lookback_start: number;
+                            /** Format: int64 */
+                            start: number;
+                            /** Format: int64 */
+                            end: number;
+                            /** @enum {string} */
+                            definition: "series-direct-replies-v1";
+                            /** Format: date-time */
+                            captured_at: string;
+                            /** @enum {string} */
+                            status: "covered" | "observed" | "pending" | "unavailable" | "limited";
+                            /** @enum {string} */
+                            lookback_status: "covered" | "observed" | "pending" | "unavailable" | "limited";
+                            suppressed: boolean;
+                            accounts: number | null;
+                            multiple_notes: number | null;
+                            returning: number | null;
+                            first_observed: number | null;
+                            installment_count: number | null;
+                            across_series?: {
+                                prior_topic?: string;
+                                /** @enum {string} */
+                                status?: "covered" | "unconfirmed" | "unavailable" | "limited" | "suppressed" | "split_withheld";
+                                prior_accounts?: number | null;
+                                accounts?: number | null;
+                                returning?: number | null;
+                            };
+                            installments: {
+                                id: string;
+                                /** Format: int64 */
+                                at: number;
+                                excerpt: string;
+                                replies: number;
+                            }[];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/weekly": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get bounded weekly analytics evidence for an indexed account
+         * @description The API retention setting must match the worker. A week can be covered for the configured live relay scope after every required subscription has uninterrupted processed evidence for the interval. The scope_relays field lists those sources when verified. Empty or incomplete observations remain pending, and nonempty provisional counts are observed. Per-family status is covered, observed, pending, or limited. Pending and limited families publish a null count. Covered and observed families publish an integer count, including authoritative zero when covered. Zap amounts describe indexed Nostr receipts.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description Inclusive Unix-second boundary */
+                    start: number;
+                    /** @description Exclusive Unix-second boundary */
+                    end: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Coverage and evidence revision with conversation and support rows. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WeeklyAnalyticsResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/performance-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent author performance summary with averages, medians, totals, and prior-window comparison */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "7d" | "30d" | "90d";
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Window-scoped performance summary with weighted engagement formula and comparison deltas */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/recycle-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bounded list of older authored notes suitable for repost/recycle workflows */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "7d" | "30d" | "90d";
+                    min_age?: "3d" | "7d" | "14d" | "30d" | "60d" | "90d" | "180d" | "365d";
+                    min_performance_percentile?: number;
+                    include_replies?: boolean;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ranked recycle candidates filtered by age, percentile, and recent repost markers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aggregate persisted relay ingest health */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Relay health rows from checkpoint state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            consistency?: string;
+                            /** @description ingest_checkpoints. Each row is one relay URL, mode, and filter group. total is that row count, not a relay population. */
+                            scope?: string;
+                            total?: number;
+                            relays?: {
+                                relay_url?: string;
+                                /** @description Subscription kind (live or backfill), not a liveness flag. */
+                                mode?: string;
+                                filter_group?: string;
+                                /** @description Stored checkpoint status. Not rewritten when the row is old. */
+                                status?: string;
+                                /** @description True when latest_checkpoint_at is older than 24h. mode remains the subscription kind. */
+                                stale?: boolean;
+                                last_error?: string | null;
+                                /** Format: date-time */
+                                latest_checkpoint_at?: string;
+                                /** Format: date-time */
+                                eose_seen_at?: string | null;
+                                /**
+                                 * Format: int64
+                                 * @description Requested lower bound for the latest acknowledged live subscription
+                                 */
+                                eose_since?: number | null;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/popular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Most popular relays from user relay lists */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    /** @description Omit to use the Registry's discovery ranking. Public counts an account once per endpoint across both public roles. The other scopes count accounts in the selected effective role. */
+                    scope?: "public" | "public_inbox" | "public_outbox" | "dm_inbox";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Public endpoints with at least three listing accounts, ranked by count descending and canonical URL ascending. total counts all eligible endpoints before limit. Registry and NIP-11 metadata describe the endpoint separately from its adoption count. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            total: number;
+                            limit: number;
+                            /**
+                             * @description Echoed for scoped requests. Omitted for the discovery ranking.
+                             * @enum {string}
+                             */
+                            scope?: "public" | "public_inbox" | "public_outbox" | "dm_inbox";
+                            relays: {
+                                normalized_url: string;
+                                distinct_users: number;
+                                in_registry: boolean;
+                                admission_state?: string;
+                                name?: string;
+                                icon?: string;
+                                /** @description Published NIP-11 claim */
+                                auth_required?: boolean;
+                                /** @description Published NIP-11 claim */
+                                payment_required?: boolean;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Invalid scope or limit. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description The requested data is unavailable. An available snapshot with no matching relays returns 200 with an empty list. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Relay roles this server understands */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Static catalog. algorithm is relay-intel-v1. tie_break is lower_event_id, matching NIP-01 and replaceable-event retention. A locally stored event is not necessarily the latest on the network. Each role names its event kinds, default list size, and whether it is a positive adoption signal. private_storage is client-side. blocked is not a usage signal. The server does not sign or publish events. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RelayRolesResponse"];
+                    };
+                };
+                /** @description Relay intelligence is disabled. The body uses the standard error envelope with code feature_disabled. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/rankings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Global role-specific relay rankings */
+        get: {
+            parameters: {
+                query: {
+                    role: "public_inbox" | "public_outbox" | "dm_inbox" | "search" | "favorite" | "keypackage" | "blossom" | "wiki" | "blocked";
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Precomputed public-safe adoption for one role. distinct_users counts a pubkey once for that role. Blocked-relay references are not adoption. A relay absent from NostrMash's ingest set can still rank. score is null when evidence is thin. fallbacks includes stats_not_ready until the worker's first aggregate refresh. An empty relays array is success. Admission state does not exclude a relay. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "algorithm": "relay-intel-v1",
+                         *       "score_version": "relay-score-v1",
+                         *       "optimizer_version": "relay-opt-v3",
+                         *       "tie_break": "lower_event_id",
+                         *       "role": "public_outbox",
+                         *       "positive_adoption": true,
+                         *       "fallbacks": [],
+                         *       "relays": [
+                         *         {
+                         *           "url": "wss://relay.example.com",
+                         *           "role": "public_outbox",
+                         *           "distinct_users": 1200,
+                         *           "trust_weighted": 340.5,
+                         *           "active_users": 180,
+                         *           "modern_users": 1100,
+                         *           "legacy_users": 100,
+                         *           "score": 0.72,
+                         *           "confidence": 0.61,
+                         *           "confidence_label": "medium",
+                         *           "eligible": true
+                         *         }
+                         *       ]
+                         *     }
+                         */
+                        "application/json": components["schemas"]["RelayRankingsResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                /** @description Relay intelligence is disabled. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Migration 000133 has not been applied. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stored capability evidence for one relay */
+        get: {
+            parameters: {
+                query: {
+                    /** @description Websocket or Blossom URL. It is not dialed by this request. */
+                    relay_url: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Advertised, observed, verified, failed, unsupported, unknown, stale, and restricted capabilities. A successful kind-0 EOSE is read_subscription only. NIP-11 support for NIP-17, NIP-42, or NIP-50 is advertised, not verified. giftwrap_private is comprehensive only at evidence version 2, after the recipient exact-id and recipient-tag subscriptions retrieve the event while authenticated and the observer and anonymous paths do not. A nil privacy boolean is unknown, not false. A timeout, rate limit, payment restriction, or incomplete authentication leaves the affected exposure field null. Verified false requires every applicable path to finish without a retrieval. Confidence, freshness, and evidence version come from the capability that decides the assessment. giftwrap_accept, giftwrap_private, and giftwrap_public are separate. A kind 1 write does not verify keypackage. This request performs no network I/O. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "relay_url": "wss://relay.example.com",
+                         *       "capabilities": {
+                         *         "read_subscription": {
+                         *           "status": "observed",
+                         *           "confidence": 0.68,
+                         *           "source": "read_probe"
+                         *         },
+                         *         "search": {
+                         *           "status": "advertised",
+                         *           "confidence": 0.4,
+                         *           "source": "nip11",
+                         *           "detail": "NIP-50 is advertised and has not been verified"
+                         *         },
+                         *         "giftwrap": {
+                         *           "status": "unknown",
+                         *           "confidence": 0.15,
+                         *           "source": "none"
+                         *         }
+                         *       },
+                         *       "privacy": {
+                         *         "assessment": "publicly_accessible",
+                         *         "recipient_retrieval_verified": true,
+                         *         "gift_wrap_accepted": true,
+                         *         "exposure_confirmed": true,
+                         *         "exposure_unresolved": true,
+                         *         "recipient_auth_verified": true,
+                         *         "publication_auth_verified": null,
+                         *         "stale": false,
+                         *         "confidence": 0.8,
+                         *         "freshness": "fresh",
+                         *         "recipient_exact_verified": true,
+                         *         "recipient_tag_verified": true,
+                         *         "unauthenticated_exposure": true,
+                         *         "authenticated_observer_exposure": false,
+                         *         "comprehensive": false,
+                         *         "access_paths": [
+                         *           {
+                         *             "name": "recipient_exact",
+                         *             "status": "verified",
+                         *             "retrieved": true,
+                         *             "unauthenticated": true,
+                         *             "authenticated": true,
+                         *             "confidence": 0.7,
+                         *             "freshness": "fresh"
+                         *           }
+                         *         ]
+                         *       }
+                         *     }
+                         */
+                        "application/json": components["schemas"]["RelayCapabilitiesResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                /** @description Relay intelligence is disabled. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Migration 000133 has not been applied. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/optimize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose a complementary relay configuration
+         * @description Returns an unsigned preview. The server never signs or publishes it. Request bodies are not cached and private URLs in the body are not logged. An unknown preset is 400. Conflicting constraints return 200 with constraints_satisfied false and unsatisfied_constraints filled in.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "pubkey": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                     *       "preset": "balanced",
+                     *       "constraints": {
+                     *         "max": {
+                     *           "public_inbox": 3,
+                     *           "public_outbox": 3,
+                     *           "dm_inbox": 2
+                     *         },
+                     *         "pinned": [
+                     *           "wss://self.example.com"
+                     *         ],
+                     *         "free_only": true,
+                     *         "retain_existing": true
+                     *       }
+                     *     }
+                     */
+                    "application/json": {
+                        /** @description 64 hex characters or an npub */
+                        pubkey: string;
+                        /** @enum {string} */
+                        preset?: "balanced" | "creator" | "privacy" | "minimal" | "decentralization" | "custom";
+                        roles?: string[];
+                        constraints?: {
+                            max?: {
+                                [key: string]: number;
+                            };
+                            min?: {
+                                [key: string]: number;
+                            };
+                            pinned?: string[];
+                            excluded?: string[];
+                            preferred?: string[];
+                            custom?: string[];
+                            paid_access?: string[];
+                            free_only?: boolean;
+                            /** @enum {string} */
+                            auth_read?: "allow" | "prefer_without" | "require" | "reject";
+                            /** @enum {string} */
+                            auth_write?: "allow" | "prefer_without" | "require" | "reject";
+                            min_reliability?: number;
+                            min_capability_confidence?: number;
+                            /** @description Soft operator-diversity preference. It does not block signing. */
+                            diversity?: number;
+                            /** @description Mandatory operator diversity. The selected configuration must use more than one known operator. It stays unsatisfied when the list is a single operator, operator ownership is unknown, or no eligible alternative exists. It is not waived because no diverse relay is available. Omit it, or leave it false, for the soft diversity preference. */
+                            require_operator_diversity?: boolean;
+                            /** @description When set on dm_inbox, every selected DM relay must have a comprehensive recipient-only gift-wrap result. Acceptance, advertisements, unknown evidence, and an unresolved exposure do not satisfy it. */
+                            require_verified_privacy?: boolean;
+                            retain_existing?: boolean;
+                            weights?: {
+                                [key: string]: number;
+                            };
+                            global?: {
+                                [key: string]: unknown;
+                            };
+                            /** @description Per-role overrides of the same constraint fields. A role may set require_verified_privacy, min_capability_confidence, or require_operator_diversity. */
+                            by_role?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        supplied_relays?: {
+                            role?: string;
+                            url?: string;
+                        }[];
+                        /** @description Signed configuration events for this request, including kind 3 migration evidence and deleted versions needed to establish an e-tag target. Supply up to four distinct versions per coordinate in any order. Request-local only. */
+                        source_events?: components["schemas"]["RelaySignedNostrEvent"][];
+                        /** @description Signed kind 5 events by the same author. A matching a tag covers the address up to its timestamp. An e tag covers its exact target ID. Submit sufficient relevant proofs within the 64 KiB total body limit. Evidence too large for the event limits returns source_evidence_limit. Request-local only. */
+                        deletion_events?: components["schemas"]["RelaySignedNostrEvent"][];
+                        /** @description Exact final endpoints by role. An empty array clears a role. When roles is supplied, its set must match the keys. Omitted roles keep their memberships. Use HTTP URLs only for Blossom and WebSocket URLs for Nostr roles. */
+                        desired_relays?: {
+                            [key: string]: string[];
+                        };
+                        /** @description Request a creation preview where no applicable modern source has been established. Owner consent must follow fresh client checks. */
+                        allow_create?: boolean;
+                        /** @description Request a recreation preview for a known deleted coordinate. Owner consent and a new timestamp above the known floor are required. */
+                        allow_recreate?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description algorithm, score_version, and optimizer_version identify the model. coverage is the share of cohort members with a stored declaration whose matching role includes the relay. Accounts with no stored declaration are unknown_weight, not unreachable. public_relays is one unsigned kind 10002 covering inbox and outbox. based_on_event_id is the source the client should compare before signing. Kind 3 is never proposed. Use event_groups for application eligibility. Rerun the exact selected roles with the original constraints before applying a subset. See the architecture documentation for required source checks and explicit owner consent before client-side signing. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "algorithm": "relay-intel-v1",
+                         *       "score_version": "relay-score-v1",
+                         *       "optimizer_version": "relay-opt-v3",
+                         *       "tie_break": "lower_event_id",
+                         *       "preset": "balanced",
+                         *       "constraints_satisfied": true,
+                         *       "cohort": {
+                         *         "size": 40,
+                         *         "truncated": false,
+                         *         "trust_data": true,
+                         *         "used": "personalized"
+                         *       },
+                         *       "roles": [
+                         *         {
+                         *           "role": "public_inbox",
+                         *           "availability": "present",
+                         *           "selection": {
+                         *             "selected": [
+                         *               {
+                         *                 "url": "wss://in.example.com"
+                         *               }
+                         *             ],
+                         *             "constraints_satisfied": true,
+                         *             "independently_satisfied": true
+                         *           }
+                         *         }
+                         *       ],
+                         *       "proposal": {
+                         *         "note": "Unsigned preview. The client must sign and publish.",
+                         *         "proposal_safe": true,
+                         *         "source_complete": true,
+                         *         "ready_to_sign": false,
+                         *         "public_relays": {
+                         *           "kind": 10002,
+                         *           "content": "",
+                         *           "based_on_event_id": "abcdef",
+                         *           "based_on_created_at": 1700000000,
+                         *           "tags": [
+                         *             [
+                         *               "r",
+                         *               "wss://in.example.com",
+                         *               "read"
+                         *             ],
+                         *             [
+                         *               "r",
+                         *               "wss://out.example.com",
+                         *               "write"
+                         *             ]
+                         *           ]
+                         *         }
+                         *       }
+                         *     }
+                         */
+                        "application/json": components["schemas"]["RelayOptimizeResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                /** @description Relay intelligence is disabled. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Migration 000133 has not been applied, or this process is already running RELAY_INTEL_OPTIMIZE_CONCURRENCY optimizations. The overload body uses error code overloaded and sets Retry-After. That refusal is not a completed optimization and it is not the per-client 429 rate_limited response. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read a published event back from named relays
+         * @description Read-only. The server does not publish the event. sample_verified means the checked relays returned the event and agreed on the latest replaceable version. It is not network-wide propagation. global_success is the deprecated alias of that sample result. exact_retrieved_count is how many relays returned the submitted event. latest_agreement_count is how many of those also agreed it is the latest version.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "event": {
+                     *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                     *         "pubkey": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                     *         "created_at": 1700000000,
+                     *         "kind": 10002,
+                     *         "tags": [
+                     *           [
+                     *             "r",
+                     *             "wss://relay.example.com"
+                     *           ]
+                     *         ],
+                     *         "content": "",
+                     *         "sig": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                     *       },
+                     *       "relays": [
+                     *         "wss://relay.example.com",
+                     *         "wss://other.example.com"
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        event: components["schemas"]["RelaySignedNostrEvent"];
+                        relays: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description signature_valid false returns 200 and does not dial. Outcomes are retrieved, not_found, conflict, timeout, unavailable, rejected, incomplete, and not_queried. reason is ok, insufficient_relay_sample, conflict, timeout, partial_propagation, incomplete, unsupported_kind, or signature_invalid. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "signature_valid": true,
+                         *       "retrieved_count": 2,
+                         *       "exact_retrieved_count": 2,
+                         *       "latest_agreement_count": 2,
+                         *       "latest_agreement": true,
+                         *       "partial": false,
+                         *       "sample_verified": true,
+                         *       "global_success": true,
+                         *       "reason": "ok",
+                         *       "relays": [
+                         *         {
+                         *           "relay_url": "wss://relay.example.com",
+                         *           "outcome": "retrieved"
+                         *         },
+                         *         {
+                         *           "relay_url": "wss://other.example.com",
+                         *           "outcome": "retrieved"
+                         *         }
+                         *       ]
+                         *     }
+                         */
+                        "application/json": components["schemas"]["RelayVerifyResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                /** @description Relay intelligence is disabled. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{pubkey}/relay-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Effective public relay configuration for one account */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Ignored. The pubkey is the path value, hex or npub. */
+                    pubkey?: string;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Unknown pubkeys return 200 with availability missing, not 404. An explicit empty kind 10002 stays empty and does not fall back to kind 3. A missing kind 10002 uses kind 3. kind 10013 is reported as client_side with no URLs. Public URLs the account published are returned even when public_safe is false; they stay out of rankings. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "algorithm": "relay-intel-v1",
+                         *       "tie_break": "lower_event_id",
+                         *       "account": {
+                         *         "pubkey": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                         *         "modern_public": "present",
+                         *         "legacy_public": "missing",
+                         *         "keypackage_discovery": "nip65_outbox",
+                         *         "roles": [
+                         *           {
+                         *             "role": "public_inbox",
+                         *             "availability": "present",
+                         *             "relays": [
+                         *               {
+                         *                 "url": "wss://in.example.com",
+                         *                 "marker": "read",
+                         *                 "public_safe": true,
+                         *                 "source_kind": 10002
+                         *               }
+                         *             ]
+                         *           }
+                         *         ]
+                         *       },
+                         *       "note": "Kind 10013 contents are not decrypted. Private URLs in public events are returned here and excluded from rankings."
+                         *     }
+                         */
+                        "application/json": components["schemas"]["RelayConfigResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                /** @description Relay intelligence is disabled. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Migration 000133 has not been applied. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{pubkey}/relay-diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Account relay configuration findings */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Findings use severity critical, warning, suggestion, or info. One failed probe is info. Repeated failures are a warning, not a removal. Codes include missing_modern_config, explicit_empty_config, obsolete_legacy_config, unreachable, repeated_connection_failures, blocked_relay_in_active_config, dm_privacy_unverified, and private_config_client_side. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RelayDiagnosticsResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                /** @description Relay intelligence is disabled. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Migration 000133 has not been applied. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{pubkey}/relay-recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Personalized or global relay recommendations */
+        get: {
+            parameters: {
+                query?: {
+                    role?: string;
+                    preset?: "balanced" | "creator" | "privacy" | "minimal" | "decentralization" | "custom";
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Uses the account's public follows, followers, interactions, and trust scores when they exist. fallbacks names global_fallback, cohort_only, stats_not_ready, sparse_declarations, or insufficient_evidence. No authentication and no private key. Actions are add, remove, replace, retain, and investigate. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RelayOptimizeResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                /** @description Relay intelligence is disabled. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description The request exceeded this endpoint's per-client rate limit. Error code rate_limited. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Migration 000133 has not been applied. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Popular relays with a recent successful read probe */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Relays from relay_registry with a successful read probe inside the freshness window, ordered by distinct_users, score, then relay_url. A later failed attempt does not remove the relay until that success ages out. Localhost, private-network, and directory relays are omitted, as are blocked and drained relays. Admission state is ignored. generated_at is the query time. freshness_seconds is the window. Each relay has relay_url, distinct_users, score (number), last_probe_at, last_probe_status, avg_connect_latency_ms, and avg_eose_latency_ms. last_probe_at and last_probe_status are the latest attempt, which can be a failure while the relay is still listed. name, icon, auth_required, and payment_required are added when a stored NIP-11 document includes them. auth_required and payment_required are omitted when the relay did not say. An empty relays array is a successful response. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One registry relay, including its stored NIP-11 document */
+        get: {
+            parameters: {
+                query: {
+                    /** @description Websocket URL. It is normalized the same way as registry keys. */
+                    relay_url: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The registry row for relay_url. distinct_users and score match the catalog. probe is the latest read-probe rollup; last_probe_status is empty when the relay has not been probed. activity.event_count_24h and activity.event_count_7d are sums from the hourly event rollup. nip11 is null until a background fetch has completed. nip11.ok false means the last fetch failed; nip11.error is a short code (timeout, connect_failed, private_address, redirect_rejected, too_large, not_json, or http_<status>). nip11.info is what the relay published. auth_required and payment_required inside nip11.info.limitation are omitted when the relay did not say. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/probe-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Health probe results for monitored relays */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Relay probe health summaries. total is the number of registry relays that have been probed; relays is the score-ordered page after limit, skipping rows that have never been probed. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contact-lists/{pubkey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Latest projected contact list */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Contact list projection */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relay-lists/{pubkey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Latest projected relay list */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Relay list projection */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/replaceable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current parameterized replaceable event */
+        get: {
+            parameters: {
+                query: {
+                    pubkey: string;
+                    kind: number;
+                    /** @description d-tag identifier. An empty string is a valid d-tag. */
+                    identifier: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The current raw event. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Combined event/profile full-text search */
+        get: {
+            parameters: {
+                query: {
+                    /** @description Search text. Quoted phrases are a phrase operator (`"not your keys"`). A weak typo may be rewritten; see `corrected_query`. A 64-character hex identifier matches exact event IDs and profile public keys. With `include=suggest`, the same matching profile is returned in the suggestion fields. */
+                    q: string;
+                    limit?: number;
+                    /** @description Optional comma-separated extras. `suggest` folds suggestion profiles/hashtags into the response. */
+                    include?: "suggest";
+                    sort?: "relevant" | "latest";
+                    window?: "24h" | "7d" | "30d" | "all";
+                    /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
+                    lang?: components["parameters"]["DiscoveryLanguage"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Search results with trust metadata (`trust_mode`, `trust_applied`, `result_scope`), `consistency`, and `search_engine`. `total` is a corpus estimate (`total_is_estimate` says whether it is exact). `section_totals` is `{notes, profiles, hashtags, relays}`. `corrected_query` and `correction_applied` report spelling correction. `surface_cursors.notes` and `surface_cursors.profiles` are opaque cursors for the notes and profiles routes. `surface_errors` is present when a section was dropped instead of failing the request. Profile rows include `name`, `follower_count`, `recent_post_count`, `recent_activity_at`, `nip05`, and `bot`. When `include=suggest`, also returns `suggested_profiles`, `suggested_hashtags`, and `profile_suggestions`. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/search/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Notes-only full-text search with minimal product filters */
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                    sort?: "relevant" | "latest";
+                    window?: "24h" | "7d" | "30d" | "all";
+                    /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
+                    lang?: components["parameters"]["DiscoveryLanguage"];
+                    limit?: number;
+                    offset?: number;
+                    /** @description Opaque continuation token from a prior response's `next_cursor`. Mutually exclusive with `offset`; bound to the original `q`, `sort`, `window`, and `lang`. */
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Notes search results with trust metadata (`trust_mode`, `trust_applied`, `result_scope`) and eventual engagement counters on each note payload for note-card rendering. Includes `total`, `total_is_estimate`, `correction_applied`, optional `corrected_query`, and `next_cursor` when another page may exist. Ranking matches `GET /api/v1/search` for the same `q`. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/search/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search profiles by text or exact public key
+         * @description A full hex public key or npub returns a matching profile on the first page. Follow next_cursor to search indexed metadata for related profiles. The related page can be empty. Text and identifiers without an exact match use ranked search.
+         */
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                    sort?: "relevant" | "latest";
+                    window?: "24h" | "7d" | "30d" | "all";
+                    /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
+                    lang?: components["parameters"]["DiscoveryLanguage"];
+                    limit?: number;
+                    offset?: number;
+                    /** @description Opaque continuation token from a prior response's `next_cursor`. Mutually exclusive with `offset`; bound to the original `q`, `sort`, `window`, and `lang`. */
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Profiles search results with trust metadata (`trust_mode`, `trust_applied`, `result_scope`). Each row includes `name`, `follower_count`, `recent_post_count`, `recent_activity_at`, `nip05`, and `bot`. Includes `total`, `total_is_estimate`, `correction_applied`, optional `corrected_query`, and `next_cursor` when another page may exist. Ranking matches `GET /api/v1/search` for the same `q`. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/search/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lightweight grouped suggestions for profiles, hashtags, and notes */
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                    limit?: number;
+                    sort?: "relevant" | "latest";
+                    window?: "24h" | "7d" | "30d" | "all";
+                    /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
+                    lang?: components["parameters"]["DiscoveryLanguage"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Grouped suggestions. `profiles` use the same ranking as `/api/v1/search/profiles` and include `follower_count` and `nip05`. `notes` contains up to 3 previews (`id`, `pubkey`, `created_at`, `content_preview`, `match_spans`). `corrected_query` and `correction_applied` report spelling correction. `hashtags` is unchanged. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/notes/trending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trending notes from projection-backed discovery stats */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                    /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
+                    lang?: components["parameters"]["DiscoveryLanguage"];
+                    /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
+                    viewer?: components["parameters"]["Viewer"];
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ranked trending notes (kind 1 only) with trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryListResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/long-form/trending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trending long-form articles (kind 30023) from projection-backed discovery stats */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                    /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
+                    lang?: components["parameters"]["DiscoveryLanguage"];
+                    /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
+                    viewer?: components["parameters"]["Viewer"];
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ranked trending long-form articles with trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryListResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                501: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/media/trending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trending media from projection-backed discovery stats
+         * @description Ranked separately by format so pictures, videos, and shorts do not share one score list. `pictures` is kind 20. `videos` is kinds 21 and 34235. `shorts` is kinds 22 and 34236.
+         */
+        get: {
+            parameters: {
+                query: {
+                    format: "pictures" | "videos" | "shorts";
+                    window?: "24h" | "7d" | "30d";
+                    /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
+                    lang?: components["parameters"]["DiscoveryLanguage"];
+                    /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
+                    viewer?: components["parameters"]["Viewer"];
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ranked media events for one format, with trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryListResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                501: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/conversations/hot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hot conversations from projection-backed thread activity windows */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                    /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
+                    lang?: components["parameters"]["DiscoveryLanguage"];
+                    /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
+                    viewer?: components["parameters"]["Viewer"];
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Active conversation hotspots ranked by velocity score and recency. Each conversation includes thread reply totals (`reply_count`, `activity.replies_24h` / `replies_7d`) from `thread_summaries` plus root-note engagement (`repost_count`, `reaction_count`, `zap_count`, `zap_msats`) from `note_discovery_stats`. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryListResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/notes/bookmarked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Notes and articles people currently have saved
+         * @description Ranks kind-1 notes and kind-30023 articles by distinct public bookmarkers (kind 10003 lists and kind 30003 bookmark sets). A person counts once even if they save the same event in more than one list. The author saving their own note does not count. There is no time window: `window` is `all`. `lang` filters the saved notes. Each note includes `bookmark_count`. `reasons[0].code` is `saved_by`.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
+                    lang?: components["parameters"]["DiscoveryLanguage"];
+                    /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
+                    viewer?: components["parameters"]["Viewer"];
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Notes and articles ranked by current public bookmarks */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryListResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/notes/zapped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Notes and articles ranked by sats received in the window
+         * @description Ranks root kind-1 notes and kind-30023 articles that were published inside the window by sats other people zapped onto them during that same window. An older note zapped today is not on the 24h list. Replies are omitted. A zap the author sent to their own note does not count. `zap_msats` and `zap_count` are the window totals, and `score` is the window sats. The default window is 7d. The worker refreshes this list every few minutes. `reasons[0].code` is `zap_volume`.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                    /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
+                    lang?: components["parameters"]["DiscoveryLanguage"];
+                    /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
+                    viewer?: components["parameters"]["Viewer"];
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Notes and articles ranked by sats received in the window */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryListResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Product-shaped homepage discovery bundle for nostrmash.com */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                    /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
+                    lang?: components["parameters"]["DiscoveryLanguage"];
+                    /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
+                    viewer?: components["parameters"]["Viewer"];
+                    notes_limit?: number;
+                    hashtags_limit?: number;
+                    profiles_limit?: number;
+                    domains_limit?: number;
+                    hashtag_stat_limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Homepage discovery bundle with bounded notes, hashtags, domains, network summary, and inline-hydrated profile ranking sections */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryHomeResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                501: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/profiles/trending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Profiles ranked by engagement earned per post ("Profiles in motion")
+         * @description Ranks profiles by how much engagement their posts earn (engagement received per post), not by raw posting volume or audience size — intended to back a "Profiles in motion" UI surface. Profiles with no (optionally trust-weighted) engagement in the window are ineligible, so posting volume or consistency alone cannot occupy a slot. `reasons[0]` is one metric that does not rise down the page. On a 24h list that is `engagement_quality` when the per-post rate is non-increasing; otherwise `engagement_received`, `recency`, or `combined_engagement` (no number) when no single metric agrees with the order. The 7d list does not cite a per-post rate, because stored post counts are the 24h window. Evidence cites the same scored engagement the ranking used. Does not use `follower_growth`; see `/discovery/profiles/rising` for that.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                    /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
+                    lang?: components["parameters"]["DiscoveryLanguage"];
+                    /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
+                    viewer?: components["parameters"]["Viewer"];
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ranked trending profiles with inline identity fields (`npub`, `name`, `display_name`, `picture`, `about`, `nip05`, `lud16`, `website`) and profile discovery metrics (`recent_post_count`, `recent_reply_count`, `recent_engagement_received`, `recent_new_followers`, `recent_zap_volume_msats`, `recent_active_days`, `recent_activity_at`, `follower_count`) plus trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryListResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/profiles/recommended": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get bounded global profile recommendations
+         * @description Requires API_GLOBAL_RECOMMENDATIONS_ENABLED. Uses the same published candidate pool as the Open Ranking global algorithm.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Published candidates, generation and publication time */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Initial ranking is building */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/profiles/rising": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Small accounts gaining momentum fast ("Up and coming")
+         * @description Ranks small/lower-follower profiles that are either gaining followers quickly or earning engagement that's large relative to their own (small) audience, even without new followers yet — intended to back an "Up and coming" UI surface. Audience size is penalized continuously (no hard follower-count cutoff), with a steeper hinge above ~500 followers so the list stays mostly sub-500 without excluding larger accounts that have enormous growth. New-follower counts of 2 or fewer are treated as noise (common for any brand-new account) and both omitted from the `follower_growth` reason and discounted in the underlying score, so accounts with substantial absolute growth (e.g. +60 followers on a 400-follower account) reliably outrank barely-started ones (e.g. +5 followers on a 5-follower account) rather than the reverse. Engagement has a matching noise floor: a single (weighted) interaction contributes nothing, and the engagement-momentum term is shrunk for small samples and discounted when concentrated in a single day of activity, so a lone boosted note (the bridged-bot pattern) cannot carry an account into the list -- while sustained, multi-account engagement on a tiny account still can. Eligibility requires above-noise follower growth or engagement of the account's own; a trending score alone does not qualify. Meaningful follower growth can rank even when the profile has no trending engagement. Reason evidence cites the same scored (optionally trust-weighted) engagement and new-follower values the ranking used. `reasons[0]` is the larger additive piece of that score when the piece does not rise down the page. `follower_growth` evidence is audience-adjusted momentum (the first two followers never count, and growth past 500 followers is divided by followers/500), and only when that term dominates the row. Otherwise the row cites `relative_engagement_growth`, `engagement_received`, `recency`, or `combined_engagement` when no single metric agrees with the order.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                    /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
+                    lang?: components["parameters"]["DiscoveryLanguage"];
+                    /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
+                    viewer?: components["parameters"]["Viewer"];
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ranked rising profiles with inline identity fields (`npub`, `name`, `display_name`, `picture`, `about`, `nip05`, `lud16`, `website`) and profile discovery metrics (`recent_post_count`, `recent_reply_count`, `recent_engagement_received`, `recent_new_followers`, `recent_zap_volume_msats`, `recent_active_days`, `recent_activity_at`, `follower_count`) plus trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryListResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/profiles/followed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Accounts ranked by trusted follower count
+         * @description Directory of accounts that have a profile, ordered by how many followers are in the published trust graph (`trusted_follower_count`), then pubkey. Dormant accounts and accounts under 1000 raw followers stay in the list when that count is positive. A trusted count of zero does not rank. `window` is `all`. `lang` is accepted and ignored. `follower_count` is everyone on a latest contact list. `trusted_follower_count` and the `reasons[0]` evidence value are the trust-graph count. `score` matches that count on the global list. With `viewer` set, `score` is the blended rank and a profile the viewer already follows has `viewer_follows: true`. `reasons[0].code` is `audience_size` and the unit is `followers`.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
+                    viewer?: components["parameters"]["Viewer"];
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Profiles ranked by trusted follower count */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryListResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/profiles/supported": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Accounts ranked by capped sats received in the window
+         * @description Ranks profiles by sats received in the window after each sender is capped at `sender_cap_sats` (100000). A self-zap does not count. The default window is 30d. `capped_sats` is the rank score, `sats_received` is the uncapped total, and `supporter_count` is the number of distinct senders. The worker refreshes this list every few minutes. `lang` is accepted and ignored. `reasons[0].code` is `supporter_sats`.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
+                    viewer?: components["parameters"]["Viewer"];
+                    window?: "24h" | "7d" | "30d";
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Profiles ranked by capped sats received in the window */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryListResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/profiles/{pubkey}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bounded related profiles for one focal pubkey */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Related profiles ranked by bounded topic overlap, reply/interaction adjacency, and quote/repost adjacency with inline identity fields (`npub`, `name`, `display_name`, `picture`, `about`, `nip05`, `lud16`, `website`) plus trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/hashtags/trending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trending hashtags over rolling windows */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                    /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
+                    lang?: components["parameters"]["DiscoveryLanguage"];
+                    /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
+                    viewer?: components["parameters"]["Viewer"];
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ranked trending hashtags with trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryListResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/hashtags/{hashtag}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hashtag page summary with bounded activity stats */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    hashtag: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Hashtag summary and recent activity windows with trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/hashtags/{hashtag}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hashtag notes feed (latest or top) over bounded windows */
+        get: {
+            parameters: {
+                query?: {
+                    sort?: "latest" | "top";
+                    window?: "24h" | "7d" | "30d" | "all";
+                    limit?: number;
+                    offset?: number;
+                    /** @description Opaque continuation token from a previous response's `next_cursor`. Mutually exclusive with `offset`; scoped to the same hashtag, sort, and window. */
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    hashtag: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Hashtag notes list with trust metadata (`trust_mode`, `trust_applied`, `result_scope`). Includes `next_cursor` when another page is available. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/hashtags/{hashtag}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bounded related hashtags for one hashtag */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    hashtag: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Related hashtags with co-occurrence counts and trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/domains/trending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trending linked domains over rolling windows */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                    /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
+                    lang?: components["parameters"]["DiscoveryLanguage"];
+                    /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
+                    viewer?: components["parameters"]["Viewer"];
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ranked trending domains with bounded trend windows and trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryListResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/domains/{domain}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Domain summary page with trend windows and recent/top notes */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    domain: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Domain summary with link/note/author counts and recent/top note lists */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/domains/{domain}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Domain-linked notes feed (latest or top) over bounded windows */
+        get: {
+            parameters: {
+                query?: {
+                    sort?: "latest" | "top";
+                    window?: "24h" | "7d" | "30d" | "all";
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path: {
+                    domain: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Domain-linked note list with trust metadata (`trust_mode`, `trust_applied`, `result_scope`) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/network": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public product-shaped discovery network stats */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Public network stats snapshot. Network and content stats are rendered from one shared snapshot. sections describes each count (scope, trust_applied, summary, computed_at). result_scope is mixed because note volume is all indexed notes while hashtags are trust-graph scoped. relays.top is the 7-day leaderboard; relays.top_24h and relays.top_7d are both present. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public product-shaped discovery content stats */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Public content stats from the same snapshot as network stats. sections carries per-count scope and computed_at. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/relays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public relay summary stats */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Selects which leaderboard is returned as relays.top. Both windows are also returned as relays.top_24h and relays.top_7d. */
+                    window?: "24h" | "7d";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Relay activity snapshot. total is distinct relay URLs that have delivered events, excluding localhost, 127.0.0.0/8, and [::1]. unique_authors counts every pubkey seen on a counted relay. relays.top follows window and is ranked by event count. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Client, bridge, content-warning, and proof-of-work mix */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Daily client and content-flag rollups */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Profile identity and NIP-05 verification coverage */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Kind-0 field prevalence and provider domains. profiles counts profile_fields rows, the same population as /discovery/stats/accounts profiles. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/zaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lightning and nutzap volume */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Daily zap and nutzap totals, histogram, and participant counts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** New authors, posting activity, and profile age */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description new_authors is pubkeys first seen by the index, by day. active_authors_1d, active_authors_7d, and active_authors_30d count pubkeys with a post in that window, including pubkeys that never published a kind-0 profile. profiles is the kind-0 population (same count as /discovery/stats/identity profiles). profiles_posted_30d is how many of those profiles posted in 30 days, and dormant_30d is the rest. account_age buckets those profiles by the oldest stored event created_at into indices 0 through 5 (under 1 day, 1–7, 7–30, 30–90, 90–365, 1 year or more). account_age_unknown counts profiles whose oldest event is missing, in the future, or before 2020-01-01. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/propagation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Per-relay first-seen, exclusivity, and latency */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Completed UTC-day relay propagation rollups */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/overlap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pairwise event overlap for admitted relays */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Shared-event counts for admitted relay pairs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authors/{pubkey}/analytics/zaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Zap and nutzap series for one author */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Daily sent and received zap totals */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{pubkey}/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Decomposed profile fields and NIP-05 verification status */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Identity fields, verification status, and nutzap acceptance */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{pubkey}/external-identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** NIP-39 external identity claims from the latest kind-0 event */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Platform, identity, and proof for each claim */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** NIP-32 labels on one event */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Self labels and labels that target this event */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Label distribution and language-label agreement */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Top namespace/label pairs and ISO-639-1 agreement totals */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/emoji": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Custom emoji shortcode counts */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Shortcode counts for the window */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Relay groups ordered by activity, members, or recency */
+        get: {
+            parameters: {
+                query?: {
+                    sort?: "active" | "members" | "recent";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Group list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{relayHost}/{groupId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One relay group */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    relayHost: string;
+                    groupId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Group metadata */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{relayHost}/{groupId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent messages in one relay group */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    relayHost: string;
+                    groupId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Group messages */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/{relayHost}/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Groups hosted by one relay */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    relayHost: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Groups on the relay */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Group census */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Group counts and recent message volume */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/live/{address}/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live-activity chat counters */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    address: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Chat count and unique chatters */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Poll question and option counts */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Poll */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/polls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent or most-voted polls */
+        get: {
+            parameters: {
+                query?: {
+                    sort?: "recent" | "votes";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Poll list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/polls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Poll census */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Poll and vote counts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{pubkey}/badges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Badges awarded to and accepted by a profile */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Badge awards and accepted badges */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/badges/{address}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One badge definition */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    address: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Badge definition */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/badges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Badge census */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Definition and award counts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/analytics/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Indexed responses to one NIP-88 poll
+         * @description Counts the latest signed response per public key by the poll's signed cutoff and declared relay scope. Oversize results or polls that began before retained response evidence omit counts. No voter identities are returned.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Poll scope, unique responders and per-option counts when available */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/analytics/bookmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Indexed public bookmark count for one note or article
+         * @description Snapshot of distinct public accounts currently saving the work in public bookmark lists or sets. The creator and encrypted bookmarks are excluded.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current projected count, first source read time, and optional projection update time */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/goal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Zap goal progress */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Goal amount and raised sats */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Zap goals ordered by sats raised */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Goal list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{pubkey}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Latest user status */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Status records */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/curation-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Article and bookmark curation sets */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Curation sets */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/curation-sets/{address}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One curation set and its items */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    address: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Curation set */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{pubkey}/interests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hashtags a profile lists as interests */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Interest lists */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{pubkey}/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Relay preference lists for a profile */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description List summaries */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Event volume grouped by kind family */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "24h" | "7d" | "30d";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Family totals and per-kind counts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Daily thread shape */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thread shape series */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/zaps/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Top zap senders or receivers */
+        get: {
+            parameters: {
+                query?: {
+                    role?: "sender" | "receiver";
+                    window?: "24h" | "7d" | "30d";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Zap leaderboard */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/zaps/heatmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Zap volume by weekday and hour */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Zap heatmap */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hashtags/emerging": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hashtags gaining volume */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Emerging hashtags */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/domains/emerging": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Domains shared by more people than their recent pace */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Emerging domains */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** UTC days that have an overview snapshot */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Archived days, newest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/archive/{date}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Overview snapshot for one UTC day */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    date: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Archived overview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description That day has not been archived */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/coverage-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Relays added to or dropped from the index */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Coverage change log */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hashtags/{tag}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Daily history for one hashtag */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tag: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Hashtag history */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/deletions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Deletion volume and time to delete */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deletion stats */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/moderation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Report volume and most-reported targets */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Moderation stats */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{pubkey}/moderation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mute and report counts for a profile */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Profile moderation stats */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/spam": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Duplicate content clusters and burst authors */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Spam stats */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/relay-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Declared relay list size */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Relay list stats */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relays/{relayHost}/health/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Daily relay probe history */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    relayHost: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Relay health history */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/relay-software": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Relay software and NIP-11 limitation share */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Relay software matrix */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/media-hosts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Observed media hosts and declared Blossom servers */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Media host share */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{pubkey}/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Labels applied to or by a profile */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Profile labels */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/stats/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hourly history of rolling 24-hour discovery metrics */
+        get: {
+            parameters: {
+                query: {
+                    metric: "note_volume" | "active_authors" | "relay_events" | "zap_count_24h" | "sats_24h" | "new_authors_24h" | "nip17_dm_count_24h" | "bridged_share_bps" | "group_messages_24h" | "poll_votes_24h" | "live_chat_24h" | "reports_24h" | "deletions_24h" | "labels_24h" | "census_events_24h";
+                    /** @description How much hourly history to return. Each point is a rolling 24-hour total sampled once per UTC hour, not an hourly increment. */
+                    window?: "24h" | "7d" | "30d";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Eventual-consistency series of rolling 24-hour totals sampled hourly (`{ metric, window, computed_at, points: [{ t, v }], consistency, trust_applied, result_scope, point_meaning, summary }`) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/network/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discovery network-level content stats */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current network stats snapshot */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/content/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discovery content-level stats */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current content stats snapshot */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{pubkey}/bookmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Kind 10003 bookmark events for pubkey */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Bookmark events */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{pubkey}/highlights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Kind 9802 highlight events for pubkey */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Highlight events with eventual engagement counters attached for note-card rendering. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{pubkey}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Picture and video events for pubkey */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Kinds 20, 21, 22, 34235, and 34236. Addressable video is the current replaceable winner. Envelope is pubkey, items, and consistency. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{pubkey}/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current kind 30311 live activities for pubkey */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Latest kind 30311 row per d tag for the pubkey. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{pubkey}/pins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** e and a tags from the latest kind 10001 pin list */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Pin items as tag and value, with eventual consistency. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current kind 30311 live activities */
+        get: {
+            parameters: {
+                query?: {
+                    status?: "planned" | "live" | "ended";
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current live activities. status=live keeps streams whose start and end still cover the present, ordered by current viewers, then replies, reposts, reactions, and zaps. planned and ended stay in start-time order. Counts are attached beside the event. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Kind 1111 comments on an event or its address */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Comment events with eventual consistency. Matching comments include moderator_confirmed_spam=true as display metadata. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** NIP-56 reports targeting an event */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Report targets for the event. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{pubkey}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** NIP-56 reports targeting a pubkey */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Report targets for the pubkey. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{pubkey}/long-form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Kind 30023 long-form events for pubkey */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    /** @description Opaque keyset continuation token from a prior response's next_cursor. */
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Kind 30023 events the index still has for the pubkey, newest first, with eventual engagement counters. Includes next_cursor when another page exists. The same kind can also be paged via /api/v1/authors/{pubkey}/events?kind=30023. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{pubkey}/zaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Zap receipts received by pubkey */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Zap events */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{pubkey}/mentions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Events referencing pubkey in p-tags */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Referencing events */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relationships/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read directed follow evidence from the local contact graph */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        pairs: {
+                            follower_pubkey: string;
+                            followed_pubkey: string;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description One result per distinct pair, in first occurrence order, from one local index snapshot. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            coverage: "locally_indexed";
+                            /** Format: date-time */
+                            as_of: string;
+                            items: {
+                                follower_pubkey: string;
+                                followed_pubkey: string;
+                                /** @enum {string} */
+                                status: "present" | "absent" | "unknown";
+                                /** @enum {string} */
+                                reason?: "missing_contact_list" | "accepted_winner_ahead" | "projection_pending" | "projection_inconsistent" | "winner_conflict" | "deleted_winner" | "raw_contact_list_missing" | "verification_over_budget";
+                                source_event_id?: string;
+                                /**
+                                 * Format: int64
+                                 * @description Signed list publication time in Unix seconds.
+                                 */
+                                published_at?: number;
+                                /** Format: date-time */
+                                first_indexed_at?: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Invalid pair or application batch cap exceeded. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Request body too large. */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Rate limit exceeded. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Local evidence unavailable within the read budget. Every supplied pair is unresolved for this request. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relationships/witnesses/revalidate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revalidate server-owned directed relationship witnesses in one decision snapshot */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Require every distinct valid outgoing candidate of this exact locally authoritative owner event. Allows an empty witness list only for an authoritative empty outgoing list. Mutual requests are capped at 2,000 candidates. Witnesses are directed from each candidate to the owner, including known absent relationships. */
+                        mutual_owner?: {
+                            pubkey: string;
+                            event_id: string;
+                        };
+                        /** @description A nonempty array is required for directed checks without mutual_owner. */
+                        witnesses: {
+                            follower_pubkey: string;
+                            followed_pubkey: string;
+                            source_event_id: string;
+                            /** @enum {string} */
+                            status: "present" | "absent";
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Snapshot and zero-based request positions that require fresh signed evidence. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            checked: number;
+                            /** @description The mutual roster failed the authority, completeness or outgoing projection check. The response cannot authorize a decision. */
+                            incomplete_reason?: string;
+                            /** Format: date-time */
+                            as_of: string;
+                            mismatches: {
+                                index: number;
+                                reason: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Invalid witness or repeated directed pair. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The dedicated service token was omitted or rejected. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Witness revalidation is disabled. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Request exceeded the 3 MiB body limit. */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Witness verification request or concurrency budget exceeded. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Complete snapshot unavailable within the read budget. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/relationships/mutual-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read one bounded page of reciprocal evidence for a pinned local contact list
+         * @description Requires the relationship witness token. Pages traverse at most 2,000 distinct valid outgoing candidates, lexically ordered by pubkey. Each page verifies up to 50 reciprocal candidates. Exhaustion describes candidate traversal only. Unknown reciprocal checks still require resolution and the full roster requires decision-time revalidation.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        owner_pubkey: string;
+                        owner_event_id?: string;
+                        after?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Coverage of the locally authoritative owner list. Pass the returned owner event ID and next_after as the next request's owner_event_id and after. An incomplete page has no continuation authority. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            owner_event_id?: string;
+                            next_after?: string;
+                            exhausted: boolean;
+                            incomplete_reason?: string;
+                            candidates: {
+                                follower_pubkey: string;
+                                followed_pubkey: string;
+                                /** @enum {string} */
+                                status: "present" | "absent" | "unknown";
+                                reason?: string;
+                                source_event_id?: string;
+                                /** Format: int64 */
+                                published_at?: number;
+                                /** Format: date-time */
+                                first_indexed_at?: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description The owner, event or cursor was invalid. Cursor continuation requires both the owner and pinned event. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The dedicated service token was omitted or rejected. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The relationship witness service is disabled. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Request exceeded the 1 KiB body limit. */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Rate or concurrency limit exceeded. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Candidates could not be verified within the read budget. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{pubkey}/followers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Followers derived from latest kind-3 contact lists */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    /** @description Opaque keyset token. Order is contact_list_created_at DESC, source_event_id DESC, follower_pubkey ASC. */
+                    cursor?: string;
+                    /** @description true returns up to 1000 candidates from one read of the follower edge projection. The snapshot has coverage locally_indexed and evidence projected_edges. complete describes projection traversal only. A capped snapshot has complete false and incomplete_reason roster_limit. Use no cursor. */
+                    snapshot?: boolean;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Follower edge rows, with next_cursor when another ordinary page exists. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                501: components["responses"]["Error"];
+                /** @description The requested follower candidate snapshot was unavailable. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{pubkey}/ranked-followers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Exact first page of locally indexed followers ranked by published graph reputation
+         * @description This optional route returns exact top K for one projected graph and score snapshot. It has no continuation cursor.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    /** @description A hexadecimal pubkey or npub. */
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Exact top K ordered by score descending and pubkey ascending. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            pubkey: string;
+                            /** @enum {string} */
+                            coverage: "locally_indexed";
+                            /** @enum {string} */
+                            result: "exact_top_k";
+                            /** Format: int64 */
+                            score_run_id: number;
+                            /** Format: date-time */
+                            score_published_at: string;
+                            /**
+                             * Format: int64
+                             * @description Present when the local edge projection total is known within the read budget.
+                             */
+                            total?: number;
+                            items: {
+                                pubkey: string;
+                                /** Format: double */
+                                score: number;
+                                /** @description False for a local follower without a score in this generation. */
+                                ranked: boolean;
+                            }[];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+                501: components["responses"]["Error"];
+                /** @description The publication or an exact result is unavailable within the read budget. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{pubkey}/mutual-follows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mutual follow pubkeys */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Second account. Omit it, or pass the path pubkey, for that account's mutuals. */
+                    user_pubkey?: string;
+                    limit?: number;
+                    cursor?: string;
+                    /** @description true verifies same-account mutuals in one bounded read-only transaction. Use the same path and user_pubkey and omit the cursor. The snapshot has coverage locally_indexed and evidence verified_relationships. complete is false with incomplete_reason roster_limit when the owner's current list exceeds 1000 candidates or relationship_evidence_pending when the available evidence is incomplete. */
+                    snapshot?: boolean;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Pubkeys ordered ascending, with next_cursor when another ordinary page exists. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                501: components["responses"]["Error"];
+                /** @description The requested mutual follow snapshot was unavailable. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{pubkey}/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Engagement notifications for one pubkey */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Page of likes, reposts, quote reposts, zaps, replies, mentions, and new follows. Each row has type, created_at, actor_pubkey, and event_id. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                501: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{pubkey}/mute-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Muted identifiers from the user's latest kind-10000 mute list */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Mute list with typed tags (p, e, t, word) and the raw kind 10000 event when the index has it. mute_list remains the tag values. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                501: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{pubkey}/muted-by": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Authors whose latest kind-10000 mute list includes this pubkey */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Muter rows (muter pubkey + source mute-list event metadata) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                501: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{pubkey}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public profile explorer summary for one user */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Include an optional report_status with an exact NIP-56 target count and RFC 3339 checked_at time. A missing status means the reports endpoint must be consulted. */
+                    include_report_count?: boolean;
+                    /** @description Include compact status, badges, identity, and engagement fields for the profile page. Missing sections can be read from their individual endpoints. */
+                    include_display?: boolean;
+                    /** @description Set to false to skip the global ranking and omit related_discovery.rising_profiles. Related profiles are still returned. */
+                    include_rising_profiles?: boolean;
+                    /** @description Set to false to skip loading and returning recent_notes and recent_note_previews. */
+                    include_recent_notes?: boolean;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /**
+                 * @description stats.availability and hero.counters.availability describe the local
+                 *     public statistics baseline. ready permits an actual zero. pending
+                 *     means an absolute repair is queued. unknown means there is no
+                 *     baseline. Compatibility numeric fields can contain zero or a previous
+                 *     value while pending or unknown.
+                 *
+                 *     Product-shaped profile explorer payload with a single identity-first `hero` section plus ordered exploration modules:
+                 *     `recent_notes`, `related_discovery`, and `identity_details`.
+                 *
+                 *     The response keeps legacy compatibility fields (`pubkey`, `metadata_event_id`, `metadata_created_at`, `profile`, `stats`) while adding:
+                 *     - `hero` (avatar, display identity, compact counter row, metadata strip, discovery actions)
+                 *     - `recent_notes` (authored notes surface)
+                 *     - `related_discovery` (`related_profiles` + `rising_profiles`)
+                 *     - `identity_details` (truncated/copy-friendly metadata primitives)
+                 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trust/scores/{pubkey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Published trust score for a single pubkey */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Trust score row */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trust/scores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Top published trust scores */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ranked trust score rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/v1/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Primal-compatible event by id */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Compatibility event payload */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                500: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/v1/events/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Primal-compatible batch events */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        ids?: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Found and missing compatibility events */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                500: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/v1/profiles/{pubkey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Primal-compatible profile by pubkey */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Compatibility profile payload */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                500: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/v1/user_infos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Primal-compatible batch profile lookup */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        pubkeys: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Found and missing profiles */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/v1/threads/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Primal-compatible thread view */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    max_depth?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    eventId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thread view */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/v1/authors/{pubkey}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Primal-compatible author events */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Author events */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/v1/authors/{pubkey}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Primal-compatible author replies */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Author replies */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/v1/events/{id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Primal-compatible event action counters */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Action counters */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/v1/contact-lists/{pubkey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Primal-compatible contact list projection */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Contact list projection */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/v1/relay-lists/{pubkey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Primal-compatible relay list projection */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pubkey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Relay list projection */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/v1/dms/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Primal-compatible DM message history */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        pubkey: string;
+                        peer_pubkey?: string;
+                        sender?: string;
+                        since?: number;
+                        until?: number;
+                        /** @default 20 */
+                        limit?: number;
+                        /** @default 0 */
+                        offset?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Mixed event envelope mirroring legacy get_directmsgs output */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                500: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/v1/dms/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Primal-compatible DM contact summary */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        pubkey: string;
+                        /** @enum {string} */
+                        relation?: "any" | "follows" | "other";
+                        since?: number;
+                        until?: number;
+                        /** @default 20 */
+                        limit?: number;
+                        /** @default 0 */
+                        offset?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Mixed event envelope mirroring legacy get_directmsg_contacts output */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                500: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/v1/dms/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Primal-compatible DM unread count */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        pubkey: string;
+                        sender?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Direct-message count kind envelope */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                500: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/v1/dms/count2": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Primal-compatible DM unread count v2 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        pubkey: string;
+                        sender?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Direct-message count v2 kind envelope */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                500: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/v1/dms/reset-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Primal-compatible DM counter reset for a peer */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        peer_pubkey?: string;
+                        sender?: string;
+                        event_from_user: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Empty event list on successful reset */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                500: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/v1/dms/reset-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Primal-compatible DM counter reset for all peers */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        event_from_user: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Empty event list on successful reset-all */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                500: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/ws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Primal-compatible WebSocket REQ/CLOSE gateway */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description WebSocket protocol switch */
+                101: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/primal/ws/v1": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Primal iOS cache WebSocket (zlib EVENTS, mega feeds, enrichment) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description WebSocket protocol switch */
+                101: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/relays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Relay ingest state by relay URL */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Relay checkpoint and config status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            relays?: {
+                                relay_url?: string;
+                                configured?: boolean;
+                                disabled?: boolean;
+                                /** Format: date-time */
+                                latest_checkpoint_at?: string | null;
+                                checkpoints?: {
+                                    mode?: string;
+                                    filter_group?: string;
+                                    state?: string;
+                                    status?: string;
+                                    since?: number | null;
+                                    until?: number | null;
+                                    cursor?: string | null;
+                                    /** Format: date-time */
+                                    last_connected_at?: string | null;
+                                    /** Format: date-time */
+                                    last_disconnected_at?: string | null;
+                                    /** Format: date-time */
+                                    last_progress_at?: string | null;
+                                    last_error?: string | null;
+                                    /** Format: date-time */
+                                    last_error_at?: string | null;
+                                    /** Format: date-time */
+                                    eose_seen_at?: string | null;
+                                    /**
+                                     * Format: int64
+                                     * @description Requested lower bound for the latest acknowledged live subscription
+                                     */
+                                    eose_since?: number | null;
+                                    /** Format: date-time */
+                                    updated_at?: string;
+                                }[];
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/relays/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trust-informed relay suggestion state */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Relay recommendation rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Queue status and recent jobs */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Queue counts and sample jobs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/invalid-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invalid event quarantine stats and latest rows */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Invalid event stats + records */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/status/projections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Projection freshness and stale-subsystem summary */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Projection freshness overview for operators */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/status/discovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discovery ranking freshness and readiness summary */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Discovery freshness and stale subsystem flags */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/status/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search freshness and readiness summary */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Search freshness and stale subsystem flags */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/rebuilds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Projection rebuild run history */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Rebuild runs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Enqueue projection rebuild run */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        derivation_name: string;
+                        target_version?: number;
+                        scope: {
+                            /** @enum {string} */
+                            type: "full" | "event" | "pubkey" | "time_range";
+                            event_id?: string;
+                            pubkey?: string;
+                            start_created_at?: number;
+                            end_created_at?: number;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Rebuild run accepted and enqueued */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Storage footprint and core table cardinality */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Storage stats */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/storage/indexes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Index usage audit evidence (pg_stat_user_indexes) and per-table dead-tuple pressure */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Per-index scan counts and sizes plus per-table vacuum stats */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Runtime and DB health snapshot */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Runtime + pool + ping status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/derivation-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Active vs target projection versions */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Derivation version status list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/trust/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trust run history and current phase metadata */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Trust runs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Enqueue a new trust run */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Trust run accepted and enqueued */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/trust/runs/{runID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trust run detail by run id */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    runID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Trust run detail */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/trust/scores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Top published trust scores for operator inspection */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ranked trust score rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/trust/interaction-rank-comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare follow-only vs follow+interaction trust rankings
+         * @description Operator-facing report for evaluating TRUST_ENABLE_INTERACTION_GRAPH before enabling it for score publication on an isolated small graph. The route admits one comparison per database at a time and uses a three-second deadline.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    top_n?: number;
+                    /** @description When true, rebuild trust_interaction_edge_weights within the admitted comparison transaction. */
+                    refresh?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Rank correlation and top-N overlap report */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["Error"];
+                /** @description The comparison is already running, exceeds its time budget, or the graph or refresh inputs exceed the 10,000-row budget. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-  schemas: {
-    ErrorEnvelope: {
-      error: {
-        code: string;
-        message: string;
-        request_id: string;
-      };
-    };
-    RelayRankingsResponse: {
-      /** @enum {string} */
-      algorithm: "relay-intel-v1";
-      /** @enum {string} */
-      score_version: "relay-score-v1";
-      /** @enum {string} */
-      optimizer_version: "relay-opt-v3";
-      /** @enum {string} */
-      tie_break: "lower_event_id";
-      tie_break_note: string;
-      /** Format: date-time */
-      generated_at: string;
-      /** Format: date-time */
-      stats_computed_at?: string;
-      fallbacks?: string[];
-      role: string;
-      positive_adoption: boolean;
-      coverage_definition: string;
-      relays: components["schemas"]["RelayRankedEndpoint"][];
-      ranking: string;
-      candidate_pool: number;
-      note: string;
-    };
-    RelayConfigResponse: {
-      blocklist: components["schemas"]["RelayBlocklistSource"];
-      /** @enum {string} */
-      algorithm: "relay-intel-v1";
-      /** @enum {string} */
-      score_version: "relay-score-v1";
-      /** @enum {string} */
-      optimizer_version: "relay-opt-v3";
-      /** @enum {string} */
-      tie_break: "lower_event_id";
-      tie_break_note: string;
-      /** Format: date-time */
-      generated_at: string;
-      /** Format: date-time */
-      stats_computed_at?: string;
-      fallbacks?: string[];
-      account: components["schemas"]["RelayAccountConfig"];
-      sources?: components["schemas"]["RelayOptimizeSource"][] | null;
-      note: string;
-    };
-    RelayDiagnosticsResponse: {
-      blocklist: components["schemas"]["RelayBlocklistSource"];
-      /** @enum {string} */
-      algorithm: "relay-intel-v1";
-      /** @enum {string} */
-      score_version: "relay-score-v1";
-      /** @enum {string} */
-      optimizer_version: "relay-opt-v3";
-      /** @enum {string} */
-      tie_break: "lower_event_id";
-      tie_break_note: string;
-      /** Format: date-time */
-      generated_at: string;
-      /** Format: date-time */
-      stats_computed_at?: string;
-      fallbacks?: string[];
-      pubkey: string;
-      sources?: components["schemas"]["RelayOptimizeSource"][] | null;
-      findings: components["schemas"]["RelayDiagnosticFinding"][];
-      public_configuration: components["schemas"]["RelayPublicConfiguration"];
-    };
-    RelayCapabilitiesResponse: {
-      /** @enum {string} */
-      algorithm: "relay-intel-v1";
-      /** @enum {string} */
-      score_version: "relay-score-v1";
-      /** @enum {string} */
-      optimizer_version: "relay-opt-v3";
-      /** @enum {string} */
-      tie_break: "lower_event_id";
-      tie_break_note: string;
-      /** Format: date-time */
-      generated_at: string;
-      /** Format: date-time */
-      stats_computed_at?: string;
-      fallbacks?: string[];
-      relay_url: string;
-      url_key: string;
-      endpoint_type: string;
-      admission_state?: string;
-      capabilities: {
-        [key: string]: components["schemas"]["RelayCapabilityEvidence"];
-      };
-      privacy: components["schemas"]["RelayPrivacy"];
-      propagation: components["schemas"]["RelayPublicPropagation"];
-      note: string;
-    };
-    RelayRoleInfo: {
-      role: string;
-      kinds: number[];
-      endpoint_type: string;
-      default_min: number;
-      default_max: number;
-      positive_adoption: boolean;
-      client_side?: boolean;
-      optimized_by_default: boolean;
-      notes: string;
-    };
-    RelayAccountConfig: {
-      pubkey: string;
-      roles: components["schemas"]["RelayRoleConfig"][];
-      relay_sets: components["schemas"]["RelaySetConfig"][] | null;
-      modern_public: string;
-      legacy_public: string;
-      modern_event_id?: string;
-      /** Format: int64 */
-      modern_created_at?: number;
-      legacy_event_id?: string;
-      /** Format: int64 */
-      legacy_created_at?: number;
-      public_configuration: components["schemas"]["RelayPublicConfiguration"];
-      keypackage_discovery?: string;
-    };
-    RelayRoleConfig: {
-      role: string;
-      /** @enum {string} */
-      availability: "missing" | "empty" | "present" | "client_side";
-      source?: string;
-      event_id?: string;
-      /** Format: int64 */
-      created_at?: number;
-      d_tag?: string;
-      title?: string;
-      relays: components["schemas"]["RelayDeclaredEndpoint"][];
-      invalid_endpoint_count?: number;
-      truncated?: boolean;
-    };
-    RelayDeclaredEndpoint: {
-      url: string;
-      url_key: string;
-      endpoint_type: string;
-      marker?: string;
-      public_safe: boolean;
-      source_kind: number;
-      source_event_id: string;
-      /** Format: int64 */
-      created_at: number;
-      declaration_source: string;
-      d_tag?: string;
-    };
-    RelaySetConfig: {
-      d_tag: string;
-      title?: string;
-      availability: string;
-      event_id?: string;
-      /** Format: int64 */
-      created_at?: number;
-      relays: components["schemas"]["RelayDeclaredEndpoint"][];
-    };
-    RelayDiagnosticFinding: {
-      code: string;
-      /** @enum {string} */
-      severity: "critical" | "warning" | "suggestion" | "info";
-      role?: string;
-      relay_url?: string;
-      text: string;
-      /** Format: date-time */
-      observed_at?: string | null;
-    };
-    RelayRankedEndpoint: {
-      url: string;
-      url_key: string;
-      role: string;
-      endpoint_type: string;
-      score: number | null;
-      components: components["schemas"]["RelayScoreComponents"];
-      weights: components["schemas"]["RelayScoreWeights"];
-      confidence: number;
-      confidence_label: string;
-      eligible: boolean;
-      ineligible_reason?: string;
-      violations?: components["schemas"]["RelayConstraintViolation"][] | null;
-      reasons: components["schemas"]["RelayOptimizeReason"][] | null;
-      operator_key?: string;
-      domain?: string;
-      /** Format: int64 */
-      distinct_users: number;
-      /** Format: int64 */
-      endpoint_users?: number;
-      trust_weighted: number;
-      /** Format: int64 */
-      active_users: number;
-      /** Format: int64 */
-      modern_users: number;
-      /** Format: int64 */
-      legacy_users: number;
-      /** Format: int64 */
-      net_user_delta_7d: number;
-      cohort_coverage: number;
-      admission_state?: string;
-      capabilities?: {
-        [key: string]: components["schemas"]["RelayCapabilityEvidence"];
-      };
-      current: boolean;
-      pinned: boolean;
-      preferred?: boolean;
-      paid_access?: boolean;
-      custom?: boolean;
-    };
-    RelayScoreComponents: {
-      personalized: number;
-      reliability: number;
-      latency: number;
-      reach: number;
-      privacy: number;
-      functionality: number;
-    };
-    RelayScoreWeights: {
-      personalized: number;
-      reliability: number;
-      latency: number;
-      reach: number;
-      privacy: number;
-      functionality: number;
-    };
-    RelayConstraintViolation: {
-      code: string;
-      role?: string;
-      severity: string;
-      hard: boolean;
-      manual_retention: boolean;
-      blocks_signing: boolean;
-      text: string;
-    };
-    RelayCapabilityEvidence: {
-      name: string;
-      /** @enum {string} */
-      status:
-        "advertised" | "verified" | "observed" | "unsupported" | "unknown" | "stale" | "restricted";
-      confidence: number;
-      source: string;
-      /** Format: date-time */
-      observed_at?: string | null;
-      sample_count?: number;
-      recent_failures?: number;
-      recent_successes?: number;
-      recent_inconclusive?: number;
-      detail?: string;
-      evidence_version?: number;
-      freshness?: string;
-      retrieved?: boolean | null;
-      unauthenticated?: boolean | null;
-      authenticated?: boolean | null;
-    };
-    RelayPrivacy: {
-      assessment: string;
-      recipient_retrieval_verified: boolean | null;
-      gift_wrap_accepted: boolean | null;
-      exposure_confirmed: boolean;
-      exposure_unresolved: boolean;
-      /** Format: date-time */
-      private_observed_at?: string | null;
-      /** Format: date-time */
-      exposure_observed_at?: string | null;
-      recipient_auth_verified: boolean | null;
-      publication_auth_verified: boolean | null;
-      stale: boolean;
-      confidence?: number;
-      freshness?: string;
-      evidence_version?: number;
-      recipient_exact_verified: boolean | null;
-      recipient_tag_verified: boolean | null;
-      unauthenticated_exposure: boolean | null;
-      authenticated_observer_exposure: boolean | null;
-      comprehensive: boolean;
-      access_paths?: components["schemas"]["RelayPrivacyAccessPath"][] | null;
-    };
-    RelayPrivacyAccessPath: {
-      name: string;
-      status: string;
-      retrieved?: boolean | null;
-      unauthenticated?: boolean | null;
-      authenticated?: boolean | null;
-      /** Format: date-time */
-      observed_at?: string | null;
-      confidence?: number;
-      freshness?: string;
-    };
-    RelayPublicPropagation: {
-      /** Format: int64 */
-      EventsSeen7d: number;
-      /** Format: int64 */
-      FirstSeen7d: number;
-      Known: boolean;
-    };
-    RelayVerifyResponse: {
-      signature_valid: boolean;
-      signature_error?: string;
-      event_id?: string;
-      pubkey?: string;
-      kind?: number;
-      /** Format: int64 */
-      created_at?: number;
-      relays: components["schemas"]["RelayVerifyCheck"][];
-      retrieved_count: number;
-      exact_retrieved_count: number;
-      latest_agreement_count: number;
-      latest_agreement: boolean;
-      partial: boolean;
-      sample_verified: boolean;
-      sample_agreement: boolean;
-      global_success: boolean;
-      /** @enum {string} */
-      reason?:
-        | "ok"
-        | "insufficient_relay_sample"
-        | "conflict"
-        | "timeout"
-        | "partial_propagation"
-        | "signature_invalid"
-        | "unsupported_kind"
-        | "incomplete";
-      note: string;
-    };
-    RelayVerifyCheck: {
-      relay_url: string;
-      /** @enum {string} */
-      outcome:
-        | "retrieved"
-        | "not_found"
-        | "conflict"
-        | "timeout"
-        | "unavailable"
-        | "rejected"
-        | "not_queried"
-        | "incomplete"
-        | "retrieved_latest_unknown";
-      retrieved_id?: string;
-      latest_id?: string;
-      /** Format: int64 */
-      latest_created_at?: number;
-      retrieved: boolean;
-      latest_verified: boolean;
-      latest_agrees: boolean;
-      error?: string;
-    };
-    /** @description Known applicable deletion evidence. An absent field makes no claim about network-wide deletion history. */
-    RelayDeletionEvidence: {
-      /** Format: int64 */
-      coordinate_deleted_at?: number;
-      target_event_id?: string;
-      /** Format: int64 */
-      target_created_at?: number;
-      /** Format: int64 */
-      target_deleted_at?: number;
-    };
-    RelayEventCoordinate: {
-      kind: number;
-      pubkey: string;
-      d_tag?: string;
-    };
-    RelayPublicSource: {
-      /** @enum {string} */
-      state:
-        | "missing"
-        | "present"
-        | "empty"
-        | "deleted"
-        | "unreadable"
-        | "incomplete"
-        | "no_declaration";
-      event_id?: string;
-      /** Format: int64 */
-      created_at?: number;
-      deletion?: components["schemas"]["RelayDeletionEvidence"];
-    };
-    RelayBlocklistSource: {
-      /** @enum {string} */
-      state: "missing" | "present" | "empty" | "deleted" | "unreadable" | "incomplete";
-      event_id?: string;
-      /** Format: int64 */
-      created_at?: number;
-      deletion?: components["schemas"]["RelayDeletionEvidence"];
-      /** @description True when the applicable blocklist needs source reconciliation before signing. Independent client-side source checks always apply. */
-      requires_refresh: boolean;
-      /** @enum {string} */
-      reason_code?: "blocklist_source_stale" | "blocklist_source_incomplete";
-    };
-    RelayPublicConfiguration: {
-      modern: components["schemas"]["RelayPublicSource"];
-      legacy: components["schemas"]["RelayPublicSource"];
-      /** @enum {string} */
-      effective_source: "none" | "legacy" | "modern" | "unknown";
-      /** @enum {string} */
-      next_operation: "creation" | "recreation" | "replacement" | "refresh";
-      /**
-       * @description Recommended when legacy memberships are available without a live modern list. next_operation distinguishes creation from recreation.
-       * @enum {string}
-       */
-      migration: "recommended" | "not_needed" | "source_uncertain";
-    };
-    RelayEventGroup: {
-      coordinate: components["schemas"]["RelayEventCoordinate"];
-      roles: string[];
-      requested_roles: string[];
-      /** @enum {string} */
-      operation: "none" | "replacement" | "creation" | "recreation" | "unchanged";
-      /** @enum {string} */
-      status:
-        | "ready_for_source_check"
-        | "owner_review_required"
-        | "source_refresh_required"
-        | "constraints_unsatisfied"
-        | "unsafe"
-        | "unchanged";
-      /** @description The patched event or unchanged source passed structural checks. Constraints and source findings have separate gates. */
-      structurally_valid: boolean;
-      constraints_satisfied: boolean;
-      /** @description Submit the exact selected roles again if applying a strict subset of the event groups. */
-      requires_scoped_revalidation: boolean;
-      /**
-       * Format: int64
-       * @description Inclusive lower bound for the new event timestamp. Also account for newer evidence found by the client.
-       */
-      minimum_created_at?: number;
-      deletion?: components["schemas"]["RelayDeletionEvidence"];
-      required_actions: (
-        | "check_latest_source"
-        | "check_deletions"
-        | "signer_approval"
-        | "confirm_creation"
-        | "confirm_recreation"
-        | "refresh_configuration_sources"
-        | "review_shared_configuration"
-      )[];
-      blocking_reasons?: components["schemas"]["RelayOptimizeReason"][] | null;
-      event?: components["schemas"]["RelayOptimizeEvent"];
-    };
-    RelayRolesResponse: {
-      /** @enum {string} */
-      algorithm: "relay-intel-v1";
-      /** @enum {string} */
-      tie_break: "lower_event_id";
-      roles: components["schemas"]["RelayRoleInfo"][];
-    };
-    RelaySignedNostrEvent: {
-      id: string;
-      pubkey: string;
-      /** Format: int64 */
-      created_at: number;
-      kind: number;
-      tags: string[][];
-      content: string;
-      sig: string;
-    };
-    RelayOptimizeResponse: {
-      blocklist: components["schemas"]["RelayBlocklistSource"];
-      /** @enum {string} */
-      algorithm: "relay-intel-v1";
-      /** @enum {string} */
-      score_version: "relay-score-v1";
-      /** @enum {string} */
-      optimizer_version: "relay-opt-v3";
-      /** @enum {string} */
-      tie_break: "lower_event_id";
-      tie_break_note: string;
-      /** Format: date-time */
-      generated_at: string;
-      /** Format: date-time */
-      stats_computed_at?: string | null;
-      fallbacks?: string[] | null;
-      pubkey: string;
-      public_configuration: components["schemas"]["RelayPublicConfiguration"];
-      /** @enum {string} */
-      preset: "balanced" | "creator" | "privacy" | "minimal" | "decentralization" | "custom";
-      preset_version: string;
-      cohort: components["schemas"]["RelayOptimizeCohort"];
-      sources?: components["schemas"]["RelayOptimizeSource"][] | null;
-      roles: components["schemas"]["RelayOptimizeRole"][];
-      proposal: components["schemas"]["RelayOptimizeProposal"];
-      constraints_satisfied: boolean;
-      unsatisfied_constraints?: components["schemas"]["RelayOptimizeReason"][] | null;
-      shared_configuration?: components["schemas"]["RelayOptimizeSharedRole"][] | null;
-    };
-    RelayOptimizeCohort: {
-      size: number;
-      truncated: boolean;
-      trust_data: boolean;
-      /** @enum {string} */
-      used: "personalized" | "global_fallback";
-    };
-    RelayOptimizeSource: {
-      kind: number;
-      d_tag?: string;
-      projection_event_id?: string;
-      canonical_event_id?: string;
-      /** Format: int64 */
-      canonical_created_at?: number;
-      deletion?: components["schemas"]["RelayDeletionEvidence"];
-      reason_code?: string;
-      /** @enum {string} */
-      status:
-        | "current"
-        | "stale"
-        | "missing"
-        | "deleted"
-        | "too_large"
-        | "unreadable"
-        | "stale_client"
-        | "inconsistent";
-      requires_refresh: boolean;
-      note?: string;
-    };
-    RelayOptimizeRole: {
-      /** @enum {string} */
-      role:
-        | "public_inbox"
-        | "public_outbox"
-        | "dm_inbox"
-        | "search"
-        | "blocked"
-        | "favorite"
-        | "relay_set"
-        | "keypackage"
-        | "blossom"
-        | "wiki"
-        | "private_storage";
-      /** @enum {string} */
-      availability: "missing" | "empty" | "present" | "client_side";
-      fallback?: string;
-      selection: components["schemas"]["RelayOptimizeSelection"];
-      recommendations: components["schemas"]["RelayOptimizeRecommendation"][] | null;
-      ranking?: components["schemas"]["RelayRankedEndpoint"][] | null;
-      candidate_limit?: number;
-      candidates_truncated?: boolean;
-    };
-    RelayOptimizeSelection: {
-      selected: components["schemas"]["RelayOptimizeSelectedRelay"][] | null;
-      current_coverage: number;
-      proposed_coverage: number;
-      improvement: number;
-      unknown_weight: number;
-      known_weight: number;
-      distinct_endpoints: number;
-      operator_count: number;
-      max_operator_share: number;
-      concentration_basis: string;
-      redundancy: number;
-      constraints_satisfied: boolean;
-      independently_satisfied: boolean;
-      qualifications?: components["schemas"]["RelayOptimizeReason"][] | null;
-      unsatisfied_constraints?: components["schemas"]["RelayOptimizeReason"][] | null;
-      coverage_definition: string;
-    };
-    RelayOptimizeSelectedRelay: {
-      url: string;
-      marginal_coverage: number;
-      unique_coverage: number;
-      operator_key?: string;
-      pinned?: boolean;
-      current?: boolean;
-    };
-    RelayOptimizeReason: {
-      code: string;
-      text: string;
-    };
-    RelayOptimizeRecommendation: {
-      /** @enum {string} */
-      action: "add" | "remove" | "replace" | "retain" | "investigate";
-      role: string;
-      current?: string;
-      suggested?: string;
-      reason_codes: string[] | null;
-      text: string;
-      estimated_benefit?: number;
-      confidence: number;
-      /** @enum {string} */
-      confidence_label: "high" | "medium" | "low" | "insufficient";
-      attention_required: boolean;
-      limitations?: string[] | null;
-    };
-    RelayOptimizeProposal: {
-      public_relays?: components["schemas"]["RelayOptimizeEvent"];
-      lists?: components["schemas"]["RelayOptimizeEvent"][] | null;
-      note: string;
-      proposal_safe: boolean;
-      source_complete: boolean;
-      source_origin?: string;
-      source_event_id?: string;
-      source_created_at?: number;
-      requires_refresh: boolean;
-      requires_review: boolean;
-      /** @description Legacy conservative aggregate flag for ordinary replacements only. Source checks are still required. */
-      ready_to_sign: boolean;
-      /** @enum {string} */
-      application_contract: "relay-config-v1";
-      /** @description At least one group can advance and every group in this exact request passes the backend gates. Client checks and consent are still required. */
-      scope_validated: boolean;
-      event_groups: components["schemas"]["RelayEventGroup"][];
-      warnings?: components["schemas"]["RelayOptimizeReason"][] | null;
-      blocking_reasons?: components["schemas"]["RelayOptimizeReason"][] | null;
-    };
-    RelayOptimizeEvent: {
-      kind: number;
-      pubkey: string;
-      content: string;
-      tags: string[][] | null;
-      based_on_event_id?: string;
-      based_on_created_at?: number;
-      proposal_safe: boolean;
-      source_origin?: string;
-      /** @enum {string} */
-      change?: "replacement" | "creation" | "recreation";
-      note: string;
-    };
-    RelayOptimizeSharedRole: {
-      roles: string[];
-      kind: number;
-      note: string;
-    };
-    DiscoveryEvidence: {
-      metric: string;
-      value: number;
-      unit?: string;
-    };
-    DiscoveryReason: {
-      code: string;
-      evidence?: components["schemas"]["DiscoveryEvidence"][];
-    };
-    DiscoveryItemRanking: {
-      rank: number;
-      score: number;
-      previous_rank?: number;
-      rank_delta?: number;
-      reasons?: components["schemas"]["DiscoveryReason"][];
-      source_breadth?: number;
-      /** @enum {string} */
-      confidence?: "low" | "medium" | "high";
-    };
-    DiscoveryListMeta: {
-      /** @enum {string} */
-      window: "24h" | "7d" | "30d" | "all";
-      /** Format: date-time */
-      computed_at?: string;
-      ranking_version: string;
-      /** @enum {string} */
-      confidence: "low" | "medium" | "high";
-    };
-    DiscoveryRankedItem: {
-      ranking?: components["schemas"]["DiscoveryItemRanking"];
-    } & {
-      [key: string]: unknown;
-    };
-    DiscoveryListResponse: {
-      surface?: string;
-      /** @enum {string} */
-      window?: "24h" | "7d" | "30d" | "all";
-      /** Format: date-time */
-      computed_at?: string;
-      ranking_version?: string;
-      meta?: components["schemas"]["DiscoveryListMeta"];
-      notes?: components["schemas"]["DiscoveryRankedItem"][];
-      articles?: components["schemas"]["DiscoveryRankedItem"][];
-      profiles?: components["schemas"]["DiscoveryRankedItem"][];
-      hashtags?: components["schemas"]["DiscoveryRankedItem"][];
-      domains?: components["schemas"]["DiscoveryRankedItem"][];
-      conversations?: components["schemas"]["DiscoveryRankedItem"][];
-      personalization?: components["schemas"]["Personalization"];
-    } & {
-      [key: string]: unknown;
-    };
-    Personalization: {
-      /** @description Canonical hex pubkey */
-      viewer: string;
-      /** @enum {string} */
-      source: "personalized" | "global_fallback";
-      follow_count: number;
-      follows_truncated: boolean;
-      cohort_weight: number;
-    };
-    DiscoveryHomeResponse: {
-      /** @constant */
-      surface?: "home";
-      /** @enum {string} */
-      window?: "24h" | "7d" | "30d";
-      /** Format: date-time */
-      computed_at?: string;
-      ranking_version?: string;
-      meta?: components["schemas"]["DiscoveryListMeta"];
-      sections?: {
-        trending_notes?: components["schemas"]["DiscoveryRankedItem"][];
-        trending_hashtags?: components["schemas"]["DiscoveryRankedItem"][];
-        trending_domains?: components["schemas"]["DiscoveryRankedItem"][];
-        profiles?: {
-          trending?: components["schemas"]["DiscoveryRankedItem"][];
-          rising?: components["schemas"]["DiscoveryRankedItem"][];
-        } & {
-          [key: string]: unknown;
+    schemas: {
+        AnalyticsMeasurement: {
+            /** @enum {string} */
+            source: "nostrmash";
+            dictionary_version: string;
+            projection_version: string;
         };
-      } & {
-        [key: string]: unknown;
-      };
-      personalization?: components["schemas"]["Personalization"];
-    } & {
-      [key: string]: unknown;
+        NoteCountMetrics: {
+            /** Format: int64 */
+            reply_count: number;
+            /** Format: int64 */
+            reaction_count: number;
+            /** Format: int64 */
+            repost_count: number;
+            /** Format: int64 */
+            zap_count: number;
+            /** Format: int64 */
+            zap_msats: number;
+            /** Format: int64 */
+            quote_count: number;
+        };
+        NoteCountsBatchItem: {
+            event_id: string;
+            /** @enum {string} */
+            status: "available";
+            /** Format: date-time */
+            first_indexed_at: string;
+            counts: components["schemas"]["NoteCountMetrics"];
+        } | {
+            event_id: string;
+            /** @enum {string} */
+            status: "missing";
+        };
+        NoteCountsBatchResponse: {
+            measurement: components["schemas"]["AnalyticsMeasurement"];
+            /**
+             * Format: date-time
+             * @description Start of the source read, distinct from each event first-index time.
+             */
+            measured_at: string;
+            items: components["schemas"]["NoteCountsBatchItem"][];
+        };
+        EventCountsResponse: {
+            event_id: string;
+            /** Format: int64 */
+            reply_count: number;
+            /** Format: int64 */
+            reaction_count: number;
+            /** Format: int64 */
+            repost_count: number;
+            /** Format: int64 */
+            zap_count: number;
+            /** Format: int64 */
+            zap_msats: number;
+            /**
+             * Format: int64
+             * @description Present only when greater than zero. Omission is distinct from the always-present zero counters.
+             */
+            quote_count?: number;
+            measurement: components["schemas"]["AnalyticsMeasurement"];
+            /** @enum {string} */
+            consistency: "eventual";
+            reaction_breakdown?: {
+                [key: string]: unknown;
+            }[];
+            trusted_engagement_share?: number;
+        };
+        EventSeenOnResponse: {
+            event_id: string;
+            seen_on: {
+                relay_url: string;
+                /** Format: date-time */
+                seen_at: string;
+            }[];
+        };
+        WeeklyEvidenceReply: {
+            id: string;
+            /** Format: int64 */
+            at: number;
+            actor: string;
+            parent: string;
+            root: string;
+            excerpt: string;
+            parent_excerpt: string;
+        };
+        WeeklyEvidenceZap: {
+            id: string;
+            /** Format: int64 */
+            at: number;
+            /** Format: int64 */
+            sats: number;
+            /** @enum {string} */
+            target: "profile" | "work" | "unknown";
+            target_id: string;
+            public_sender?: string;
+        };
+        WeeklyConversationEvidence: {
+            /** @enum {string} */
+            status: "covered" | "observed" | "pending" | "limited";
+            /** @description Null when status is pending or limited. Zero is a valid covered count. */
+            count: number | null;
+            items: components["schemas"]["WeeklyEvidenceReply"][];
+        };
+        WeeklySupportEvidence: {
+            /** @enum {string} */
+            status: "covered" | "observed" | "pending" | "limited";
+            /** @description Null when status is pending or limited. Zero is a valid covered count. */
+            count: number | null;
+            items: components["schemas"]["WeeklyEvidenceZap"][];
+        };
+        WeeklyAnalyticsResponse: {
+            measurement: components["schemas"]["AnalyticsMeasurement"];
+            /**
+             * Format: date-time
+             * @description NostrMash request time for the measurement, independent of ingestion.
+             */
+            measured_at: string;
+            coverage: {
+                /** Format: int64 */
+                retained_from: number;
+                conversations_reason: components["schemas"]["AnalyticsCoverageReason"];
+                support_reason: components["schemas"]["AnalyticsCoverageReason"];
+                /** @description Configured live relays verified across the requested period. */
+                scope_relays?: string[];
+            };
+            pubkey: string;
+            /** Format: int64 */
+            start: number;
+            /** Format: int64 */
+            end: number;
+            revision: string;
+            /** Format: int64 */
+            coverage_start: number;
+            conversations: components["schemas"]["WeeklyConversationEvidence"];
+            support_public_attribution: boolean;
+            support: components["schemas"]["WeeklySupportEvidence"];
+        };
+        /** @enum {string} */
+        AnalyticsCoverageReason: "indexed_scope_confirmed" | "coverage_unconfirmed" | "projection_pending" | "evidence_limit" | "outside_retention";
+        CreatorPostAgeSeries: {
+            id: string;
+            /** Format: int64 */
+            created_at: number;
+            /** @enum {string} */
+            format: "text" | "image" | "link" | "video";
+            /** Format: date-time */
+            captured_at: string | null;
+            /**
+             * Format: date-time
+             * @description Last change to a previously saved count
+             */
+            corrected_at?: string;
+            points: {
+                hour: number;
+                covered: boolean;
+                /** Format: int64 */
+                replies: number;
+                /** Format: int64 */
+                reactions: number;
+                /** Format: int64 */
+                reposts: number;
+                /** Format: int64 */
+                zaps: number;
+                /** Format: int64 */
+                sats: number;
+            }[];
+        };
+        OpenRankingAlgorithm: {
+            id: string;
+            name?: string;
+            description?: string;
+        };
+        AudienceCount: {
+            /** @enum {string} */
+            status: "ready" | "pending" | "stale" | "unknown" | "unavailable";
+            /** @description Present only with ready status. Zero is a valid assessed count. */
+            count?: number;
+            /** Format: date-time */
+            observed_at?: string;
+            /** Format: date-time */
+            computed_at?: string;
+            /** Format: date-time */
+            expires_at?: string;
+            policy?: string;
+            /** Format: int64 */
+            generation?: number;
+            reason?: string;
+        };
+        OpenRankingPubkey: string;
+        OpenRankingScore: {
+            pubkey: components["schemas"]["OpenRankingPubkey"];
+            /**
+             * Format: double
+             * @description Higher scores indicate higher order under the endpoint algorithm.
+             */
+            rank: number;
+        };
+        ErrorEnvelope: {
+            error: {
+                code: string;
+                message: string;
+                request_id: string;
+            };
+        };
+        RelayRankingsResponse: {
+            /** @enum {string} */
+            algorithm: "relay-intel-v1";
+            /** @enum {string} */
+            score_version: "relay-score-v1";
+            /** @enum {string} */
+            optimizer_version: "relay-opt-v3";
+            /** @enum {string} */
+            tie_break: "lower_event_id";
+            tie_break_note: string;
+            /** Format: date-time */
+            generated_at: string;
+            /** Format: date-time */
+            stats_computed_at?: string;
+            fallbacks?: string[];
+            role: string;
+            positive_adoption: boolean;
+            coverage_definition: string;
+            relays: components["schemas"]["RelayRankedEndpoint"][];
+            ranking: string;
+            candidate_pool: number;
+            note: string;
+        };
+        RelayConfigResponse: {
+            blocklist: components["schemas"]["RelayBlocklistSource"];
+            /** @enum {string} */
+            algorithm: "relay-intel-v1";
+            /** @enum {string} */
+            score_version: "relay-score-v1";
+            /** @enum {string} */
+            optimizer_version: "relay-opt-v3";
+            /** @enum {string} */
+            tie_break: "lower_event_id";
+            tie_break_note: string;
+            /** Format: date-time */
+            generated_at: string;
+            /** Format: date-time */
+            stats_computed_at?: string;
+            fallbacks?: string[];
+            account: components["schemas"]["RelayAccountConfig"];
+            sources?: components["schemas"]["RelayOptimizeSource"][] | null;
+            note: string;
+        };
+        RelayDiagnosticsResponse: {
+            blocklist: components["schemas"]["RelayBlocklistSource"];
+            /** @enum {string} */
+            algorithm: "relay-intel-v1";
+            /** @enum {string} */
+            score_version: "relay-score-v1";
+            /** @enum {string} */
+            optimizer_version: "relay-opt-v3";
+            /** @enum {string} */
+            tie_break: "lower_event_id";
+            tie_break_note: string;
+            /** Format: date-time */
+            generated_at: string;
+            /** Format: date-time */
+            stats_computed_at?: string;
+            fallbacks?: string[];
+            pubkey: string;
+            sources?: components["schemas"]["RelayOptimizeSource"][] | null;
+            findings: components["schemas"]["RelayDiagnosticFinding"][];
+            public_configuration: components["schemas"]["RelayPublicConfiguration"];
+        };
+        RelayCapabilitiesResponse: {
+            /** @enum {string} */
+            algorithm: "relay-intel-v1";
+            /** @enum {string} */
+            score_version: "relay-score-v1";
+            /** @enum {string} */
+            optimizer_version: "relay-opt-v3";
+            /** @enum {string} */
+            tie_break: "lower_event_id";
+            tie_break_note: string;
+            /** Format: date-time */
+            generated_at: string;
+            /** Format: date-time */
+            stats_computed_at?: string;
+            fallbacks?: string[];
+            relay_url: string;
+            url_key: string;
+            endpoint_type: string;
+            admission_state?: string;
+            capabilities: {
+                [key: string]: components["schemas"]["RelayCapabilityEvidence"];
+            };
+            privacy: components["schemas"]["RelayPrivacy"];
+            propagation: components["schemas"]["RelayPublicPropagation"];
+            note: string;
+        };
+        RelayRoleInfo: {
+            role: string;
+            kinds: number[];
+            endpoint_type: string;
+            default_min: number;
+            default_max: number;
+            positive_adoption: boolean;
+            client_side?: boolean;
+            optimized_by_default: boolean;
+            notes: string;
+        };
+        RelayAccountConfig: {
+            pubkey: string;
+            roles: components["schemas"]["RelayRoleConfig"][];
+            relay_sets: components["schemas"]["RelaySetConfig"][] | null;
+            modern_public: string;
+            legacy_public: string;
+            modern_event_id?: string;
+            /** Format: int64 */
+            modern_created_at?: number;
+            legacy_event_id?: string;
+            /** Format: int64 */
+            legacy_created_at?: number;
+            public_configuration: components["schemas"]["RelayPublicConfiguration"];
+            keypackage_discovery?: string;
+        };
+        RelayRoleConfig: {
+            role: string;
+            /** @enum {string} */
+            availability: "missing" | "empty" | "present" | "client_side";
+            source?: string;
+            event_id?: string;
+            /** Format: int64 */
+            created_at?: number;
+            d_tag?: string;
+            title?: string;
+            relays: components["schemas"]["RelayDeclaredEndpoint"][];
+            invalid_endpoint_count?: number;
+            truncated?: boolean;
+        };
+        RelayDeclaredEndpoint: {
+            url: string;
+            url_key: string;
+            endpoint_type: string;
+            marker?: string;
+            public_safe: boolean;
+            source_kind: number;
+            source_event_id: string;
+            /** Format: int64 */
+            created_at: number;
+            declaration_source: string;
+            d_tag?: string;
+        };
+        RelaySetConfig: {
+            d_tag: string;
+            title?: string;
+            availability: string;
+            event_id?: string;
+            /** Format: int64 */
+            created_at?: number;
+            relays: components["schemas"]["RelayDeclaredEndpoint"][];
+        };
+        RelayDiagnosticFinding: {
+            code: string;
+            /** @enum {string} */
+            severity: "critical" | "warning" | "suggestion" | "info";
+            role?: string;
+            relay_url?: string;
+            text: string;
+            /** Format: date-time */
+            observed_at?: string | null;
+        };
+        RelayRankedEndpoint: {
+            url: string;
+            url_key: string;
+            role: string;
+            endpoint_type: string;
+            score: number | null;
+            components: components["schemas"]["RelayScoreComponents"];
+            weights: components["schemas"]["RelayScoreWeights"];
+            confidence: number;
+            confidence_label: string;
+            eligible: boolean;
+            ineligible_reason?: string;
+            violations?: components["schemas"]["RelayConstraintViolation"][] | null;
+            reasons: components["schemas"]["RelayOptimizeReason"][] | null;
+            operator_key?: string;
+            domain?: string;
+            /** Format: int64 */
+            distinct_users: number;
+            /** Format: int64 */
+            endpoint_users?: number;
+            trust_weighted: number;
+            /** Format: int64 */
+            active_users: number;
+            /** Format: int64 */
+            modern_users: number;
+            /** Format: int64 */
+            legacy_users: number;
+            /** Format: int64 */
+            net_user_delta_7d: number;
+            cohort_coverage: number;
+            admission_state?: string;
+            capabilities?: {
+                [key: string]: components["schemas"]["RelayCapabilityEvidence"];
+            };
+            current: boolean;
+            pinned: boolean;
+            preferred?: boolean;
+            paid_access?: boolean;
+            custom?: boolean;
+        };
+        RelayScoreComponents: {
+            personalized: number;
+            reliability: number;
+            latency: number;
+            reach: number;
+            privacy: number;
+            functionality: number;
+        };
+        RelayScoreWeights: {
+            personalized: number;
+            reliability: number;
+            latency: number;
+            reach: number;
+            privacy: number;
+            functionality: number;
+        };
+        RelayConstraintViolation: {
+            code: string;
+            role?: string;
+            severity: string;
+            hard: boolean;
+            manual_retention: boolean;
+            blocks_signing: boolean;
+            text: string;
+        };
+        RelayCapabilityEvidence: {
+            name: string;
+            /** @enum {string} */
+            status: "advertised" | "verified" | "observed" | "failed" | "unsupported" | "unknown" | "stale" | "restricted";
+            confidence: number;
+            source: string;
+            /** Format: date-time */
+            observed_at?: string | null;
+            sample_count?: number;
+            recent_failures?: number;
+            recent_successes?: number;
+            recent_inconclusive?: number;
+            detail?: string;
+            evidence_version?: number;
+            freshness?: string;
+            retrieved?: boolean | null;
+            unauthenticated?: boolean | null;
+            authenticated?: boolean | null;
+        };
+        RelayPrivacy: {
+            assessment: string;
+            recipient_retrieval_verified: boolean | null;
+            gift_wrap_accepted: boolean | null;
+            exposure_confirmed: boolean;
+            exposure_unresolved: boolean;
+            /** Format: date-time */
+            private_observed_at?: string | null;
+            /** Format: date-time */
+            exposure_observed_at?: string | null;
+            recipient_auth_verified: boolean | null;
+            publication_auth_verified: boolean | null;
+            stale: boolean;
+            confidence?: number;
+            freshness?: string;
+            evidence_version?: number;
+            recipient_exact_verified: boolean | null;
+            recipient_tag_verified: boolean | null;
+            unauthenticated_exposure: boolean | null;
+            authenticated_observer_exposure: boolean | null;
+            comprehensive: boolean;
+            access_paths?: components["schemas"]["RelayPrivacyAccessPath"][] | null;
+        };
+        RelayPrivacyAccessPath: {
+            name: string;
+            status: string;
+            retrieved?: boolean | null;
+            unauthenticated?: boolean | null;
+            authenticated?: boolean | null;
+            /** Format: date-time */
+            observed_at?: string | null;
+            confidence?: number;
+            freshness?: string;
+        };
+        RelayPublicPropagation: {
+            /** Format: int64 */
+            EventsSeen7d: number;
+            /** Format: int64 */
+            FirstSeen7d: number;
+            Known: boolean;
+        };
+        RelayVerifyResponse: {
+            signature_valid: boolean;
+            signature_error?: string;
+            event_id?: string;
+            pubkey?: string;
+            kind?: number;
+            /** Format: int64 */
+            created_at?: number;
+            relays: components["schemas"]["RelayVerifyCheck"][];
+            retrieved_count: number;
+            exact_retrieved_count: number;
+            latest_agreement_count: number;
+            latest_agreement: boolean;
+            partial: boolean;
+            sample_verified: boolean;
+            sample_agreement: boolean;
+            global_success: boolean;
+            /** @enum {string} */
+            reason?: "ok" | "insufficient_relay_sample" | "conflict" | "timeout" | "partial_propagation" | "signature_invalid" | "unsupported_kind" | "incomplete";
+            note: string;
+        };
+        RelayVerifyCheck: {
+            relay_url: string;
+            /** @enum {string} */
+            outcome: "retrieved" | "not_found" | "conflict" | "timeout" | "unavailable" | "rejected" | "not_queried" | "incomplete" | "retrieved_latest_unknown";
+            retrieved_id?: string;
+            latest_id?: string;
+            /** Format: int64 */
+            latest_created_at?: number;
+            retrieved: boolean;
+            latest_verified: boolean;
+            latest_agrees: boolean;
+            error?: string;
+        };
+        /** @description Known applicable deletion evidence. An absent field makes no claim about network-wide deletion history. */
+        RelayDeletionEvidence: {
+            /** Format: int64 */
+            coordinate_deleted_at?: number;
+            target_event_id?: string;
+            /** Format: int64 */
+            target_created_at?: number;
+            /** Format: int64 */
+            target_deleted_at?: number;
+        };
+        RelayEventCoordinate: {
+            kind: number;
+            pubkey: string;
+            d_tag?: string;
+        };
+        RelayPublicSource: {
+            /** @enum {string} */
+            state: "missing" | "present" | "empty" | "deleted" | "unreadable" | "incomplete" | "no_declaration";
+            event_id?: string;
+            /** Format: int64 */
+            created_at?: number;
+            deletion?: components["schemas"]["RelayDeletionEvidence"];
+        };
+        RelayBlocklistSource: {
+            /** @enum {string} */
+            state: "missing" | "present" | "empty" | "deleted" | "unreadable" | "incomplete";
+            event_id?: string;
+            /** Format: int64 */
+            created_at?: number;
+            deletion?: components["schemas"]["RelayDeletionEvidence"];
+            /** @description True when the applicable blocklist needs source reconciliation before signing. Independent client-side source checks always apply. */
+            requires_refresh: boolean;
+            /** @enum {string} */
+            reason_code?: "blocklist_source_stale" | "blocklist_source_incomplete";
+        };
+        RelayPublicConfiguration: {
+            modern: components["schemas"]["RelayPublicSource"];
+            legacy: components["schemas"]["RelayPublicSource"];
+            /** @enum {string} */
+            effective_source: "none" | "legacy" | "modern" | "unknown";
+            /** @enum {string} */
+            next_operation: "creation" | "recreation" | "replacement" | "refresh";
+            /**
+             * @description Recommended when legacy memberships are available without a live modern list. next_operation distinguishes creation from recreation.
+             * @enum {string}
+             */
+            migration: "recommended" | "not_needed" | "source_uncertain";
+        };
+        RelayEventGroup: {
+            coordinate: components["schemas"]["RelayEventCoordinate"];
+            roles: string[];
+            requested_roles: string[];
+            /** @enum {string} */
+            operation: "none" | "replacement" | "creation" | "recreation" | "unchanged";
+            /** @enum {string} */
+            status: "ready_for_source_check" | "owner_review_required" | "source_refresh_required" | "constraints_unsatisfied" | "unsafe" | "unchanged";
+            /** @description The patched event or unchanged source passed structural checks. Constraints and source findings have separate gates. */
+            structurally_valid: boolean;
+            constraints_satisfied: boolean;
+            /** @description Submit the exact selected roles again if applying a strict subset of the event groups. */
+            requires_scoped_revalidation: boolean;
+            /**
+             * Format: int64
+             * @description Inclusive lower bound for the new event timestamp. Also account for newer evidence found by the client.
+             */
+            minimum_created_at?: number;
+            deletion?: components["schemas"]["RelayDeletionEvidence"];
+            required_actions: ("check_latest_source" | "check_deletions" | "signer_approval" | "confirm_creation" | "confirm_recreation" | "refresh_configuration_sources" | "review_shared_configuration")[];
+            blocking_reasons?: components["schemas"]["RelayOptimizeReason"][] | null;
+            event?: components["schemas"]["RelayOptimizeEvent"];
+        };
+        RelayRolesResponse: {
+            /** @enum {string} */
+            algorithm: "relay-intel-v1";
+            /** @enum {string} */
+            tie_break: "lower_event_id";
+            roles: components["schemas"]["RelayRoleInfo"][];
+        };
+        RelaySignedNostrEvent: {
+            id: string;
+            pubkey: string;
+            /** Format: int64 */
+            created_at: number;
+            kind: number;
+            tags: string[][];
+            content: string;
+            sig: string;
+        };
+        RelayOptimizeResponse: {
+            blocklist: components["schemas"]["RelayBlocklistSource"];
+            /** @enum {string} */
+            algorithm: "relay-intel-v1";
+            /** @enum {string} */
+            score_version: "relay-score-v1";
+            /** @enum {string} */
+            optimizer_version: "relay-opt-v3";
+            /** @enum {string} */
+            tie_break: "lower_event_id";
+            tie_break_note: string;
+            /** Format: date-time */
+            generated_at: string;
+            /** Format: date-time */
+            stats_computed_at?: string | null;
+            fallbacks?: string[] | null;
+            pubkey: string;
+            public_configuration: components["schemas"]["RelayPublicConfiguration"];
+            /** @enum {string} */
+            preset: "balanced" | "creator" | "privacy" | "minimal" | "decentralization" | "custom";
+            preset_version: string;
+            cohort: components["schemas"]["RelayOptimizeCohort"];
+            sources?: components["schemas"]["RelayOptimizeSource"][] | null;
+            roles: components["schemas"]["RelayOptimizeRole"][];
+            proposal: components["schemas"]["RelayOptimizeProposal"];
+            constraints_satisfied: boolean;
+            unsatisfied_constraints?: components["schemas"]["RelayOptimizeReason"][] | null;
+            shared_configuration?: components["schemas"]["RelayOptimizeSharedRole"][] | null;
+        };
+        RelayOptimizeCohort: {
+            size: number;
+            truncated: boolean;
+            trust_data: boolean;
+            /** @enum {string} */
+            used: "personalized" | "global_fallback";
+        };
+        RelayOptimizeSource: {
+            kind: number;
+            d_tag?: string;
+            projection_event_id?: string;
+            canonical_event_id?: string;
+            /** Format: int64 */
+            canonical_created_at?: number;
+            deletion?: components["schemas"]["RelayDeletionEvidence"];
+            reason_code?: string;
+            /** @enum {string} */
+            status: "current" | "stale" | "missing" | "deleted" | "too_large" | "unreadable" | "stale_client" | "inconsistent";
+            requires_refresh: boolean;
+            note?: string;
+        };
+        RelayOptimizeRole: {
+            /** @enum {string} */
+            role: "public_inbox" | "public_outbox" | "dm_inbox" | "search" | "blocked" | "favorite" | "relay_set" | "keypackage" | "blossom" | "wiki" | "private_storage";
+            /** @enum {string} */
+            availability: "missing" | "empty" | "present" | "client_side";
+            fallback?: string;
+            selection: components["schemas"]["RelayOptimizeSelection"];
+            recommendations: components["schemas"]["RelayOptimizeRecommendation"][] | null;
+            ranking?: components["schemas"]["RelayRankedEndpoint"][] | null;
+            candidate_limit?: number;
+            candidates_truncated?: boolean;
+        };
+        RelayOptimizeSelection: {
+            selected: components["schemas"]["RelayOptimizeSelectedRelay"][] | null;
+            current_coverage: number;
+            proposed_coverage: number;
+            improvement: number;
+            unknown_weight: number;
+            known_weight: number;
+            distinct_endpoints: number;
+            operator_count: number;
+            max_operator_share: number;
+            concentration_basis: string;
+            redundancy: number;
+            constraints_satisfied: boolean;
+            independently_satisfied: boolean;
+            qualifications?: components["schemas"]["RelayOptimizeReason"][] | null;
+            unsatisfied_constraints?: components["schemas"]["RelayOptimizeReason"][] | null;
+            coverage_definition: string;
+        };
+        RelayOptimizeSelectedRelay: {
+            url: string;
+            marginal_coverage: number;
+            unique_coverage: number;
+            operator_key?: string;
+            pinned?: boolean;
+            current?: boolean;
+        };
+        RelayOptimizeReason: {
+            code: string;
+            text: string;
+        };
+        RelayOptimizeRecommendation: {
+            /** @enum {string} */
+            action: "add" | "remove" | "replace" | "retain" | "investigate";
+            role: string;
+            current?: string;
+            suggested?: string;
+            reason_codes: string[] | null;
+            text: string;
+            estimated_benefit?: number;
+            confidence: number;
+            /** @enum {string} */
+            confidence_label: "high" | "medium" | "low" | "insufficient";
+            attention_required: boolean;
+            limitations?: string[] | null;
+        };
+        RelayOptimizeProposal: {
+            public_relays?: components["schemas"]["RelayOptimizeEvent"];
+            lists?: components["schemas"]["RelayOptimizeEvent"][] | null;
+            note: string;
+            proposal_safe: boolean;
+            source_complete: boolean;
+            source_origin?: string;
+            source_event_id?: string;
+            source_created_at?: number;
+            requires_refresh: boolean;
+            requires_review: boolean;
+            /** @description Legacy conservative aggregate flag for ordinary replacements only. Source checks are still required. */
+            ready_to_sign: boolean;
+            /** @enum {string} */
+            application_contract: "relay-config-v1";
+            /** @description At least one group can advance and every group in this exact request passes the backend gates. Client checks and consent are still required. */
+            scope_validated: boolean;
+            event_groups: components["schemas"]["RelayEventGroup"][];
+            warnings?: components["schemas"]["RelayOptimizeReason"][] | null;
+            blocking_reasons?: components["schemas"]["RelayOptimizeReason"][] | null;
+        };
+        RelayOptimizeEvent: {
+            kind: number;
+            pubkey: string;
+            content: string;
+            tags: string[][] | null;
+            based_on_event_id?: string;
+            based_on_created_at?: number;
+            proposal_safe: boolean;
+            source_origin?: string;
+            /** @enum {string} */
+            change?: "replacement" | "creation" | "recreation";
+            note: string;
+        };
+        RelayOptimizeSharedRole: {
+            roles: string[];
+            kind: number;
+            note: string;
+        };
+        DiscoveryEvidence: {
+            metric: string;
+            value: number;
+            unit?: string;
+        };
+        DiscoveryReason: {
+            code: string;
+            evidence?: components["schemas"]["DiscoveryEvidence"][];
+        };
+        DiscoveryItemRanking: {
+            rank: number;
+            score: number;
+            previous_rank?: number;
+            rank_delta?: number;
+            reasons?: components["schemas"]["DiscoveryReason"][];
+            source_breadth?: number;
+            /** @enum {string} */
+            confidence?: "low" | "medium" | "high";
+        };
+        DiscoveryListMeta: {
+            /** @enum {string} */
+            window: "24h" | "7d" | "30d" | "all";
+            /** Format: date-time */
+            computed_at?: string;
+            ranking_version: string;
+            /** @enum {string} */
+            confidence: "low" | "medium" | "high";
+        };
+        DiscoveryRankedItem: {
+            ranking?: components["schemas"]["DiscoveryItemRanking"];
+        } & {
+            [key: string]: unknown;
+        };
+        DiscoveryListResponse: {
+            surface?: string;
+            /** @enum {string} */
+            window?: "24h" | "7d" | "30d" | "all";
+            /** Format: date-time */
+            computed_at?: string;
+            ranking_version?: string;
+            meta?: components["schemas"]["DiscoveryListMeta"];
+            notes?: components["schemas"]["DiscoveryRankedItem"][];
+            articles?: components["schemas"]["DiscoveryRankedItem"][];
+            profiles?: components["schemas"]["DiscoveryRankedItem"][];
+            hashtags?: components["schemas"]["DiscoveryRankedItem"][];
+            domains?: components["schemas"]["DiscoveryRankedItem"][];
+            conversations?: components["schemas"]["DiscoveryRankedItem"][];
+            personalization?: components["schemas"]["Personalization"];
+        } & {
+            [key: string]: unknown;
+        };
+        Personalization: {
+            /** @description Canonical hex pubkey */
+            viewer: string;
+            /** @enum {string} */
+            source: "personalized" | "global_fallback";
+            follow_count: number;
+            follows_truncated: boolean;
+            cohort_weight: number;
+        };
+        DiscoveryHomeResponse: {
+            /** @constant */
+            surface?: "home";
+            /** @enum {string} */
+            window?: "24h" | "7d" | "30d";
+            /** Format: date-time */
+            computed_at?: string;
+            ranking_version?: string;
+            meta?: components["schemas"]["DiscoveryListMeta"];
+            sections?: {
+                trending_notes?: components["schemas"]["DiscoveryRankedItem"][];
+                trending_hashtags?: components["schemas"]["DiscoveryRankedItem"][];
+                trending_domains?: components["schemas"]["DiscoveryRankedItem"][];
+                profiles?: {
+                    trending?: components["schemas"]["DiscoveryRankedItem"][];
+                    rising?: components["schemas"]["DiscoveryRankedItem"][];
+                } & {
+                    [key: string]: unknown;
+                };
+            } & {
+                [key: string]: unknown;
+            };
+            personalization?: components["schemas"]["Personalization"];
+        } & {
+            [key: string]: unknown;
+        };
     };
-  };
-  responses: {
-    /** @description Structured API error */
-    Error: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/json": components["schemas"]["ErrorEnvelope"];
-      };
+    responses: {
+        /** @description Initial scores are being built. Retry the identical request. */
+        OpenRankingBuilding: {
+            headers: {
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "building";
+                };
+            };
+        };
+        /** @description Open Ranking request error */
+        OpenRankingError: {
+            headers: {
+                "X-Reason"?: string;
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description Structured API error */
+        Error: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
     };
-  };
-  parameters: {
-    /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
-    Viewer: string;
-    /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
-    DiscoveryLanguage: string;
-  };
-  requestBodies: never;
-  headers: never;
-  pathItems: never;
+    parameters: {
+        /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
+        Viewer: string;
+        /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */
+        DiscoveryLanguage: string;
+    };
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
 }
 export type $defs = Record<string, never>;
 export type operations = Record<string, never>;

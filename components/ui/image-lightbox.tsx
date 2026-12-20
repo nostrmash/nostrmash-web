@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 
+import { Dialog } from "@base-ui/react/dialog";
 import {
   useCallback,
   useEffect,
@@ -9,9 +10,10 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode,
+  type RefObject,
 } from "react";
-import { createPortal } from "react-dom";
 
+import { AppCspProvider } from "@/components/ui/csp-provider";
 import { useBlossomImageSrc } from "@/hooks/use-blossom-image-src";
 
 function subscribeNoop() {
@@ -58,16 +60,17 @@ export function ImageLightbox({
   alt,
   open,
   onClose,
+  finalFocus,
 }: {
   src: string;
   alt: string;
   open: boolean;
   onClose: () => void;
+  finalFocus?: RefObject<HTMLElement | null>;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
-  const restoreFocusRef = useRef<HTMLElement | null>(null);
   const isClient = useIsClient();
   const title = alt.trim() || "Enlarged image";
   const [fitted, setFitted] = useState<{
@@ -120,99 +123,88 @@ export function ImageLightbox({
     };
   }, [open, rememberFit]);
 
-  useEffect(() => {
-    if (!open) return;
+  if (!isClient) return null;
 
-    restoreFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeRef.current?.focus();
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
-    }
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", onKeyDown);
-      restoreFocusRef.current?.focus();
-    };
-  }, [open, onClose]);
-
-  if (!open || !isClient) return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[120]" role="presentation">
-      <button
-        type="button"
-        aria-label="Dismiss enlarged image"
-        className="absolute inset-0 bg-black/80 backdrop-blur-sm"
-        onClick={onClose}
-      />
-      <button
-        ref={closeRef}
-        type="button"
-        onClick={onClose}
-        aria-label="Close"
-        className="nm-pressable focus-visible:ring-accent-soft/70 absolute top-4 right-4 z-10 inline-flex h-11 w-11 items-center justify-center rounded-xl text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:outline-none"
+  return (
+    <AppCspProvider>
+      <Dialog.Root
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) onClose();
+        }}
       >
-        <svg
-          aria-hidden
-          viewBox="0 0 24 24"
-          className="h-5 w-5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        >
-          <path d="M6 6l12 12M18 6 6 18" />
-        </svg>
-      </button>
-      <div
-        ref={frameRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="pointer-events-none absolute inset-3 sm:inset-8"
-      >
-        <img
-          ref={imgRef}
-          src={shownSrc}
-          alt={alt}
-          referrerPolicy="no-referrer"
-          onLoad={() => {
-            image.onLoad();
-            const frame = frameRef.current;
-            const img = imgRef.current;
-            if (!frame || !img) return;
-            const bounds = frame.getBoundingClientRect();
-            rememberFit(
-              fittedMediaSize(img.naturalWidth, img.naturalHeight, bounds.width, bounds.height)
-            );
-          }}
-          onError={image.onError}
-          style={
-            fittedSize
-              ? {
-                  width: fittedSize.width,
-                  height: fittedSize.height,
-                  maxWidth: "none",
-                  maxHeight: "none",
+        <Dialog.Portal>
+          <Dialog.Backdrop
+            aria-label="Dismiss enlarged image"
+            className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm"
+          />
+          <Dialog.Popup
+            initialFocus={closeRef}
+            finalFocus={finalFocus}
+            className="fixed inset-0 z-[120] outline-none"
+            aria-label={title}
+          >
+            <Dialog.Title className="sr-only">{title}</Dialog.Title>
+            <Dialog.Close
+              ref={closeRef}
+              aria-label="Close"
+              className="nm-pressable focus-visible:ring-accent-soft/70 absolute top-4 right-4 z-10 inline-flex h-11 w-11 items-center justify-center rounded-xl text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <svg
+                aria-hidden
+                viewBox="0 0 24 24"
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              >
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
+            </Dialog.Close>
+            <div ref={frameRef} className="pointer-events-none absolute inset-3 sm:inset-8">
+              <img
+                ref={imgRef}
+                src={shownSrc}
+                alt={alt}
+                referrerPolicy="no-referrer"
+                onLoad={() => {
+                  image.onLoad();
+                  const frame = frameRef.current;
+                  const img = imgRef.current;
+                  if (!frame || !img) return;
+                  const bounds = frame.getBoundingClientRect();
+                  rememberFit(
+                    fittedMediaSize(
+                      img.naturalWidth,
+                      img.naturalHeight,
+                      bounds.width,
+                      bounds.height
+                    )
+                  );
+                }}
+                onError={image.onError}
+                style={
+                  fittedSize
+                    ? {
+                        width: fittedSize.width,
+                        height: fittedSize.height,
+                        maxWidth: "none",
+                        maxHeight: "none",
+                      }
+                    : undefined
                 }
-              : undefined
-          }
-          className={`absolute top-1/2 left-1/2 max-w-none -translate-x-1/2 -translate-y-1/2 rounded-lg ${
-            fittedSize || image.failed ? "pointer-events-auto" : "pointer-events-none opacity-0"
-          }`}
-        />
-      </div>
-    </div>,
-    document.body
+                className={`absolute top-1/2 left-1/2 max-w-none -translate-x-1/2 -translate-y-1/2 rounded-lg ${
+                  fittedSize || image.failed
+                    ? "pointer-events-auto"
+                    : "pointer-events-none opacity-0"
+                }`}
+              />
+            </div>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </AppCspProvider>
   );
 }
 
@@ -233,10 +225,12 @@ export function EnlargeableImage({
   inert?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
         inert={inert || undefined}
         onClick={() => setOpen(true)}
@@ -245,7 +239,17 @@ export function EnlargeableImage({
       >
         {children}
       </button>
-      <ImageLightbox key={src} src={src} alt={alt} open={open} onClose={() => setOpen(false)} />
+      <ImageLightbox
+        key={src}
+        src={src}
+        alt={alt}
+        open={open}
+        finalFocus={triggerRef}
+        onClose={() => {
+          setOpen(false);
+          triggerRef.current?.focus();
+        }}
+      />
     </>
   );
 }

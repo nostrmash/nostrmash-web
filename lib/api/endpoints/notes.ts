@@ -24,6 +24,7 @@ import type {
   ThreadSummaryResponse,
 } from "@/lib/types/api";
 import { fetchApiJson } from "@/lib/api/http";
+import { isHex64Identity } from "@/lib/api/schemas/parse";
 import {
   normalizeEventAncestorsResponse,
   normalizeEventCommentsResponse,
@@ -104,11 +105,12 @@ export async function getEventCountsBatch(eventIds: string[], cacheClass: CacheC
     },
   });
   if (!Array.isArray(result.items)) return null;
-  const requested = new Set(eventIds);
+  const requested = new Set(eventIds.filter((id) => isHex64Identity(id)));
   return new Map(
     result.items.flatMap((item) =>
       item?.status === "available" &&
-      item.event_id &&
+      typeof item.event_id === "string" &&
+      isHex64Identity(item.event_id) &&
       requested.has(item.event_id) &&
       item.counts &&
       typeof item.counts === "object" &&

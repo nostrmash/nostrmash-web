@@ -38,7 +38,7 @@ describe("discovery ranking normalization", () => {
   it("preserves ranking through event and profile normalization", () => {
     const ranking = { rank: 1, score: 9, reasons: [{ code: "publishing_momentum" }] };
     const event = normalizeEventRecord({ id: "a".repeat(64), ranking });
-    const profile = normalizeProfile({ pubkey: "profile-key", ranking });
+    const profile = normalizeProfile({ pubkey: "a".repeat(64), ranking });
 
     expect(event?.ranking?.rank).toBe(1);
     expect(profile?.ranking?.reasons?.[0]?.code).toBe("publishing_momentum");
