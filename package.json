@@ -46,8 +46,8 @@
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
-    "@noble/curves": "2.5.0",
-    "@sentry/nextjs": "^11.27.0",
+    "@noble/curves": "2.5.1",
+    "@sentry/nextjs": "^11.28.0",
     "hls.js": "^1.7.5",
     "jose": "^6.3.1",
     "next": "16.5.3",
