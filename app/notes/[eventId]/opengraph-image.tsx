@@ -2,7 +2,11 @@ import { getArticlePresentation, isLongFormEvent } from "@/components/explorer/a
 import { isReadableNoteKind } from "@/lib/api/normalize";
 import { getNoteSummaryCached } from "@/lib/notes/load-note-page-data";
 import { createOgImage, ogContentType, ogSize } from "@/lib/og/template";
-import { isValidEventIdParam, resolveEventIdParam } from "@/lib/routing/params";
+import {
+  hintedEventReference,
+  isValidEventIdParam,
+  resolveEventIdParam,
+} from "@/lib/routing/params";
 
 export const runtime = "nodejs";
 export const size = ogSize;
@@ -20,7 +24,10 @@ export default async function NoteOpenGraphImage({ params }: { params: Params })
   if (isValidEventIdParam(eventId)) {
     const resolvedId = resolveEventIdParam(eventId) ?? eventId;
     try {
-      const payload = await getNoteSummaryCached(resolvedId);
+      const payload = await getNoteSummaryCached(
+        resolvedId,
+        hintedEventReference(eventId, resolvedId)
+      );
       const note = payload.note;
       if (isReadableNoteKind(note)) {
         const content = typeof note?.content === "string" ? note.content.trim() : "";

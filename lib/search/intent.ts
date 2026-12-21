@@ -5,6 +5,7 @@ import {
   isValidRelayHostParam,
   normalizeValidatedDomain,
   normalizeValidatedRelayHost,
+  noteHref,
   resolveEventIdParam,
   resolvePubkeyParam,
 } from "@/lib/routing/params";
@@ -61,7 +62,7 @@ export function resolveSearchIntent(raw: string): SearchIntent {
   const decoded = decodeNip19(stripped);
   if (decoded?.type === "note" || decoded?.type === "nevent") {
     const id = resolveEventIdParam(stripped);
-    if (id) return { kind: "note", normalized: id, href: `/notes/${id}` };
+    if (id) return { kind: "note", normalized: id, href: noteHref(id, stripped) };
   }
   if (decoded?.type === "npub" || decoded?.type === "nprofile") {
     const pubkey = resolvePubkeyParam(stripped);

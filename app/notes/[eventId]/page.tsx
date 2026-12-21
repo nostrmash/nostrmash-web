@@ -54,7 +54,11 @@ import { getNoteSummaryCached, loadNoteFocalData } from "@/lib/notes/load-note-p
 import { referencedNoteIds } from "@/lib/notes/referenced-notes";
 import { summarizeNoteText } from "@/lib/notes/summary-text";
 import { resolveReplyParent } from "@/lib/notes/thread-tree";
-import { isValidEventIdParam, resolveEventIdParam } from "@/lib/routing/params";
+import {
+  hintedEventReference,
+  isValidEventIdParam,
+  resolveEventIdParam,
+} from "@/lib/routing/params";
 import { absoluteUrl, buildEntityMetadata } from "@/lib/seo/metadata";
 
 type Params = Promise<{ eventId: string }>;
@@ -95,7 +99,10 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   }
   const resolvedId = resolveEventIdParam(eventId) ?? eventId;
   try {
-    const payload = await getNoteSummaryCached(resolvedId);
+    const payload = await getNoteSummaryCached(
+      resolvedId,
+      hintedEventReference(eventId, resolvedId)
+    );
     const note = payload.note;
     if (note && !isReadableNoteKind(note)) {
       return {
@@ -180,7 +187,7 @@ export default async function NotePage({
     semantics,
     summaryProvenance,
     deferRelatedReads,
-  } = await loadNoteFocalData(eventId);
+  } = await loadNoteFocalData(eventId, hintedEventReference(eventIdParam, eventId));
   if (focal && !isReadableNoteKind(focal)) {
     notFound();
   }

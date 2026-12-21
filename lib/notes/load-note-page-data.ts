@@ -37,10 +37,11 @@ import { resolveReplyParent, resolveReplyRoot } from "@/lib/notes/thread-tree";
 import { readSearchParam, toUrlSearchParams } from "@/lib/search-params/pagination";
 import type { EventRecord, Profile } from "@/lib/types/api";
 
-export const getNoteSummaryCached = cache(async (eventId: string) => {
-  const summary = await getNoteSummary(eventId, "shortTtl", {
+export const getNoteSummaryCached = cache(async (eventId: string, nevent?: string) => {
+  const summary = await getNoteSummary(eventId, nevent ? "requestTime" : "shortTtl", {
     includeActivity: false,
     includeReportCount: true,
+    ...(nevent ? { nevent } : {}),
     explicitLookupStatus: true,
   });
   if (summary?.partial === true) await notePublicSectionError("note_summary", "upstream_partial");
@@ -95,7 +96,7 @@ function readContextFlags(resolvedSearchParams: Record<string, string | string[]
 }
 
 /** Fast path: summary + optional enrichment + focal author/content refs only. */
-export async function loadNoteFocalData(eventId: string) {
+export async function loadNoteFocalData(eventId: string, nevent?: string) {
   const errors: string[] = [];
   let summaryFailure: unknown;
   let noteSummary: Awaited<ReturnType<typeof getNoteSummary>> | null = null;
@@ -104,7 +105,7 @@ export async function loadNoteFocalData(eventId: string) {
   let eventCountsPayload: Awaited<ReturnType<typeof getEventCounts>> | null = null;
 
   try {
-    noteSummary = await getNoteSummaryCached(eventId);
+    noteSummary = await getNoteSummaryCached(eventId, nevent);
   } catch (error) {
     summaryFailure = error;
     errors.push(toUserFacingErrorMessage(error, "Failed to load note summary."));
@@ -137,7 +138,10 @@ export async function loadNoteFocalData(eventId: string) {
 
   const [eventResult, seenOnResult, countsResult] = await Promise.allSettled([
     shouldFetchCanonicalEvent
-      ? getEvent(eventId, "shortTtl", { explicitLookupStatus: true })
+      ? getEvent(eventId, nevent ? "requestTime" : "shortTtl", {
+          explicitLookupStatus: true,
+          ...(nevent ? { nevent } : {}),
+        })
       : Promise.resolve(null),
     shouldFetchSeenOn ? getEventSeenOn(eventId, "shortTtl") : Promise.resolve(null),
     !summaryUnavailable && shouldFetchCounts

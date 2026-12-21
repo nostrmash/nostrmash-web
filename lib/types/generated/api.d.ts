@@ -703,7 +703,12 @@ export interface paths {
         /** Get canonical event plus relay provenance */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Set to explicit to receive 503 lookup_unavailable when relay fallback cannot resolve the primary entity. Without this option, temporary failures return a non-cacheable compatibility 404. */
+                    lookup_status?: components["parameters"]["LookupStatus"];
+                    /** @description Optional NIP-19 reference for the same event ID. The API can prefer one healthy relay from its configured or admitted pool on a local miss. */
+                    nevent?: components["parameters"]["EventRelayHint"];
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -735,6 +740,7 @@ export interface paths {
                     };
                 };
                 404: components["responses"]["Error"];
+                503: components["responses"]["LookupUnavailable"];
             };
         };
         put?: never;
@@ -1207,6 +1213,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Set to explicit to receive 503 lookup_unavailable when relay fallback cannot resolve the primary entity. Without this option, temporary failures return a non-cacheable compatibility 404. */
+                    lookup_status?: components["parameters"]["LookupStatus"];
+                    /** @description Optional NIP-19 reference for the same event ID. The API can prefer one healthy relay from its configured or admitted pool on a local miss. */
+                    nevent?: components["parameters"]["EventRelayHint"];
                     /** @description Include an optional report_status with an exact NIP-56 target count and RFC 3339 checked_at time. A missing status means the reports endpoint must be consulted. */
                     include_report_count?: boolean;
                     include_activity?: boolean;
@@ -1230,6 +1240,7 @@ export interface paths {
                 };
                 400: components["responses"]["Error"];
                 404: components["responses"]["Error"];
+                503: components["responses"]["LookupUnavailable"];
             };
         };
         put?: never;
@@ -1290,7 +1301,10 @@ export interface paths {
         /** Get projected latest profile */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Set to explicit to receive 503 lookup_unavailable when relay fallback cannot resolve the primary entity. Without this option, temporary failures return a non-cacheable compatibility 404. */
+                    lookup_status?: components["parameters"]["LookupStatus"];
+                };
                 header?: never;
                 path: {
                     pubkey: string;
@@ -1307,6 +1321,7 @@ export interface paths {
                     content?: never;
                 };
                 404: components["responses"]["Error"];
+                503: components["responses"]["LookupUnavailable"];
             };
         };
         put?: never;
@@ -8140,6 +8155,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Set to explicit to receive 503 lookup_unavailable when relay fallback cannot resolve the primary entity. Without this option, temporary failures return a non-cacheable compatibility 404. */
+                    lookup_status?: components["parameters"]["LookupStatus"];
                     /** @description Include an optional report_status with an exact NIP-56 target count and RFC 3339 checked_at time. A missing status means the reports endpoint must be consulted. */
                     include_report_count?: boolean;
                     /** @description Include compact status, badges, identity, and engagement fields for the profile page. Missing sections can be read from their individual endpoints. */
@@ -8180,6 +8197,7 @@ export interface paths {
                     content?: never;
                 };
                 404: components["responses"]["Error"];
+                503: components["responses"]["LookupUnavailable"];
             };
         };
         put?: never;
@@ -10511,6 +10529,16 @@ export interface components {
         };
     };
     responses: {
+        /** @description The local index missed and relay fallback could not determine availability for this lookup. The error code is lookup_unavailable. */
+        LookupUnavailable: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
         /** @description Initial scores are being built. Retry the identical request. */
         OpenRankingBuilding: {
             headers: {
@@ -10546,6 +10574,10 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Set to explicit to receive 503 lookup_unavailable when relay fallback cannot resolve the primary entity. Without this option, temporary failures return a non-cacheable compatibility 404. */
+        LookupStatus: "explicit";
+        /** @description Optional NIP-19 reference for the same event ID. The API can prefer one healthy relay from its configured or admitted pool on a local miss. */
+        EventRelayHint: string;
         /** @description Personalize this ranking for one account. Hex pubkey or npub. No authentication: follow lists are public. The list blends engagement from that account's follows with the global ranking (default cohort weight 0.85). Zero follows returns the global ranking with personalization.source global_fallback. A follow list above the cap keeps the most trusted follows and sets follows_truncated. Offset is capped at 500 when viewer is set. The response is Cache-Control private. An invalid value is 400. When personalized discovery is disabled, a valid viewer is ignored. */
         Viewer: string;
         /** @description Restrict rankings to one language. Lowercase 2-8 letter code, "und", or "und-uncertain". Omit to rank every language. Responses echo `language` and include global `top_languages` for 24h, 7d, and 30d. Each window lists the 15 highest real language codes (`^[a-z]{2,3}$`) when that many are indexed, plus `und` and `und-uncertain` when those buckets have notes. The unmarked buckets do not count toward the 15. No parameter changes how many languages are returned. */

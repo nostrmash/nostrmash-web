@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/caching/note-section-error", () => ({ notePublicSectionError: vi.fn() }));
 import { ApiError } from "@/lib/api/errors";
 import { notePublicSectionError } from "@/lib/caching/note-section-error";
+import { encodeNevent } from "@/lib/nostr/nip19";
 
 vi.mock("react", async () => {
   const actual = await vi.importActual("react");
@@ -106,6 +107,22 @@ describe("loadNotePageData", () => {
       explicitLookupStatus: true,
     });
     expect(notePublicSectionError).toHaveBeenCalledWith("note_summary", "upstream_partial");
+  });
+
+  it("passes the share reference on both exact note requests with a canonical ID", async () => {
+    const id = "a".repeat(64);
+    const nevent = encodeNevent({ id, relays: ["wss://relay.example"] })!;
+    mocked.getNoteSummary.mockResolvedValueOnce({});
+    await loadNoteFocalData(id, nevent);
+    expect(mocked.getNoteSummary).toHaveBeenCalledWith(
+      id,
+      "requestTime",
+      expect.objectContaining({ nevent, explicitLookupStatus: true })
+    );
+    expect(mocked.getEvent).toHaveBeenCalledWith(id, "requestTime", {
+      nevent,
+      explicitLookupStatus: true,
+    });
   });
 
   it("defers alternate and related reads while the primary relay lookup is unavailable", async () => {

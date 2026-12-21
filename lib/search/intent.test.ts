@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { encodeNevent } from "@/lib/nostr/nip19";
 import { resolveSearchIntent } from "@/lib/search/intent";
 
 const HEX = "a".repeat(64);
@@ -33,6 +34,17 @@ describe("resolveSearchIntent", () => {
 
   it("leaves ordinary text, including a misspelling, on search", () => {
     expect(resolveSearchIntent("bitconi")).toEqual({ kind: "text", normalized: "bitconi" });
+  });
+
+  it("keeps a share reference with relay hints when navigating to a note", () => {
+    const reference = encodeNevent({ id: HEX, relays: ["wss://relay.example"] })!;
+    expect(resolveSearchIntent(`nostr:${reference}`)).toEqual({
+      kind: "note",
+      normalized: HEX,
+      href: `/notes/${reference}`,
+    });
+    const bare = encodeNevent({ id: HEX })!;
+    expect(resolveSearchIntent(bare).href).toBe(`/notes/${HEX}`);
   });
 
   it("does not route a secret key", () => {

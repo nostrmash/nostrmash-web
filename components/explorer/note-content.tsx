@@ -1,4 +1,5 @@
 import Link from "@/components/app-link";
+import { noteHref } from "@/lib/routing/params";
 import {
   PreviewLineLayout,
   type PreviewLayoutPart,
@@ -346,7 +347,7 @@ export function NoteContent({
         return (
           <span key={key} className="inline">
             <Link
-              href={`/notes/${encodeURIComponent(token.id)}`}
+              href={noteHref(token.id, token.value)}
               className="text-link hover:text-link-hover font-medium"
               title={token.id}
             >
