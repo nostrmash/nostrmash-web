@@ -117,6 +117,8 @@ pnpm test:visual
 
 ## Cloudflare deployment
 
+See [public-edge observation](docs/public-edge-observation.md) for the monitoring limitation and how to interpret release and public-probe outcomes.
+
 OpenNext and Wrangler config live in:
 
 - `open-next.config.ts`
