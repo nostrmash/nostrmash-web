@@ -112,6 +112,15 @@ Sitemap: ${origin}/sitemap.xml
     expect(() =>
       validateTrendingNotes({ window: "24h", notes: [{ kind: 1, id: "a".repeat(64) }] })
     ).not.toThrow();
+    expect(() =>
+      validateTrendingNotes({ window: "24h", notes: [{ event_id: "a".repeat(64) }] })
+    ).not.toThrow();
+    expect(() => validateTrendingNotes({ window: "24h", notes: [], degraded: true })).toThrow(
+      "degraded"
+    );
+    expect(() =>
+      validateTrendingNotes({ window: "24h", notes: [{ kind: 6, id: "a".repeat(64) }] })
+    ).toThrow("unexpected");
     expect(() => validateTrendingNotes({ error: "unavailable" })).toThrow("unexpected");
     expect(() => validateTrendingNotes({ window: "7d", notes: [] })).toThrow("unexpected");
   });

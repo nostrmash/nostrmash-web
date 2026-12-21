@@ -116,13 +116,19 @@ export async function validateSitemap(text, baseUrl) {
 }
 
 export function validateTrendingNotes(payload) {
+  if (payload?.degraded === true) throw new Error("backend returned degraded trending notes");
   if (
     payload?.window !== "24h" ||
     !Array.isArray(payload.notes) ||
     payload.notes.length > 1 ||
-    !payload.notes.every(
-      (note) => note?.kind === 1 && /^[a-f0-9]{64}$/i.test(note.id ?? note.event_id ?? "")
-    )
+    !payload.notes.every((note) => {
+      const id = note?.id ?? note?.event_id;
+      return (
+        typeof id === "string" &&
+        /^[a-f0-9]{64}$/i.test(id) &&
+        (note.kind === undefined || note.kind === 1)
+      );
+    })
   ) {
     throw new Error("unexpected trending notes payload");
   }
