@@ -41,6 +41,7 @@ export const getNoteSummaryCached = cache(async (eventId: string) => {
   const summary = await getNoteSummary(eventId, "shortTtl", {
     includeActivity: false,
     includeReportCount: true,
+    explicitLookupStatus: true,
   });
   if (summary?.partial === true) await notePublicSectionError("note_summary", "upstream_partial");
   return summary;
@@ -109,9 +110,13 @@ export async function loadNoteFocalData(eventId: string) {
     errors.push(toUserFacingErrorMessage(error, "Failed to load note summary."));
   }
 
-  let backoff = rateLimitNotice(summaryFailure);
+  const summaryUnavailable = isApiError(summaryFailure) && summaryFailure.isLookupUnavailable;
+  let backoff = summaryUnavailable
+    ? toUserFacingErrorMessage(summaryFailure, "")
+    : rateLimitNotice(summaryFailure);
   const focalFromPrimary = noteSummary?.note;
-  const shouldFetchCanonicalEvent = !hasCanonicalPayloadFields(focalFromPrimary, eventId);
+  const shouldFetchCanonicalEvent =
+    !summaryUnavailable && !hasCanonicalPayloadFields(focalFromPrimary, eventId);
   const counts = noteSummary?.counts;
   const confirmedNoReactions =
     counts?.reaction_count === 0 &&
@@ -131,9 +136,13 @@ export async function loadNoteFocalData(eventId: string) {
   const shouldFetchSeenOn = !backoff && !summaryRelayHints;
 
   const [eventResult, seenOnResult, countsResult] = await Promise.allSettled([
-    shouldFetchCanonicalEvent ? getEvent(eventId, "shortTtl") : Promise.resolve(null),
+    shouldFetchCanonicalEvent
+      ? getEvent(eventId, "shortTtl", { explicitLookupStatus: true })
+      : Promise.resolve(null),
     shouldFetchSeenOn ? getEventSeenOn(eventId, "shortTtl") : Promise.resolve(null),
-    shouldFetchCounts ? getEventCounts(eventId, "shortTtl") : Promise.resolve(null),
+    !summaryUnavailable && shouldFetchCounts
+      ? getEventCounts(eventId, "shortTtl")
+      : Promise.resolve(null),
   ]);
 
   if (eventResult.status === "fulfilled") eventPayload = eventResult.value;
@@ -158,7 +167,10 @@ export async function loadNoteFocalData(eventId: string) {
       ["note_counts", countsResult],
     ] as const) {
       if (result.status !== "rejected") continue;
-      backoff = rateLimitNotice(result.reason);
+      backoff =
+        isApiError(result.reason) && result.reason.isLookupUnavailable
+          ? toUserFacingErrorMessage(result.reason, "")
+          : rateLimitNotice(result.reason);
       if (backoff) {
         await notePublicSectionError(section, result.reason);
         break;
@@ -258,7 +270,7 @@ export async function loadNoteFocalData(eventId: string) {
     authorsByPubkey,
     contentResolution,
     errorMessage: backoff ?? errorMessage,
-    rateLimited: Boolean(backoff),
+    deferRelatedReads: Boolean(backoff),
     eventCountsPayload,
     eventPayload,
     eventSeenOnPayload,
@@ -669,7 +681,7 @@ export async function loadNotePageData(
 ) {
   const flags = readContextFlags(resolvedSearchParams);
   const focal = await loadNoteFocalData(eventId);
-  const thread = focal.rateLimited
+  const thread = focal.deferRelatedReads
     ? deferredThread("")
     : await loadNoteThreadData(eventId, resolvedSearchParams);
   const rootEventId = focal.rootEventId ?? thread.rootEventId ?? eventId;

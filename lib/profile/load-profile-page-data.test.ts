@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "@/lib/api/errors";
+import { notePublicSectionError } from "@/lib/caching/note-section-error";
+
+vi.mock("@/lib/caching/note-section-error", () => ({ notePublicSectionError: vi.fn() }));
+
 vi.mock("react", async () => {
   const actual = await vi.importActual("react");
   return {
@@ -53,6 +58,7 @@ import { fetchEventsById } from "@/lib/api/profile-hydration";
 import {
   getProfileSummaryCached,
   loadProfileActivityData,
+  loadProfileFocalData,
   loadProfileDiscoveryData,
   loadProfilePageData,
 } from "@/lib/profile/load-profile-page-data";
@@ -101,7 +107,44 @@ describe("loadProfilePageData", () => {
       includeDisplay: true,
       includeReportCount: true,
       includeRisingProfiles: false,
+      explicitLookupStatus: true,
     });
+  });
+
+  it("skips the metadata lookup when the summary's relay lookup is unavailable", async () => {
+    const pubkey = "a".repeat(64);
+    const unavailable = new ApiError({
+      status: 503,
+      code: "lookup_unavailable",
+      path: `/api/v1/users/${pubkey}/summary`,
+      message: "",
+    });
+    mocked.getProfileSummary.mockRejectedValueOnce(unavailable);
+
+    const data = await loadProfileFocalData(pubkey);
+
+    expect(data.lookupUnavailable).toBe(true);
+    expect(data.notFound).toBe(false);
+    expect(mocked.getProfile).not.toHaveBeenCalled();
+    expect(notePublicSectionError).toHaveBeenCalledExactlyOnceWith("section_panel", unavailable);
+  });
+
+  it("keeps a profile retryable if the alternate lookup is unavailable after a summary miss", async () => {
+    const pubkey = "b".repeat(64);
+    mocked.getProfileSummary.mockRejectedValueOnce(
+      new ApiError({ status: 404, code: "not_found", path: "", message: "" })
+    );
+    mocked.getProfile.mockRejectedValueOnce(
+      new ApiError({ status: 503, code: "lookup_unavailable", path: "", message: "" })
+    );
+
+    const data = await loadProfileFocalData(pubkey);
+
+    expect(mocked.getProfile).toHaveBeenCalledExactlyOnceWith(pubkey, "shortTtl", {
+      explicitLookupStatus: true,
+    });
+    expect(data.notFound).toBe(false);
+    expect(data.lookupUnavailable).toBe(true);
   });
 
   it("loads the default notes feed and related profiles without an extra summary", async () => {

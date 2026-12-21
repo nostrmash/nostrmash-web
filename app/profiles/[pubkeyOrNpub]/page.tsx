@@ -373,6 +373,7 @@ export default async function ProfilePage({
     contentResolution,
     errorMessage,
     lookupKey,
+    lookupUnavailable,
     profile,
     profileEnrichment,
     profileRoute,
@@ -384,6 +385,9 @@ export default async function ProfilePage({
   if (profileNotFound) {
     // Before any Suspense boundary, so the response is a real 404.
     notFound();
+  }
+  if (lookupUnavailable && !profile) {
+    return <ErrorPanel message={errorMessage} retryHref={profileRoute} />;
   }
 
   const showInsights = readSearchParam(resolvedSearchParams, "insights") === "1";

@@ -75,13 +75,20 @@ import {
   withPubkeyCandidates,
 } from "@/lib/api/endpoints/shared";
 
-export async function getProfile(pubkey: string, cacheClass: CacheClass = "shortTtl") {
+export async function getProfile(
+  pubkey: string,
+  cacheClass: CacheClass = "shortTtl",
+  options?: { explicitLookupStatus?: boolean }
+) {
   return withPubkeyCandidates(
     pubkey,
     async (candidate) => {
       const response = await fetchApiJson<ProfileApiResponse>(
         nativeApiV1Routes.profileByPubkey(candidate),
-        { cacheClass }
+        {
+          cacheClass,
+          query: options?.explicitLookupStatus ? { lookup_status: "explicit" } : undefined,
+        }
       );
       const profile = normalizeProfile(response);
       if (!profile) {
@@ -124,11 +131,13 @@ export async function getProfileSummary(
     includeDisplay = false,
     includeReportCount = false,
     includeRisingProfiles = true,
+    explicitLookupStatus = false,
   }: {
     includeRecentNotes?: boolean;
     includeDisplay?: boolean;
     includeReportCount?: boolean;
     includeRisingProfiles?: boolean;
+    explicitLookupStatus?: boolean;
   } = {}
 ) {
   return withPubkeyCandidates(
@@ -143,6 +152,7 @@ export async function getProfileSummary(
             ...(includeRisingProfiles ? {} : { include_rising_profiles: "false" }),
             ...(includeReportCount ? { include_report_count: "true" } : {}),
             ...(includeDisplay ? { include_display: "true" } : {}),
+            ...(explicitLookupStatus ? { lookup_status: "explicit" } : {}),
           },
         }
       );

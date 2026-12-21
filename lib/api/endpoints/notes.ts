@@ -44,9 +44,14 @@ import { buildCursorQuery, type CursorQuery, nativeApiV1Routes } from "@/lib/api
 
 const EVENTS_BATCH_MAX = 200;
 
-export async function getEvent(eventId: string, cacheClass: CacheClass = "requestTime") {
+export async function getEvent(
+  eventId: string,
+  cacheClass: CacheClass = "requestTime",
+  options?: { explicitLookupStatus?: boolean }
+) {
   return fetchApiJson<EventDetailResponse>(nativeApiV1Routes.eventById(eventId), {
     cacheClass,
+    query: options?.explicitLookupStatus ? { lookup_status: "explicit" } : undefined,
   });
 }
 
@@ -269,7 +274,11 @@ export async function getRelatedNotes(
 export async function getNoteSummary(
   eventId: string,
   cacheClass: CacheClass = "shortTtl",
-  options?: { includeActivity?: boolean; includeReportCount?: boolean }
+  options?: {
+    includeActivity?: boolean;
+    includeReportCount?: boolean;
+    explicitLookupStatus?: boolean;
+  }
 ) {
   const response = await fetchApiJson<NoteSummaryApiResponse>(
     nativeApiV1Routes.noteSummaryByEventId(eventId),
@@ -278,6 +287,7 @@ export async function getNoteSummary(
       query: {
         ...(options?.includeActivity === false ? { include_activity: "false" } : {}),
         ...(options?.includeReportCount ? { include_report_count: "true" } : {}),
+        ...(options?.explicitLookupStatus ? { lookup_status: "explicit" } : {}),
       },
     }
   );

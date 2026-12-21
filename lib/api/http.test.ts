@@ -165,6 +165,38 @@ describe("fetchApiJson timeouts", () => {
     );
   });
 
+  it.each([
+    { status: 503, code: "lookup_unavailable", query: { lookup_status: "explicit" } },
+    { status: 404, code: "not_found", query: undefined },
+  ])(
+    "makes one attempt per request for an uncached lookup response with status $status",
+    async ({ status, code, query }) => {
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          Response.json(
+            { error: { code } },
+            {
+              status,
+              headers: { "cache-control": "no-store" },
+            }
+          )
+        )
+        .mockResolvedValueOnce(Response.json({ pubkey: "recovered" }));
+      vi.stubGlobal("fetch", fetch);
+      const path = `/api/v1/profiles/${"ad".repeat(32)}`;
+
+      await expect(fetchApiJson(path, { query })).rejects.toMatchObject({ status, code });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(captureApiError).toHaveBeenCalledWith(
+        expect.objectContaining({ status, code }),
+        expect.objectContaining({ kind: "expected" })
+      );
+      await expect(fetchApiJson(path, { query })).resolves.toEqual({ pubkey: "recovered" });
+      expect(fetch).toHaveBeenCalledTimes(2);
+    }
+  );
+
   it("forwards the visitor address so server renders do not share one rate-limit bucket", async () => {
     headerGet.mockImplementation((name: string) =>
       name === "cf-connecting-ip" ? "203.0.113.44" : null

@@ -133,9 +133,11 @@ function reportUpstreamFailure(error: unknown, path: string, requestId?: string)
   const status =
     error instanceof ApiError ? error.status : isApiTimeoutError(error) ? 408 : undefined;
 
-  // Soft-handled page loaders already absorb 404/429; recording them as issues
-  // flooded Sentry after observability wiring (and inflated Cloudflare error counts).
-  if (error instanceof ApiError && isExpectedApiStatus(error.status)) {
+  // Page loaders handle these outcomes. Record them without opening an issue per request.
+  if (
+    error instanceof ApiError &&
+    (isExpectedApiStatus(error.status) || error.isLookupUnavailable)
+  ) {
     captureApiError(error, { path, requestId, kind: "expected" });
     return;
   }
@@ -366,6 +368,9 @@ export async function fetchApiJson<T>(
         headers: {
           Accept: "application/json",
           "X-Request-Id": outboundRequestId,
+          ...(typeof window === "undefined" && query.get("lookup_status") === "explicit"
+            ? { "X-NostrMash-Client": "web" }
+            : {}),
           ...forwarded,
           ...Object.fromEntries(new Headers(options?.init?.headers)),
         },
