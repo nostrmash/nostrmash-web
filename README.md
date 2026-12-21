@@ -89,7 +89,7 @@ cp .env.example .env.local
 
 ## Local development
 
-Use Node.js 22.13+, 24.x, or 26.x and pnpm 10.18.1. CI uses the Node 22 LTS line. Install the exact pnpm version from `package.json` or enable a compatible Corepack installation.
+Use Node.js 26.14.0 (`.nvmrc`) and pnpm 10.18.1. Install the exact pnpm version from `package.json` or install Corepack separately and enable its pnpm shim. Node.js 26 does not bundle Corepack.
 
 See [frontend toolchain](docs/frontend-toolchain.md) for the compiler, framework, and dependency compatibility policy.
 
