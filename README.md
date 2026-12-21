@@ -91,6 +91,8 @@ cp .env.example .env.local
 
 Use Node.js 20.19+, 22.12+, or 23.2+ (CI uses 22) and pnpm 10.18.1. Enable Corepack, or install the pnpm version in `package.json` `packageManager`, so you do not mix lockfiles.
 
+See [frontend toolchain](docs/frontend-toolchain.md) for the compiler, framework, and dependency compatibility policy.
+
 ```bash
 pnpm install --frozen-lockfile
 cp .env.example .env.local

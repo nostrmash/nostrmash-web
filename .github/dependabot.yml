@@ -5,11 +5,11 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
-    # Keep majors out of the weekly group bump. TypeScript 7 still breaks typescript-eslint.
+    # Next's lint configuration and typescript-eslint require the TypeScript 6.0 compiler API.
     # ESLint 10 needs Node 22.13+, above this repository's current 22.12 floor.
     ignore:
       - dependency-name: typescript
-        update-types: ["version-update:semver-major"]
+        versions: [">=6.1.0"]
       - dependency-name: eslint
         update-types: ["version-update:semver-major"]
       - dependency-name: "@types/node"

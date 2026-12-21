@@ -47,16 +47,7 @@ Malformed profile pubkeys, event IDs, and relationship identities are dropped. N
 
 ## Toolchain
 
-Current pins: Node engines `>=20.19.0 <22 || >=22.12.0 <23 || >=23.2.0`, pnpm 10.18.1, TypeScript 5.9.3, ESLint 9.39.4, Next.js 16.5.3.
-
-Dependabot still ignores TypeScript, ESLint, and `@types/node` majors because TS 7 / ESLint 10 broke Next 16.2.x. Next 16.5.3 changes that picture:
-
-- TypeScript 6 is within `eslint-config-next` 16.5.3 (`typescript: >=4.8.4 <6.1.0`).
-- TypeScript 7 cannot replace the `typescript` package; lint still needs the TypeScript 6 API.
-- ESLint 10 is supported by `eslint-config-next` 16.4+, but it requires Node `^20.19.0 || ^22.13.0 || >=24`. This repository still allows Node 22.12, and Docker pins Node 22.24.
-- Watchdog and SmartFlowSocial use Node 26 and pnpm 12. This Explorer still ships on Node 22 LTS in CI and Docker.
-
-Qualified follow-up, not this change: TypeScript 6 on the current ESLint 9 line; ESLint 10 only after raising the Node 22 floor to 22.13; Node 26 and pnpm 12 as separate compatibility work. Do not remove the Dependabot major ignores until those upgrades are qualified.
+See [frontend toolchain](frontend-toolchain.md) for the supported versions and subsequent qualification decisions.
 
 ## After measurements
 
