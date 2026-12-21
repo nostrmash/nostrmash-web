@@ -28,6 +28,22 @@ describe("normalizeEventRecord", () => {
     expect("kind" in input).toBe(false);
   });
 
+  it("omits negative and fractional engagement counts from a readable note", () => {
+    const normalized = normalizeEventRecord({
+      id: HEX_ID,
+      pubkey: HEX_PUBKEY,
+      content: "hello",
+      reply_count: -1,
+      reaction_count: 1.8,
+      zap_count: 0,
+      counts: { repost_count: 4 },
+    });
+    expect(normalized?.reply_count).toBeUndefined();
+    expect(normalized?.reaction_count).toBeUndefined();
+    expect(normalized?.zap_count).toBe(0);
+    expect(normalized?.repost_count).toBe(4);
+  });
+
   it("keeps top-level fields over envelope fields", () => {
     const normalized = normalizeEventRecord({
       id: HEX_ID,

@@ -113,25 +113,29 @@ const ZAP_MSATS_ALIASES = ["zap_msats", "msats", "amount_msats"] as const;
 const QUOTE_COUNT_ALIASES = ["quote_count", "quotes", "quote_reposts"] as const;
 
 function readFiniteNonNegativeNumber(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) return Math.max(0, value);
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
   if (typeof value === "string" && value.trim().length > 0) {
     const parsed = Number(value.replace(/[,_\s]/g, ""));
-    return Number.isFinite(parsed) ? Math.max(0, parsed) : null;
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
   }
   return null;
+}
+
+function readNonNegativeInteger(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
 function readEngagementValue(source: unknown, keys: readonly string[]): number | null {
   if (!isRecord(source)) return null;
   for (const key of keys) {
-    const direct = readFiniteNonNegativeNumber(source[key]);
+    const direct = readNonNegativeInteger(source[key]);
     if (direct !== null) return direct;
   }
   for (const nestedKey of ["counts", "summary"] as const) {
     const nested = isRecord(source[nestedKey]) ? source[nestedKey] : null;
     if (!nested) continue;
     for (const key of keys) {
-      const value = readFiniteNonNegativeNumber(nested[key]);
+      const value = readNonNegativeInteger(nested[key]);
       if (value !== null) return value;
     }
   }

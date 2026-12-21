@@ -63,7 +63,7 @@ jobs:
           case "$status" in
             0) echo 'Affected checks passed from a second public network.' >> "$GITHUB_STEP_SUMMARY" ;;
             1) echo 'An application check failed. Inspect the response and Ray ID.' >> "$GITHUB_STEP_SUMMARY" ;;
-            2) echo 'Cloudflare challenged the same check from both networks.' >> "$GITHUB_STEP_SUMMARY" ;;
+            2) echo 'Cloudflare challenged the same check on the confirmation runner.' >> "$GITHUB_STEP_SUMMARY" ;;
             3) echo 'Monitoring coverage is inconclusive. Check runner egress and network lookup availability.' >> "$GITHUB_STEP_SUMMARY" ;;
           esac
           exit "$status"

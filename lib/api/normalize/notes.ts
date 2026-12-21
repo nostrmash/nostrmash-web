@@ -13,7 +13,7 @@ import type {
 import {
   asArray,
   asBoolean,
-  asNumber,
+  asNonNegativeInteger,
   asRecord,
   asString,
   compactDefined,
@@ -89,7 +89,7 @@ export function normalizeThreadSummaryResponse(value: unknown): ThreadSummaryRes
     ...record,
     root_event_id: rootEventId,
     summary: summaryRecord ?? undefined,
-    counts: countsRecord ?? undefined,
+    counts: countsRecord ? sanitizeCountRecord(countsRecord) : undefined,
   };
 }
 
@@ -112,9 +112,11 @@ export function normalizeThreadActivityResponse(value: unknown): ThreadActivityR
     ...record,
     root_event_id: rootEventId,
     activity: normalizeEventRecords(activityEvents),
-    replies_24h: asNumber(activityRecord?.replies_24h) ?? asNumber(record.replies_24h),
-    replies_7d: asNumber(activityRecord?.replies_7d) ?? asNumber(record.replies_7d),
-    participant_count: asNumber(record.participant_count),
+    replies_24h:
+      asNonNegativeInteger(activityRecord?.replies_24h) ?? asNonNegativeInteger(record.replies_24h),
+    replies_7d:
+      asNonNegativeInteger(activityRecord?.replies_7d) ?? asNonNegativeInteger(record.replies_7d),
+    participant_count: asNonNegativeInteger(record.participant_count),
   };
 }
 
@@ -142,19 +144,20 @@ export function normalizeNoteSummaryResponse(value: unknown): NoteSummaryRespons
   const media = asRecord(record.media);
   const thread = asRecord(record.thread);
   const conversationActivity = asRecord(record.conversation_activity);
+  const sanitizedCounts = counts ? sanitizeCountRecord(counts) : undefined;
   const summary = compactDefined({
-    reply_count: asNumber(counts?.reply_count),
-    reaction_count: asNumber(counts?.reaction_count),
-    repost_count: asNumber(counts?.repost_count),
-    zap_count: asNumber(counts?.zap_count),
-    zap_msats: asNumber(counts?.zap_msats),
+    reply_count: asNonNegativeInteger(sanitizedCounts?.reply_count),
+    reaction_count: asNonNegativeInteger(sanitizedCounts?.reaction_count),
+    repost_count: asNonNegativeInteger(sanitizedCounts?.repost_count),
+    zap_count: asNonNegativeInteger(sanitizedCounts?.zap_count),
+    zap_msats: asNonNegativeInteger(sanitizedCounts?.zap_msats),
     has_image: asBoolean(media?.has_image),
     has_video: asBoolean(media?.has_video),
     has_link: asBoolean(media?.has_link),
     has_article: asBoolean(media?.has_article),
-    attachment_count: asNumber(media?.attachment_count),
-    replies_24h: asNumber(conversationActivity?.replies_24h),
-    replies_7d: asNumber(conversationActivity?.replies_7d),
+    attachment_count: asNonNegativeInteger(media?.attachment_count),
+    replies_24h: asNonNegativeInteger(conversationActivity?.replies_24h),
+    replies_7d: asNonNegativeInteger(conversationActivity?.replies_7d),
     root_event_id: asString(thread?.root_event_id),
     parent_event_id: asString(thread?.parent_event_id),
   });
@@ -172,7 +175,7 @@ export function normalizeNoteSummaryResponse(value: unknown): NoteSummaryRespons
           stats: authorStats,
         }
       : undefined,
-    counts: counts ?? undefined,
+    counts: sanitizedCounts,
     media: media ?? undefined,
     thread: thread ?? undefined,
     summary,
@@ -220,12 +223,13 @@ export function normalizeEventCountsResponse(value: unknown): EventCountsRespons
   }
 
   const counts = compactDefined({
-    reply_count: asNumber(record.reply_count) ?? asNumber(record.replies),
-    reaction_count: asNumber(record.reaction_count) ?? asNumber(record.reactions),
-    repost_count: asNumber(record.repost_count) ?? asNumber(record.reposts),
-    zap_count: asNumber(record.zap_count) ?? asNumber(record.zaps),
-    zap_msats: asNumber(record.zap_msats),
-    quote_count: asNumber(record.quote_count) ?? asNumber(record.quotes),
+    reply_count: asNonNegativeInteger(record.reply_count) ?? asNonNegativeInteger(record.replies),
+    reaction_count:
+      asNonNegativeInteger(record.reaction_count) ?? asNonNegativeInteger(record.reactions),
+    repost_count: asNonNegativeInteger(record.repost_count) ?? asNonNegativeInteger(record.reposts),
+    zap_count: asNonNegativeInteger(record.zap_count) ?? asNonNegativeInteger(record.zaps),
+    zap_msats: asNonNegativeInteger(record.zap_msats),
+    quote_count: asNonNegativeInteger(record.quote_count) ?? asNonNegativeInteger(record.quotes),
   });
 
   return withBreakdown(Object.keys(counts).length > 0 ? counts : undefined);
@@ -244,8 +248,8 @@ const COUNT_FIELDS = [
 function sanitizeCountRecord(record: Record<string, unknown>): Record<string, number> | undefined {
   const counts: Record<string, number> = {};
   for (const key of COUNT_FIELDS) {
-    const value = asNumber(record[key]);
-    if (value !== undefined && value >= 0) counts[key] = value;
+    const value = asNonNegativeInteger(record[key]);
+    if (value !== undefined) counts[key] = value;
   }
   return Object.keys(counts).length > 0 ? counts : undefined;
 }

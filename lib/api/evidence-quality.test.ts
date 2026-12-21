@@ -138,6 +138,29 @@ describe("unavailable, malformed, empty, and stale API responses", () => {
     ).toBeUndefined();
   });
 
+  it("rejects negative, fractional, non-finite, and unsafe counts on both response shapes", () => {
+    expect(
+      normalizeEventCountsResponse({
+        reply_count: -1,
+        reaction_count: 1.5,
+        zap_count: Number.POSITIVE_INFINITY,
+        zap_msats: Number.MAX_SAFE_INTEGER + 1,
+        quote_count: 0,
+      }).counts
+    ).toEqual({ quote_count: 0 });
+    expect(
+      normalizeEventCountsResponse({
+        counts: {
+          reply_count: 0,
+          reaction_count: -4,
+          repost_count: 2.2,
+          zap_count: Number.NaN,
+          zap_msats: Number.MAX_SAFE_INTEGER + 2,
+        },
+      }).counts
+    ).toEqual({ reply_count: 0 });
+  });
+
   it("does not treat unavailable batch counts as authoritative zeroes", async () => {
     vi.stubGlobal(
       "fetch",
@@ -147,7 +170,7 @@ describe("unavailable, malformed, empty, and stale API responses", () => {
             { event_id: HEX_ID, status: "unavailable", counts: { reply_count: 0 } },
             { event_id: "not-hex", status: "available", counts: { reply_count: 4 } },
             {
-              event_id: HEX_ID,
+              event_id: "c".repeat(64),
               status: "available",
               counts: { reply_count: 2, reaction_count: "nope" },
             },
@@ -156,9 +179,53 @@ describe("unavailable, malformed, empty, and stale API responses", () => {
       )
     );
 
-    const batch = await getEventCountsBatch([HEX_ID, "not-hex"], "requestTime");
-    expect(batch?.get(HEX_ID)?.counts).toEqual({ reply_count: 2 });
+    const batch = await getEventCountsBatch([HEX_ID, "not-hex", "c".repeat(64)], "requestTime");
+    expect(batch?.has(HEX_ID)).toBe(false);
+    expect(batch?.get("c".repeat(64))?.counts).toEqual({ reply_count: 2 });
     expect(batch?.has("not-hex")).toBe(false);
     expect(batch?.size).toBe(1);
+  });
+
+  it("does not accept conflicting or repeated batch count rows as authoritative", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          items: [
+            { event_id: HEX_ID, status: "available", counts: { reply_count: 2 } },
+            { event_id: HEX_ID, status: "available", counts: { reply_count: 9 } },
+            {
+              event_id: "c".repeat(64),
+              status: "available",
+              counts: { reply_count: 1, reaction_count: 0 },
+            },
+            {
+              event_id: "c".repeat(64),
+              status: "available",
+              counts: { reply_count: 1, reaction_count: 0 },
+            },
+          ],
+        })
+      )
+    );
+
+    const batch = await getEventCountsBatch([HEX_ID, "c".repeat(64)], "requestTime");
+    expect(batch?.has(HEX_ID)).toBe(false);
+    expect(batch?.has("c".repeat(64))).toBe(false);
+    expect(batch?.size).toBe(0);
+  });
+
+  it("does not treat a degraded batch counts envelope as authoritative", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          degraded: true,
+          items: [{ event_id: HEX_ID, status: "available", counts: { reply_count: 4 } }],
+        })
+      )
+    );
+
+    await expect(getEventCountsBatch([HEX_ID], "requestTime")).resolves.toBeNull();
   });
 });
