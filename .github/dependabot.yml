@@ -6,7 +6,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     # Next's lint configuration and typescript-eslint require the TypeScript 6.0 compiler API.
-    # ESLint 10 needs Node 22.13+, above this repository's current 22.12 floor.
+    # Next's import, React and JSX accessibility plugins still exclude ESLint 10.
     ignore:
       - dependency-name: typescript
         versions: [">=6.1.0"]
