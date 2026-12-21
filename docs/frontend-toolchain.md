@@ -1,6 +1,6 @@
 # Frontend toolchain
 
-The December 2026 convergence baseline is `669fa3a87eb46dd3afe2df8c6224a2f87ff37caa`. The Explorer uses Next.js 16.5.3, React and React DOM 19.3.1, Base UI 1.10.0, Tailwind and its PostCSS adapter 4.3.5, OpenNext 1.21.2, and Wrangler 4.176.2. Vitest and its coverage package are both 5.1.2.
+The December 2026 convergence baseline is `669fa3a87eb46dd3afe2df8c6224a2f87ff37caa`. The Explorer uses Next.js 16.5.3, React and React DOM 19.3.1, Base UI 1.10.0, Tailwind and its PostCSS adapter 4.3.5, OpenNext 1.21.2, and Wrangler 4.176.0. Vitest and its coverage package are both 5.1.2.
 
 ## Runtime and package manager
 
@@ -25,3 +25,5 @@ The Node 22 declaration package satisfies Vitest's declared peer. Retaining thos
 `pnpm audit:deps` audits the full lockfile and the production dependency graph. A development exception requires the exact GHSA ID and package, `exposure` set to `development-only`, a `reason` documenting the reachability review, and `expiresOn` as a UTC date in `YYYY-MM-DD` form. An exception expires at the start of that date. Check the actual Worker bundle and standalone output before deciding exposure because build tooling can ship dependencies into those artifacts. Production findings, Vite findings, stale or expired dispositions, and unavailable audit reports fail the gate.
 
 Keep the Next.js version aligned with `eslint-config-next`, React with React DOM, and Vitest with its V8 coverage adapter. The Vite override keeps the Vitest runner on the qualified Vite version. Keep the Sentry instrumentation stubs while the Node instrumentation loads WebAssembly in a way workerd rejects. Reconsider them after testing OpenNext build and local workerd startup without the overrides. Review the resolved lockfile and run both audit scopes before removing security overrides.
+
+Vite 8.4.5, Wrangler 4.176.2 and two of Wrangler’s resolved packages failed pnpm 12’s default 24-hour release-age policy on December 21. Keep Vite 8.4.4 and Wrangler 4.176.0 for this stack. Reconsider the newer releases after December 22 at 18:22 UTC with a frozen install and renewed Worker qualification.

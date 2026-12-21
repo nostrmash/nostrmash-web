@@ -84,9 +84,9 @@
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
     "typescript": "~6.0.3",
-    "vite": "8.4.5",
+    "vite": "8.4.4",
     "vitest": "^5.1.2",
-    "wrangler": "^4.176.2",
+    "wrangler": "^4.176.0",
     "ws": "8.23.4"
   },
   "lint-staged": {
@@ -103,7 +103,7 @@
       "@apm-js-collab/code-transformer": "link:./stubs/packages/code-transformer",
       "@apm-js-collab/code-transformer-bundler-plugins": "link:./stubs/packages/code-transformer-bundler-plugins",
       "@apm-js-collab/tracing-hooks": "link:./stubs/packages/tracing-hooks",
-      "vite": "8.4.5",
+      "vite": "8.4.4",
       "js-yaml@>=4.0.0 <4.3.2": "4.3.2",
       "brace-expansion@<1.1.22": "1.1.22",
       "brace-expansion@>=2.0.0 <2.1.8": "2.1.8",
