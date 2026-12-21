@@ -91,6 +91,7 @@ export async function getEventsBatch(
  */
 export async function getEventCountsBatch(eventIds: string[], cacheClass: CacheClass) {
   const result = await fetchApiJson<{
+    degraded?: boolean;
     items?: Array<{
       event_id?: string;
       status?: string;
@@ -104,21 +105,35 @@ export async function getEventCountsBatch(eventIds: string[], cacheClass: CacheC
       headers: { "content-type": "application/json" },
     },
   });
+  // A degraded envelope is not an authoritative measurement of the requested ids.
+  if (result.degraded === true) return null;
   if (!Array.isArray(result.items)) return null;
   const requested = new Set(eventIds.filter((id) => isHex64Identity(id)));
-  return new Map(
-    result.items.flatMap((item) =>
-      item?.status === "available" &&
-      typeof item.event_id === "string" &&
-      isHex64Identity(item.event_id) &&
-      requested.has(item.event_id) &&
-      item.counts &&
-      typeof item.counts === "object" &&
-      !Array.isArray(item.counts)
-        ? [[item.event_id, normalizeEventCountsResponse({ counts: item.counts })] as const]
-        : []
-    )
-  );
+  const accepted = new Map<string, ReturnType<typeof normalizeEventCountsResponse>>();
+  const seen = new Set<string>();
+  for (const item of result.items) {
+    if (!item || typeof item.event_id !== "string" || !isHex64Identity(item.event_id)) continue;
+    if (!requested.has(item.event_id)) continue;
+    // The contract returns one row per distinct id. A repeated id is not
+    // authoritative, including identical copies and later conflicting rows.
+    if (seen.has(item.event_id)) {
+      accepted.delete(item.event_id);
+      continue;
+    }
+    seen.add(item.event_id);
+    if (
+      item.status !== "available" ||
+      !item.counts ||
+      typeof item.counts !== "object" ||
+      Array.isArray(item.counts)
+    ) {
+      continue;
+    }
+    const normalized = normalizeEventCountsResponse({ counts: item.counts });
+    if (!normalized.counts) continue;
+    accepted.set(item.event_id, normalized);
+  }
+  return accepted;
 }
 
 export async function getEventComments(

@@ -4,6 +4,7 @@ import {
   applyEngagementStats,
   extractEngagementStats,
   formatSatsFromMsats,
+  knownEngagementCounts,
   postEngagementStats,
   readTopZap,
 } from "@/components/explorer/utils";
@@ -54,6 +55,19 @@ describe("extractEngagementStats", () => {
       { label: "reaction_count", value: 5 },
       { label: "zap_count", value: 2 },
     ]);
+  });
+
+  it("does not coerce negative or fractional counts into valid engagement", () => {
+    expect(
+      knownEngagementCounts({
+        reply_count: -3,
+        reaction_count: 1.5,
+        counts: { repost_count: 0, zap_count: 2 },
+      })
+    ).toEqual({
+      repost_count: 0,
+      zap_count: 2,
+    });
   });
 
   it("includes sats detail next to zap counts when zap_msats is present", () => {

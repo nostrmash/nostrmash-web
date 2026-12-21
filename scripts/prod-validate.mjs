@@ -318,18 +318,33 @@ if (primary || (challenges.length && args.includes("--corroborate"))) {
     return null;
   });
   if (primary) {
-    if (
-      !independentNetworks(primary.network, network) ||
-      !primary.challenges.length ||
-      !primary.challenges.every((name) => checked.has(name))
-    ) {
+    if (!primary.challenges.length || !primary.challenges.every((name) => checked.has(name))) {
       console.error("MONITOR INCONCLUSIVE: could not independently check every affected route.");
       process.exit(3);
     }
-    console.log(`Public networks: ${primary.network.prefix} and ${network.prefix}`);
+    if (!network) {
+      console.error("MONITOR INCONCLUSIVE: could not identify the confirmation network.");
+      process.exit(3);
+    }
+    const independent = independentNetworks(primary.network, network);
+    if (independent) {
+      console.log(`Public networks: ${primary.network.prefix} and ${network.prefix}`);
+    } else {
+      console.warn(
+        `Confirmation runner was not on an independent public network (${primary.network.prefix} / ${network.prefix}).`
+      );
+    }
     if (challenges.length) {
-      console.error(`CONFIRMED PUBLIC-EDGE CHALLENGE on both networks: ${challenges.join(", ")}`);
+      console.error(
+        independent
+          ? `CONFIRMED PUBLIC-EDGE CHALLENGE on both networks: ${challenges.join(", ")}`
+          : `REPRODUCED PUBLIC-EDGE CHALLENGE on a second runner: ${challenges.join(", ")}`
+      );
       process.exit(2);
+    }
+    if (!independent) {
+      console.error("MONITOR INCONCLUSIVE: could not independently check every affected route.");
+      process.exit(3);
     }
     console.log(
       `Single-network edge challenge. All ${checked.size} affected checks passed independently.`

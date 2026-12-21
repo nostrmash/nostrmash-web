@@ -12,6 +12,7 @@ import type {
 import {
   asArray,
   asBoolean,
+  asNonNegativeInteger,
   asNumber,
   asRecord,
   asString,
@@ -62,18 +63,27 @@ export function normalizeEventRecord(value: unknown): EventRecord | null {
     moderator_confirmed_spam: record.moderator_confirmed_spam === true ? true : undefined,
     pubkey: trustedEventPubkey(asString(record.pubkey) ?? asString(record.author_pubkey)),
     reply_count:
-      asNumber(record.reply_count) ?? asNumber(record.replies) ?? asNumber(counts?.reply_count),
+      asNonNegativeInteger(record.reply_count) ??
+      asNonNegativeInteger(record.replies) ??
+      asNonNegativeInteger(counts?.reply_count),
     reaction_count:
-      asNumber(record.reaction_count) ??
-      asNumber(record.reactions) ??
-      asNumber(counts?.reaction_count),
+      asNonNegativeInteger(record.reaction_count) ??
+      asNonNegativeInteger(record.reactions) ??
+      asNonNegativeInteger(counts?.reaction_count),
     repost_count:
-      asNumber(record.repost_count) ?? asNumber(record.reposts) ?? asNumber(counts?.repost_count),
+      asNonNegativeInteger(record.repost_count) ??
+      asNonNegativeInteger(record.reposts) ??
+      asNonNegativeInteger(counts?.repost_count),
     quote_count:
-      asNumber(record.quote_count) ?? asNumber(record.quotes) ?? asNumber(counts?.quote_count),
-    zap_count: asNumber(record.zap_count) ?? asNumber(record.zaps) ?? asNumber(counts?.zap_count),
-    zap_msats: asNumber(record.zap_msats) ?? asNumber(counts?.zap_msats),
-    bookmark_count: asNumber(record.bookmark_count),
+      asNonNegativeInteger(record.quote_count) ??
+      asNonNegativeInteger(record.quotes) ??
+      asNonNegativeInteger(counts?.quote_count),
+    zap_count:
+      asNonNegativeInteger(record.zap_count) ??
+      asNonNegativeInteger(record.zaps) ??
+      asNonNegativeInteger(counts?.zap_count),
+    zap_msats: asNonNegativeInteger(record.zap_msats) ?? asNonNegativeInteger(counts?.zap_msats),
+    bookmark_count: asNonNegativeInteger(record.bookmark_count),
     ranking: normalizeDiscoveryRanking(record.ranking),
   } satisfies EventRecord;
 
