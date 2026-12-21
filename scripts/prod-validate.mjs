@@ -3,12 +3,13 @@
  * Post-deploy smoke checks against the live site.
  * Usage: node scripts/prod-validate.mjs [baseUrl] [--relay-posts-only | --relay-flow-only] [--require-relay-manager-v2]
  *
- * Optional validation credentials are sent only to the frontend origin.
  * Include the edge and upstream correlation IDs when reporting failures.
  */
 import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
-import { independentNetworks, probeNetwork } from "./probe-network.mjs";
+import { probeNetwork } from "./probe-network.mjs";
+import { validateRobots, validateSitemap, validateTrendingNotes } from "./public-edge-content.mjs";
+import { confirmEdgeReport, publicReadChecks } from "./public-edge-evidence.mjs";
 
 const args = process.argv.slice(2);
 const relayPostsOnly = args.includes("--relay-posts-only");
@@ -24,14 +25,22 @@ const baseUrl = (
 const MAX_ATTEMPTS = relayFlowOnly ? 1 : 5;
 const RETRYABLE = new Set([429, 502, 503, 504]);
 
-const primary = process.env.PRIMARY_EDGE_REPORT
-  ? JSON.parse(process.env.PRIMARY_EDGE_REPORT)
-  : null;
-const checked = new Set();
-const failures = [];
-const challenges = [];
+const corroborate = args.includes("--corroborate");
+const confirm = args.includes("--confirm");
+const required = relayPostsOnly || relayFlowOnly ? [] : Object.values(publicReadChecks);
+let primary;
+if (confirm && process.env.PRIMARY_EDGE_REPORT) {
+  try {
+    primary = JSON.parse(process.env.PRIMARY_EDGE_REPORT);
+  } catch {
+    console.error("MONITOR MISSING: cannot read the primary report.");
+    process.exit(4);
+  }
+}
+const observed = Object.create(null);
 
 class EdgeChallenge extends Error {}
+class NetworkError extends Error {}
 
 const publicHeaders = {
   Accept: "*/*",
@@ -43,17 +52,19 @@ function sleep(ms) {
 }
 
 async function fetchWithRetry(url, init = {}) {
-  let lastError;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     const response = await fetch(url, {
       ...init,
       headers: { ...publicHeaders, ...(init.headers ?? {}) },
       redirect: "manual",
       signal: AbortSignal.timeout(30_000),
+    }).catch((error) => {
+      const code = error.cause?.code ?? error.name;
+      throw new NetworkError(`${code} at ${new URL(url).pathname}: ${error.message}`);
     });
     if (response.headers.get("cf-mitigated") === "challenge") {
       const ray = response.headers.get("cf-ray") || "unavailable";
-      await response.body?.cancel();
+      await response.body?.cancel().catch(() => undefined);
       throw new EdgeChallenge(`HTTP ${response.status} at ${new URL(url).pathname}, Ray ${ray}`);
     }
     if (response.ok || !RETRYABLE.has(response.status) || attempt === MAX_ATTEMPTS) {
@@ -67,29 +78,33 @@ async function fetchWithRetry(url, init = {}) {
           ? Date.parse(retryAfter) - Date.now()
           : 0;
     if (until > 5_000) return response;
-    lastError = response.status;
     await response.body?.cancel().catch(() => undefined);
     await sleep(Math.max(400 * 2 ** (attempt - 1), Number.isFinite(until) ? until : 0));
   }
-  throw new Error(`HTTP ${lastError}`);
 }
 
 async function check(name, fn) {
-  if (primary && !primary.challenges.includes(name)) return;
-  checked.add(name);
+  const first = primary?.observed?.[name];
+  if (confirm && !required.includes(name) && (!first || first === "pass")) return;
   const started = performance.now();
   const elapsed = () => `${Math.round(performance.now() - started)}ms`;
   try {
     await fn();
+    observed[name] = "pass";
     console.log(`PASS  ${name} (${elapsed()})`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (error instanceof EdgeChallenge) {
-      challenges.push(name);
+      observed[name] = "challenge";
       console.warn(`EDGE CHALLENGE  ${name} (${elapsed()}): ${message}`);
       return;
     }
-    failures.push(`${name}: ${message}`);
+    if (error instanceof NetworkError) {
+      observed[name] = "network";
+      console.warn(`NETWORK INCONCLUSIVE  ${name} (${elapsed()}): ${message}`);
+      return;
+    }
+    observed[name] = "failure";
     console.error(`FAIL  ${name} (${elapsed()}): ${message}`);
   }
 }
@@ -112,42 +127,57 @@ async function describeFailure(response) {
   return `HTTP ${response.status} [${headers}] body: ${body}`;
 }
 
-async function fetchText(path, expectedType) {
+function mediaType(response) {
+  return (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+}
+
+async function readBody(response, method) {
+  try {
+    return await response[method]();
+  } catch (error) {
+    if (error instanceof SyntaxError) throw error;
+    throw new NetworkError(`Could not read the response body: ${error.message}`);
+  }
+}
+
+async function fetchText(path, ...expectedTypes) {
   const response = await fetchWithRetry(`${baseUrl}${path}`);
-  if (!response.ok) {
+  if (response.status !== 200) {
     throw new Error(await describeFailure(response));
   }
-  const contentType = response.headers.get("content-type") ?? "";
-  if (expectedType && !contentType.includes(expectedType)) {
-    throw new Error(`expected content-type containing ${expectedType}, got ${contentType}`);
+  const contentType = mediaType(response);
+  if (expectedTypes.length && !expectedTypes.includes(contentType)) {
+    throw new Error(`expected ${expectedTypes.join(" or ")}, got ${contentType}`);
   }
-  return { response, text: await response.text(), contentType };
+  return { text: await readBody(response, "text"), contentType };
 }
 
 const checkSite = relayPostsOnly || relayFlowOnly ? async () => {} : check;
 
-await checkSite("robots.txt", async () => {
+await checkSite(publicReadChecks.robots, async () => {
   const { text } = await fetchText("/robots.txt", "text/plain");
-  if (!/Sitemap:/i.test(text)) throw new Error("missing Sitemap directive");
+  validateRobots(text, baseUrl);
 });
 
-await checkSite("sitemap.xml", async () => {
-  const { text } = await fetchText("/sitemap.xml", "xml");
-  if (!text.includes("<urlset")) throw new Error("missing urlset");
+await checkSite(publicReadChecks.sitemap, async () => {
+  const { text } = await fetchText("/sitemap.xml", "application/xml", "text/xml");
+  const count = await validateSitemap(text, baseUrl);
+  console.log(`Validated ${count} canonical sitemap URLs.`);
 });
 
-await checkSite("backend API reachable from datacenter clients", async () => {
+await checkSite(publicReadChecks.trending, async () => {
   // The worker builds feeds by calling api.nostrmash.com from Cloudflare
   // datacenter IPs; feed readers and integrators hit it from server IPs too.
   // A bot-management challenge here breaks both, so probe it directly.
   const response = await fetchWithRetry(
     "https://api.nostrmash.com/api/v1/discovery/notes/trending?window=24h&limit=1"
   );
-  if (!response.ok) throw new Error(await describeFailure(response));
-  const contentType = response.headers.get("content-type") ?? "";
-  if (!contentType.includes("application/json")) {
+  if (response.status !== 200) throw new Error(await describeFailure(response));
+  const contentType = mediaType(response);
+  if (contentType !== "application/json") {
     throw new Error(`expected JSON, got ${contentType}`);
   }
+  validateTrendingNotes(await readBody(response, "json"));
 });
 
 if (requireRelayManagerV2) {
@@ -156,7 +186,7 @@ if (requireRelayManagerV2) {
       `${baseUrl}/api/relay-manager/config?pubkey=${relayAccount}`
     );
     if (!response.ok) throw new Error(await describeFailure(response));
-    const { account } = await response.json();
+    const { account } = await readBody(response, "json");
     if (account?.pubkey !== relayAccount || !Array.isArray(account.roles)) {
       throw new Error("Account lookup returned an unexpected configuration");
     }
@@ -185,7 +215,7 @@ await check("Relay Manager verifier POST on the deployed Worker", async () => {
   if (!/\bno-store\b/i.test(response.headers.get("cache-control") ?? "")) {
     throw new Error("Relay verification response is missing no-store");
   }
-  const result = await response.json();
+  const result = await readBody(response, "json");
   if (result.signature_valid !== false || result.sample_verified !== false) {
     throw new Error("Relay verification did not reject the invalid signature");
   }
@@ -202,7 +232,7 @@ await check("Relay Manager optimizer POST on the deployed Worker", async () => {
   if (!/\bno-store\b/i.test(response.headers.get("cache-control") ?? "")) {
     throw new Error("Relay optimization response is missing no-store");
   }
-  const plan = await response.json();
+  const plan = await readBody(response, "json");
   if (plan.pubkey !== pubkey || !Array.isArray(plan.roles)) {
     throw new Error("Relay optimizer returned an unexpected preview");
   }
@@ -233,7 +263,7 @@ if (requireRelayManagerV2) {
       }),
     });
     if (!response.ok) throw new Error(await describeFailure(response));
-    const { proposal } = await response.json();
+    const { proposal } = await readBody(response, "json");
     if (
       proposal?.application_contract !== "relay-config-v1" ||
       proposal.scope_validated !== true ||
@@ -258,7 +288,7 @@ await checkSite("oEmbed", async () => {
   const noteUrl = `${baseUrl}/notes/${"a".repeat(64)}`;
   const response = await fetchWithRetry(`${baseUrl}/api/oembed?url=${encodeURIComponent(noteUrl)}`);
   if (!response.ok) throw new Error(await describeFailure(response));
-  const json = await response.json();
+  const json = await readBody(response, "json");
   if (json.type !== "rich") throw new Error(`unexpected type ${json.type}`);
   if (!String(json.html).includes("/embed/notes/")) throw new Error("missing embed iframe");
 });
@@ -305,63 +335,65 @@ await checkSite("CSP nonce on home", async () => {
   }
 });
 
-if (failures.length) {
-  console.error(
-    `\nApplication checks failed: ${failures.length}. See the individual FAIL results above.`
-  );
-  process.exit(1);
-}
+const failures = Object.keys(observed).filter((name) => observed[name] === "failure");
+const challenges = Object.keys(observed).filter((name) => observed[name] === "challenge");
+const networkErrors = Object.keys(observed).filter((name) => observed[name] === "network");
 
-if (primary || (challenges.length && args.includes("--corroborate"))) {
+if (confirm || (corroborate && (required.length || challenges.length || networkErrors.length))) {
   const network = await probeNetwork(baseUrl).catch((error) => {
     console.warn(`Could not identify the probe network: ${error.message}`);
     return null;
   });
-  if (primary) {
-    if (!primary.challenges.length || !primary.challenges.every((name) => checked.has(name))) {
-      console.error("MONITOR INCONCLUSIVE: could not independently check every affected route.");
-      process.exit(3);
-    }
-    if (!network) {
-      console.error("MONITOR INCONCLUSIVE: could not identify the confirmation network.");
-      process.exit(3);
-    }
-    const independent = independentNetworks(primary.network, network);
-    if (independent) {
-      console.log(`Public networks: ${primary.network.prefix} and ${network.prefix}`);
-    } else {
-      console.warn(
-        `Confirmation runner was not on an independent public network (${primary.network.prefix} / ${network.prefix}).`
-      );
-    }
-    if (challenges.length) {
-      console.error(
-        independent
-          ? `CONFIRMED PUBLIC-EDGE CHALLENGE on both networks: ${challenges.join(", ")}`
-          : `REPRODUCED PUBLIC-EDGE CHALLENGE on a second runner: ${challenges.join(", ")}`
-      );
-      process.exit(2);
-    }
-    if (!independent) {
-      console.error("MONITOR INCONCLUSIVE: could not independently check every affected route.");
-      process.exit(3);
-    }
+  if (confirm) {
+    const result = confirmEdgeReport(primary, observed, network, required);
+    const describeNetwork = (value) =>
+      value
+        ? `${value.prefix} (AS ${value.asns.join(", ")}, ${value.colo ?? "unknown colo"})`
+        : "unknown";
     console.log(
-      `Single-network edge challenge. All ${checked.size} affected checks passed independently.`
+      `Public egress: primary ${describeNetwork(primary?.network)}, confirmation ${describeNetwork(network)}.`
     );
-  } else {
-    if (!process.env.GITHUB_OUTPUT) throw new Error("--corroborate requires GitHub step outputs");
-    const report = JSON.stringify({ network, challenges });
-    appendFileSync(process.env.GITHUB_OUTPUT, `report=${report}\n`);
-    console.warn(
-      `::warning::Cloudflare challenged ${challenges.length} public checks. Requesting independent confirmation.`
-    );
+    if (result.independent) {
+      console.log(`Independent public networks: ${primary.network.prefix} and ${network.prefix}`);
+    } else {
+      console.warn("MONITOR INCONCLUSIVE: could not establish independent public networks.");
+    }
+    if (result.missing.length || !primary?.observed) {
+      console.error(`MONITOR MISSING: ${result.missing.join(", ") || "primary report"}`);
+    }
+    if (result.failed.length) {
+      console.error(`APPLICATION CHECKS FAILED: ${result.failed.join(", ")}`);
+    }
+    if (result.confirmed.length) {
+      console.error(
+        `CONFIRMED PUBLIC-EDGE CHALLENGE on both networks: ${result.confirmed.join(", ")}`
+      );
+    }
+    const singleNetwork = result.challenged.filter((name) => !result.confirmed.includes(name));
+    if (singleNetwork.length) {
+      console.warn(`EDGE CHALLENGE without independent reproduction: ${singleNetwork.join(", ")}`);
+    }
+    if (result.inconclusive.length) {
+      console.warn(
+        `Unavailable or incomplete public observations: ${result.inconclusive.join(", ")}`
+      );
+    }
+    if (result.status === 0) console.log("Public checks passed with independent observations.");
+    process.exit(result.status);
   }
+  if (!process.env.GITHUB_OUTPUT) throw new Error("--corroborate requires GitHub step outputs");
+  appendFileSync(process.env.GITHUB_OUTPUT, `report=${JSON.stringify({ network, observed })}\n`);
+  if (failures.length) process.exit(1);
+  console.log("Independent public confirmation requested.");
+} else if (failures.length) {
+  console.error(`Application checks failed: ${failures.join(", ")}`);
+  process.exit(1);
 } else if (challenges.length) {
-  console.error(
-    `\n${challenges.length} public-edge check(s) challenged. See Cloudflare Ray IDs above.`
-  );
+  console.error(`PUBLIC-EDGE CHALLENGE: ${challenges.join(", ")}`);
   process.exit(2);
+} else if (networkErrors.length) {
+  console.error(`MONITOR INCONCLUSIVE: ${networkErrors.join(", ")}`);
+  process.exit(3);
 } else {
-  console.log(`\nAll prod-validate checks passed against ${baseUrl}`);
+  console.log(`All prod-validate checks passed against ${baseUrl}`);
 }

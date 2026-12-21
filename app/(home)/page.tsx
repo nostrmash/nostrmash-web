@@ -47,6 +47,7 @@ export async function generateMetadata({
         description: "Understand what is moving on Nostr, who is shaping it, and why it matters.",
       },
       alternates: {
+        canonical: "/",
         types: {
           "application/rss+xml": [{ url: "/feeds/trending-notes.xml", title: "Trending notes" }],
         },

@@ -6,6 +6,7 @@ import { PageHero } from "@/components/explorer/page-hero";
 export const metadata: Metadata = {
   title: "About",
   description: "What Nostr is, and what NostrMash reads.",
+  alternates: { canonical: "/about" },
 };
 
 export default function AboutPage() {

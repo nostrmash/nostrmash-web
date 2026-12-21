@@ -18,6 +18,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 export const metadata: Metadata = {
   title: "Search",
   description: "Search notes, profiles, hashtags, and relays across NostrMash.",
+  alternates: { canonical: "/search" },
 };
 
 export default async function SearchPage({ searchParams }: { searchParams: SearchParams }) {

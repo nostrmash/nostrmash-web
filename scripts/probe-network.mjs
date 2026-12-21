@@ -1,4 +1,4 @@
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 
 // Use the network Cloudflare actually saw. A different runner label alone
 // doesn't establish a different public network.
@@ -31,9 +31,22 @@ export async function probeNetwork(baseUrl) {
 }
 
 export function independentNetworks(first, second) {
-  if (!first || !second || first.prefix === second.prefix) return false;
-  return (
-    !first.asns.some((asn) => second.asns.includes(asn)) ||
-    Boolean(first.colo && second.colo && first.colo !== second.colo)
-  );
+  function parse(network) {
+    if (!Array.isArray(network?.asns) || !network.asns.length) return null;
+    if (!network.asns.every((asn) => typeof asn === "string" && /^\d+$/.test(asn))) return null;
+    const parts = typeof network.prefix === "string" ? network.prefix.split("/") : [];
+    if (parts.length !== 2) return null;
+    const [address, bits] = parts;
+    const family = isIP(address ?? "");
+    if (!family || !/^\d+$/.test(bits ?? "") || Number(bits) > (family === 4 ? 32 : 128))
+      return null;
+    return { address, bits: Number(bits), type: family === 4 ? "ipv4" : "ipv6" };
+  }
+  const a = parse(first);
+  const b = parse(second);
+  if (!a || !b || first.asns.some((asn) => second.asns.includes(asn))) return false;
+  const [broader, narrower] = a.bits <= b.bits ? [a, b] : [b, a];
+  const range = new BlockList();
+  range.addSubnet(broader.address, broader.bits, broader.type);
+  return !range.check(narrower.address, narrower.type);
 }

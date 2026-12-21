@@ -38,12 +38,29 @@ it("keeps a genuine failure visible alongside challenged routes", () => {
 });
 
 it.each([
-  ["pass", "198.51.100.0/24", 0, "passed independently"],
+  ["pass", "198.51.100.0/24", 0, "passed with independent observations"],
   ["challenge", "198.51.100.0/24", 2, "CONFIRMED PUBLIC-EDGE CHALLENGE"],
-  ["challenge", "192.0.2.0/24", 2, "REPRODUCED PUBLIC-EDGE CHALLENGE"],
+  ["challenge", "192.0.2.0/24", 3, "MONITOR INCONCLUSIVE"],
   ["pass", "192.0.2.0/24", 3, "MONITOR INCONCLUSIVE"],
-  ["http-error", "198.51.100.0/24", 1, "Application checks failed"],
-] as const)("corroborates only the affected check (%s, %s)", (outcome, prefix, status, message) => {
+  ["http-error", "198.51.100.0/24", 1, "APPLICATION CHECKS FAILED"],
+] as const)("corroborates public reads (%s, %s)", (outcome, prefix, status, message) => {
+  const origin = "https://fixture.invalid";
+  const robots = [
+    "User-agent: *",
+    "Allow: /",
+    "Disallow: /api/",
+    "Disallow: /notes/",
+    "Disallow: /profiles/",
+    "Disallow: /search?",
+    `Sitemap: ${origin}/sitemap.xml`,
+  ].join("\n");
+  const sitemap = [
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...["/", "/search", "/trending/notes", "/relays/health"].map(
+      (path) => `<url><loc>${origin}${path}</loc></url>`
+    ),
+    "</urlset>",
+  ].join("");
   const mock = `globalThis.fetch = async (url, init) => {
     const headers = new Headers(init.headers);
     if(headers.has("authorization") || headers.has("x-nostrmash-validate")) throw new Error("expected an anonymous probe");
@@ -53,10 +70,12 @@ it.each([
       if (init.headers) throw new Error("validation credentials sent to network lookup");
       return Response.json({data:{asns:["64502"],prefix:${JSON.stringify(prefix)}}});
     }
-    if(path !== "/robots.txt") throw new Error("unexpected check: "+path);
+    if(path === "/sitemap.xml") return new Response(${JSON.stringify(sitemap)},{headers:{"content-type":"application/xml"}});
+    if(path === "/api/v1/discovery/notes/trending") return Response.json({window:"24h",notes:[]});
+    if(path !== "/robots.txt") return new Response("unexpected check: "+path,{status:500});
     if(${JSON.stringify(outcome)} === "challenge") return new Response("",{status:403,headers:{"cf-mitigated":"challenge"}});
     if(${JSON.stringify(outcome)} === "http-error") return new Response("",{status:500});
-    return new Response("Sitemap: /sitemap.xml",{headers:{"content-type":"text/plain"}});
+    return new Response(${JSON.stringify(robots)},{headers:{"content-type":"text/plain"}});
   }`;
   const result = spawnSync(
     process.execPath,
@@ -64,7 +83,8 @@ it.each([
       "--import",
       "data:text/javascript," + encodeURIComponent(mock),
       "scripts/prod-validate.mjs",
-      "https://fixture.invalid",
+      origin,
+      "--confirm",
     ],
     {
       encoding: "utf8",
@@ -72,7 +92,12 @@ it.each([
         ...process.env,
         PRIMARY_EDGE_REPORT: JSON.stringify({
           network: { asns: ["64501"], prefix: "192.0.2.0/24", colo: "SEA" },
-          challenges: ["robots.txt"],
+          observed: {
+            "robots.txt": outcome === "challenge" ? "challenge" : "pass",
+            "sitemap.xml": "pass",
+            "public trending notes API": "pass",
+            "CSP nonce on home": "pass",
+          },
         }),
       },
     }

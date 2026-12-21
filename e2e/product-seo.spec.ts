@@ -16,6 +16,24 @@ test.describe("product + SEO surfaces", () => {
     expect(sitemapBody).toContain("<urlset");
   });
 
+  for (const path of [
+    "/",
+    "/search",
+    "/trending/notes",
+    "/relays",
+    "/relays/health",
+    "/relays/popular",
+    "/about",
+    "/developers",
+  ]) {
+    test(`sitemap page ${path} declares its own canonical URL`, async ({ page, baseURL }) => {
+      await page.goto(path);
+      const canonical = page.locator('link[rel="canonical"]');
+      await expect(canonical).toHaveCount(1);
+      await expect(canonical).toHaveJSProperty("href", new URL(path, baseURL).href);
+    });
+  }
+
   test("trending notes RSS feed returns items", async ({ request }) => {
     const feed = await request.get("/feeds/trending-notes.xml");
     expect(feed.ok()).toBeTruthy();

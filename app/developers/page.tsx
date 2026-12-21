@@ -8,6 +8,7 @@ import { getDeploymentCapabilities } from "@/lib/api/deployment-capability";
 export const metadata: Metadata = {
   title: "Developers",
   description: "The public NostrMash read API and Open Ranking provider.",
+  alternates: { canonical: "/developers" },
 };
 
 const BASE = "https://api.nostrmash.com";

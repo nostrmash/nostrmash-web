@@ -24,9 +24,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        if: inputs.mode == 'full'
+        with:
+          version: 10.18.1
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      - name: Install sitemap validation dependencies
+        if: inputs.mode == 'full'
+        run: pnpm install --frozen-lockfile
       - id: probe
         env:
           MODE: ${{ inputs.mode }}
@@ -41,17 +48,24 @@ jobs:
   confirm:
     name: Independent public-edge confirmation
     needs: primary
-    if: needs.primary.outputs.report != ''
+    if: ${{ !cancelled() && (inputs.mode == 'full' || needs.primary.outputs.report != '') }}
     runs-on: ${{ vars.PUBLIC_EDGE_CONFIRM_RUNNER || 'macos-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        if: inputs.mode == 'full'
+        with:
+          version: 10.18.1
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Repeat the challenged checks
+      - name: Install sitemap validation dependencies
+        if: inputs.mode == 'full'
+        run: pnpm install --frozen-lockfile
+      - name: Confirm public reads and unresolved checks
         env:
           PRIMARY_EDGE_REPORT: ${{ needs.primary.outputs.report }}
           MODE: ${{ inputs.mode }}
@@ -59,11 +73,12 @@ jobs:
           flag=--require-relay-manager-v2
           if [ "$MODE" = relay ]; then flag=--relay-flow-only; fi
           status=0
-          node scripts/prod-validate.mjs https://nostrmash.com "$flag" || status=$?
+          node scripts/prod-validate.mjs https://nostrmash.com "$flag" --confirm || status=$?
           case "$status" in
-            0) echo 'Affected checks passed from a second public network.' >> "$GITHUB_STEP_SUMMARY" ;;
+            0) echo 'Public checks passed with independent observations.' >> "$GITHUB_STEP_SUMMARY" ;;
             1) echo 'An application check failed. Inspect the response and Ray ID.' >> "$GITHUB_STEP_SUMMARY" ;;
-            2) echo 'Cloudflare challenged the same check on the confirmation runner.' >> "$GITHUB_STEP_SUMMARY" ;;
-            3) echo 'Monitoring coverage is inconclusive. Check runner egress and network lookup availability.' >> "$GITHUB_STEP_SUMMARY" ;;
+            2) echo 'Cloudflare challenged the same check on independent public networks.' >> "$GITHUB_STEP_SUMMARY" ;;
+            3) echo 'Public-edge evidence is inconclusive. See the observations and network identities.' >> "$GITHUB_STEP_SUMMARY" ;;
+            4) echo 'One or more required public observations are missing.' >> "$GITHUB_STEP_SUMMARY" ;;
           esac
           exit "$status"
