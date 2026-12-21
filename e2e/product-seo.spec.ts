@@ -30,7 +30,7 @@ test.describe("product + SEO surfaces", () => {
       await page.goto(path);
       const canonical = page.locator('link[rel="canonical"]');
       await expect(canonical).toHaveCount(1);
-      await expect(canonical).toHaveAttribute("href", new URL(path, baseURL).href);
+      await expect(canonical).toHaveJSProperty("href", new URL(path, baseURL).href);
     });
   }
 
