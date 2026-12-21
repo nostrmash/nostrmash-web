@@ -50,6 +50,7 @@ import { toUserFacingErrorMessage } from "@/lib/errors/user-message";
 export const metadata: Metadata = {
   title: "Network",
   description: "Where indexed Nostr events concentrate, and which relays are current.",
+  alternates: { canonical: "/relays" },
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;

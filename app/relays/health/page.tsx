@@ -28,6 +28,7 @@ import { toUserFacingErrorMessage } from "@/lib/errors/user-message";
 export const metadata: Metadata = {
   title: "Relay status",
   description: "Which relays the index is reading now, and which connection checks are failing.",
+  alternates: { canonical: "/relays/health" },
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;

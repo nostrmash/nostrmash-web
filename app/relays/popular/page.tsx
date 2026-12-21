@@ -34,6 +34,7 @@ export const metadata: Metadata = {
   title: "Popular relays",
   description:
     "The most popular Nostr relays ranked by how many users include them in their relay lists.",
+  alternates: { canonical: "/relays/popular" },
 };
 
 export default async function PopularRelaysPage({
