@@ -4,7 +4,9 @@ The December 2026 convergence baseline is `669fa3a87eb46dd3afe2df8c6224a2f87ff37
 
 ## Runtime and package manager
 
-Use Node.js 26.14.0 and pnpm 10.18.1. GitHub Actions reads `.nvmrc`. Workers Builds reads the same version file and the exact `packageManager` field. The standalone Docker image pins the multi-platform Node image digest. Its runtime starts the traced Next.js server directly. The Docker job checks native Linux AMD64 and ARM64, with a read-only container and networking disabled. It verifies startup, loopback HTTP health and a real Sharp WebP conversion. Cloudflare executes the application in workerd. Node provides the build and standalone runtime. [Workers Builds image and version selection](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/)
+Use Node.js 26.14.0 and pnpm 12.30.1. GitHub Actions reads `.nvmrc`. Workers Builds reads the same version file and the exact `packageManager` field. The standalone Docker image pins the multi-platform Node image digest. Its runtime starts the traced Next.js server directly. The Docker job checks native Linux AMD64 and ARM64, with a read-only container and networking disabled. It verifies startup, loopback HTTP health and a real Sharp WebP conversion. Cloudflare executes the application in workerd. Node provides the build and standalone runtime. [Workers Builds image and version selection](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/)
+
+The pnpm lockfile records the pinned manager in a separate YAML document. Existing overrides and the generator peer allowance live in `pnpm-workspace.yaml`. The install uses the registry-verified platform packages for esbuild and workerd without their install scripts. Verify the frozen lockfile and deployment artifacts on the target architecture.
 
 ## TypeScript
 
