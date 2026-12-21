@@ -179,7 +179,7 @@ export default async function NotePage({
     rootEventId,
     semantics,
     summaryProvenance,
-    rateLimited,
+    deferRelatedReads,
   } = await loadNoteFocalData(eventId);
   if (focal && !isReadableNoteKind(focal)) {
     notFound();
@@ -393,7 +393,7 @@ export default async function NotePage({
 
           <div id="conversation-context" className="mt-3">
             <div className="space-y-2">
-              {isReplyNote && !rateLimited ? (
+              {isReplyNote && !deferRelatedReads ? (
                 <Suspense fallback={<Skeleton className="h-16 w-full rounded-xl" />}>
                   <DeferredNoteAncestors
                     eventId={eventId}
@@ -428,7 +428,7 @@ export default async function NotePage({
                   >
                     How engagement is counted
                   </Link>
-                  {!rateLimited && (
+                  {!deferRelatedReads && (
                     <Suspense fallback={null}>
                       <EventSurfaces event={focalWithEngagement} />
                     </Suspense>
@@ -447,7 +447,7 @@ export default async function NotePage({
                 <EmptyState message="No focal note payload was returned." />
               )}
 
-              {!rateLimited && (
+              {!deferRelatedReads && (
                 <Suspense fallback={<Skeleton className="h-48 w-full rounded-xl" />}>
                   <DeferredNoteThread
                     eventId={eventId}
@@ -458,7 +458,7 @@ export default async function NotePage({
                   />
                 </Suspense>
               )}
-              {!rateLimited && !hasFreshZeroReports(noteSummary) && (
+              {!deferRelatedReads && !hasFreshZeroReports(noteSummary) && (
                 <Suspense fallback={null}>
                   <EventReports eventId={eventId} />
                 </Suspense>
@@ -529,7 +529,7 @@ export default async function NotePage({
         ) : null}
 
         <div className="order-3 min-w-0 lg:col-start-1 lg:row-start-2">
-          {!rateLimited && (
+          {!deferRelatedReads && (
             <Suspense fallback={<Skeleton className="h-32 w-full rounded-xl" />}>
               <DeferredNoteRelated eventId={eventId} searchParams={resolvedSearchParams} />
             </Suspense>
@@ -579,7 +579,7 @@ export default async function NotePage({
                 {provenanceDetails.length > 0 ? (
                   <MetadataList items={provenanceDetails} columns={2} />
                 ) : null}
-                {!rateLimited && (
+                {!deferRelatedReads && (
                   <Suspense fallback={null}>
                     <ProvenanceLabelCount eventId={eventId} />
                   </Suspense>

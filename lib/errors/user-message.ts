@@ -17,6 +17,8 @@ function isTimeoutError(error: unknown): boolean {
  */
 export function toUserFacingErrorMessage(error: unknown, fallback: string): string {
   if (isApiError(error)) {
+    if (error.isLookupUnavailable)
+      return "The relay lookup is temporarily unavailable. Try again shortly.";
     if (error.isRateLimited) return RATE_LIMITED;
     if (error.isNotFound) return fallback.trim().length > 0 ? fallback : NOT_FOUND;
     if (error.status >= 500) return fallback.trim().length > 0 ? fallback : GENERIC;

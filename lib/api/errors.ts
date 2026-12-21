@@ -65,6 +65,10 @@ export class ApiError extends Error {
     return this.status === 429;
   }
 
+  get isLookupUnavailable(): boolean {
+    return this.status === 503 && this.code === "lookup_unavailable";
+  }
+
   static fromResponse(
     status: number,
     statusText: string,

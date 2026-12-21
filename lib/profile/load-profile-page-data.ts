@@ -1,6 +1,8 @@
 import { cache } from "react";
 
+import { isApiError } from "@/lib/api/errors";
 import { resolvePubkeyParam } from "@/lib/routing/params";
+import { notePublicSectionError } from "@/lib/caching/note-section-error";
 import { isRecord } from "@/lib/api/normalize/helpers";
 import {
   getAuthorEvents,
@@ -58,6 +60,7 @@ const getProfileSummaryByKey = cache(async (pubkeyOrNpub: string) =>
     includeRisingProfiles: false,
     includeDisplay: true,
     includeReportCount: true,
+    explicitLookupStatus: true,
   })
 );
 
@@ -170,10 +173,15 @@ export async function loadProfileFocalData(pubkeyOrNpub: string) {
   let summary: Awaited<ReturnType<typeof getProfileSummary>> | null = null;
   let profileEnrichment: Awaited<ReturnType<typeof getProfile>> | null = null;
   let summaryNotFound = false;
+  let lookupUnavailable = false;
 
   try {
     summary = await getProfileSummaryCached(pubkeyOrNpub);
   } catch (error) {
+    if (isApiError(error) && error.isLookupUnavailable) {
+      lookupUnavailable = true;
+      await notePublicSectionError("section_panel", error);
+    }
     if (isNotFoundReason(error)) {
       summaryNotFound = true;
     } else {
@@ -187,11 +195,15 @@ export async function loadProfileFocalData(pubkeyOrNpub: string) {
     summaryProfile?.pubkey ?? summary?.pubkey ?? resolvePubkeyParam(pubkeyOrNpub) ?? pubkeyOrNpub;
   const profileRoute = `/profiles/${encodeURIComponent(pubkeyOrNpub)}`;
 
-  const shouldEnrichProfile = !hasIdentityMetadata(summaryProfile);
+  const shouldEnrichProfile = !lookupUnavailable && !hasIdentityMetadata(summaryProfile);
   if (shouldEnrichProfile) {
     try {
-      profileEnrichment = await getProfile(lookupKey, "shortTtl");
+      profileEnrichment = await getProfile(lookupKey, "shortTtl", { explicitLookupStatus: true });
     } catch (error) {
+      if (isApiError(error) && error.isLookupUnavailable) {
+        lookupUnavailable = true;
+        await notePublicSectionError("section_panel", error);
+      }
       // A 404 here just confirms the summary's verdict; anything else is a
       // real failure the reader should hear about.
       if (!isNotFoundReason(error)) {
@@ -201,8 +213,8 @@ export async function loadProfileFocalData(pubkeyOrNpub: string) {
   }
 
   const profile = mergeProfile(summaryProfile, profileEnrichment);
-  const notFound = summaryNotFound && !profileEnrichment;
-  if (summaryNotFound && !notFound) {
+  const notFound = summaryNotFound && !profileEnrichment && !lookupUnavailable;
+  if (summaryNotFound && profileEnrichment) {
     // Summary 404 but enrichment found the profile — the summary projection is
     // lagging. Render what we have and say so.
     errors.push("Profile summary is not available yet; showing basic metadata only.");
@@ -222,6 +234,7 @@ export async function loadProfileFocalData(pubkeyOrNpub: string) {
     contentResolution,
     errorMessage: summarizeLoadErrors(errors) ?? "",
     profileRoute,
+    lookupUnavailable,
     notFound,
   };
 }

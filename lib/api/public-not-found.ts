@@ -19,10 +19,20 @@ export function missingEntityKey(path: string, query: URLSearchParams) {
     : path.startsWith("/api/v1/notes/")
       ? noteProjection
       : undefined;
+  let explicit = false;
   for (const [name, value] of query) {
+    if (
+      name === "lookup_status" &&
+      value === "explicit" &&
+      !explicit &&
+      !path.startsWith("/api/v1/discovery/hashtags/")
+    ) {
+      explicit = true;
+      continue;
+    }
     if (!projection?.has(`${name}=${value}`)) return;
   }
-  return path;
+  return explicit ? `${path}?lookup_status=explicit` : path;
 }
 
 export function recentlyMissing(key: string) {

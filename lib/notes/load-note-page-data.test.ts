@@ -103,8 +103,29 @@ describe("loadNotePageData", () => {
     expect(mocked.getNoteSummary).toHaveBeenCalledWith(id, "shortTtl", {
       includeActivity: false,
       includeReportCount: true,
+      explicitLookupStatus: true,
     });
     expect(notePublicSectionError).toHaveBeenCalledWith("note_summary", "upstream_partial");
+  });
+
+  it("defers alternate and related reads while the primary relay lookup is unavailable", async () => {
+    const id = "a".repeat(64);
+    const unavailable = new ApiError({
+      status: 503,
+      code: "lookup_unavailable",
+      path: `/api/v1/notes/${id}/summary`,
+      message: "",
+    });
+    mocked.getNoteSummary.mockRejectedValueOnce(unavailable);
+
+    const data = await loadNotePageData(id, { view: "full" });
+
+    expect(data.errorMessage).toContain("relay lookup is temporarily unavailable");
+    expect(mocked.getEvent).not.toHaveBeenCalled();
+    expect(mocked.getThread).not.toHaveBeenCalled();
+    expect(mocked.getEventCounts).not.toHaveBeenCalled();
+    expect(mocked.getEventSeenOn).not.toHaveBeenCalled();
+    expect(notePublicSectionError).toHaveBeenCalledExactlyOnceWith("note_summary", unavailable);
   });
 
   it("keeps the canonical note and defers optional reads after a summary 429", async () => {
