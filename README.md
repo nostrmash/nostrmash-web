@@ -141,7 +141,7 @@ Before deploy, make sure you have:
 - set `NOSTRMASH_API_BASE_URL` and `NEXT_PUBLIC_SITE_URL` (the checked-in `wrangler.jsonc` already sets the production values)
 - the `WORKER_SELF_REFERENCE` service binding (`nostrmash-web`), the Images binding, and the `SUGGEST_RATE_LIMITER` rate limit (`namespace_id` is account-specific)
 
-CI deploys only from a push to `main`, and only after quality, the OpenNext build, and Playwright pass. The deploy job uses the `production` environment. It runs `pnpm exec tsx scripts/cloudflare-deploy-preflight.ts --live` before Wrangler. That check refuses to start when `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_ACCOUNT_ID` is missing or malformed, and it never falls back to another account or to interactive OAuth. A failed OpenNext build is a separate earlier job. A failed preflight is an authentication or permission failure.
+PRs target `main`. Quality, OpenNext and browser checks qualify merges. The release commit must also pass both offline Docker checks. Merging a PR does not deploy. Publish an immutable `vMAJOR.MINOR.PATCH` release for the exact qualified SHA. Use numbered `-rc.N` prereleases only for intentional production candidates. The production workflow checks Cloudflare credentials with the existing preflight.
 
 The preflight calls `wrangler whoami` and `wrangler r2 bucket info`. It does not create the bucket and it does not deploy. Create `nostrmash-web-opennext-cache` in the same account before the first deploy. OpenNext still tries to populate that bucket during deploy.
 
@@ -165,7 +165,9 @@ Create the token at `https://dash.cloudflare.com/profile/api-tokens` as an **acc
 
 Do not grant every account. Do not put the token in the repository. Zone, Workers Routes, Write is required only if a later deploy adds or changes a route. The checked-in `wrangler.jsonc` has no routes.
 
-GitHub Actions deploys `main` to production once quality, the Cloudflare build, and the browser tests pass. The deploy job requires the production environment credentials above. After deployment, `release-health` uses a short-lived GitHub Actions identity to verify the deployed commit renders. In parallel, `prod-validate` checks the public site and API anonymously and reports Cloudflare challenges. Cloudflare Workers Builds runs branch previews with `npx wrangler preview`. Set its production deploy command to `npx wrangler deploy --dry-run` so only GitHub Actions promotes traffic.
+Publishing the release starts `release-deploy.yml`. If an automation used `GITHUB_TOKEN` to publish, dispatch the workflow on `main` with that release's numeric `release_id`. The workflow summary records the SHA, deployment and Worker version. The authenticated release render and public-edge probe verify production. Workers Builds uses a production dry run. Existing branch previews stay independent.
+
+For emergency rollback, pause new release dispatches and use **Cloudflare → nostrmash-web → Deployments** to restore the previous qualified Worker version. Verify public pages and the API contract, record the restored version, then resume with a higher qualified release. Keep configuration and bindings in place.
 
 ## Contributing
 
