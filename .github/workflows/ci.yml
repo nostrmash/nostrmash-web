@@ -114,7 +114,12 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Install Playwright Chromium, WebKit, and Firefox
-        run: pnpm exec playwright install --with-deps chromium webkit firefox
+        timeout-minutes: 15
+        run: |
+          # The hosted x64 runner reads this list for the Ubuntu archive.
+          # Keep the distribution and its signed sources, using Canonical directly.
+          printf '%s\n' 'https://archive.ubuntu.com/ubuntu' | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+          pnpm exec playwright install --with-deps chromium webkit firefox
 
       - name: Build
         run: pnpm build
