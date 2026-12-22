@@ -89,7 +89,9 @@ cp .env.example .env.local
 
 ## Local development
 
-Use Node.js 20.19+, 22.12+, or 23.2+ (CI uses 22) and pnpm 10.18.1. Enable Corepack, or install the pnpm version in `package.json` `packageManager`, so you do not mix lockfiles.
+Use Node.js 26.14.0 (`.nvmrc`) and pnpm 12.30.1. Install the exact pnpm version from `package.json` or install Corepack separately and enable its pnpm shim. Node.js 26 does not bundle Corepack.
+
+See [frontend toolchain](docs/frontend-toolchain.md) for the compiler, framework, and dependency compatibility policy.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -114,6 +116,8 @@ pnpm test:visual
 `pnpm validate` runs format check, lint, and typecheck. `pnpm check:api-types` verifies the generated OpenAPI types. `pnpm audit:deps` prints every advisory and fails on ones that are not listed, with a reason, in `security/accepted-advisories.json`. `pnpm test:visual` writes local screenshot evidence under `artifacts/visual-evidence/`. The evaluation notes are in `docs/frontend-cross-pollination.md`.
 
 ## Cloudflare deployment
+
+See [public-edge observation](docs/public-edge-observation.md) for the monitoring limitation and how to interpret release and public-probe outcomes.
 
 OpenNext and Wrangler config live in:
 
