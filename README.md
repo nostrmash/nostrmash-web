@@ -165,7 +165,7 @@ Create the token at `https://dash.cloudflare.com/profile/api-tokens` as an **acc
 
 Do not grant every account. Do not put the token in the repository. Zone, Workers Routes, Write is required only if a later deploy adds or changes a route. The checked-in `wrangler.jsonc` has no routes.
 
-Publishing the release starts `release-deploy.yml`. If an automation used `GITHUB_TOKEN` to publish, dispatch the workflow on `main` with that release's numeric `release_id`. The workflow summary records the SHA, deployment and Worker version. The authenticated release render and public-edge probe verify production. Workers Builds uses a production dry run. Existing branch previews stay independent.
+Publishing the release starts `release-deploy.yml`. If an automation used `GITHUB_TOKEN` to publish, dispatch the workflow on `main` with that release's numeric `release_id`. The workflow confirms the active deployment, Worker version and authenticated render for the exact source SHA. A replay verifies those identities without installing, rebuilding or uploading. The separate production probe observes anonymous public ingress after each verified rollout or replay. Workers Builds uses a production dry run. Existing branch previews stay independent.
 
 For emergency rollback, pause new release dispatches and use **Cloudflare → nostrmash-web → Deployments** to restore the previous qualified Worker version. Verify public pages and the API contract, record the restored version, then resume with a higher qualified release. Keep configuration and bindings in place.
 

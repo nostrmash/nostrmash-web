@@ -78,7 +78,7 @@ jobs:
           case "$status" in
             0) echo 'Public checks passed with independent observations.' >> "$GITHUB_STEP_SUMMARY" ;;
             1) echo 'An application check failed. Inspect the response and Ray ID.' >> "$GITHUB_STEP_SUMMARY" ;;
-            2) echo 'Cloudflare challenged the same check on independent public networks.' >> "$GITHUB_STEP_SUMMARY" ;;
+            2) echo 'Public-edge observation inconclusive. Cloudflare challenged the same check on independent public networks.' >> "$GITHUB_STEP_SUMMARY" ;;
             3) echo 'Public-edge evidence is inconclusive. See the observations and network identities.' >> "$GITHUB_STEP_SUMMARY" ;;
             4) echo 'One or more required public observations are missing.' >> "$GITHUB_STEP_SUMMARY" ;;
           esac

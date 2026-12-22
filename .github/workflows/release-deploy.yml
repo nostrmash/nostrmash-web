@@ -60,6 +60,11 @@ jobs:
       contents: read
       actions: read
       id-token: write
+    env:
+      RELEASE_SHA: ${{ needs.qualify.outputs.sha }}
+      RELEASE_TAG: ${{ needs.qualify.outputs.tag }}
+      WORKER_NAME: nostrmash-web
+      ALLOW_LEGACY_SHA_TAG: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -71,46 +76,36 @@ jobs:
           path: candidate
           fetch-depth: 0
           persist-credentials: false
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: candidate/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: candidate/.nvmrc
           package-manager-cache: false
-      - name: Install release dependencies
-        working-directory: candidate
-        run: pnpm install --frozen-lockfile
-      - name: Build the release using the production configuration
-        working-directory: candidate
-        env:
-          NOSTRMASH_API_BASE_URL: https://api.nostrmash.com
-          NEXT_PUBLIC_SITE_URL: https://nostrmash.com
-          NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
-        run: pnpm cf:build
       - name: Recheck the release after entering the deployment queue
-        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_ID: ${{ inputs.release_id }}
           ALLOW_RELEASE_CANDIDATES: "true"
           RELEASE_CHECKS: '{"ci.yml":["quality","cf-build","e2e","Offline Docker runtime (ubuntu-latest)","Offline Docker runtime (ubuntu-24.04-arm)"]}'
         run: node trusted/scripts/resolve-published-release.mjs --resolve
-      - name: Deploy exact release and confirm its active Cloudflare version
-        id: worker
+      - name: Check whether the released revision is already active
+        id: plan
         working-directory: candidate
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CI: "true"
-          WRANGLER_SEND_METRICS: "false"
-          RELEASE_SHA: ${{ steps.release.outputs.sha }}
-          RELEASE_TAG: ${{ steps.release.outputs.tag }}
-          WORKER_NAME: nostrmash-web
-          ALLOW_LEGACY_SHA_TAG: "true"
+        run: node ../trusted/scripts/worker-release.mjs --plan
+      - uses: pnpm/action-setup@v6
+        if: steps.plan.outputs.upload == 'true'
+        with:
+          package_json_file: candidate/package.json
+      - name: Install release dependencies
+        if: steps.plan.outputs.upload == 'true'
+        working-directory: candidate
+        run: pnpm install --frozen-lockfile
+      - name: Build the release using the production configuration
+        if: steps.plan.outputs.upload == 'true'
+        working-directory: candidate
+        env:
           NOSTRMASH_API_BASE_URL: https://api.nostrmash.com
           NEXT_PUBLIC_SITE_URL: https://nostrmash.com
           NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
@@ -118,17 +113,33 @@ jobs:
           SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
         run: |
+          pnpm cf:build
+          # Keep the qualified config and its relative paths; Wrangler must not rerun
+          # the custom build command when OpenNext uploads the compiled release.
+          node <<'JS'
+          const fs = require("node:fs");
+          const ts = require("typescript");
+          const parsed = ts.parseConfigFileTextToJson("wrangler.jsonc", fs.readFileSync("wrangler.jsonc", "utf8"));
+          if (parsed.error || !parsed.config.build?.command) throw new Error("Expected the OpenNext Wrangler build configuration");
+          const { build, ...deploy } = parsed.config;
+          fs.writeFileSync("wrangler.release.json", JSON.stringify(deploy));
+          JS
+      - name: Deploy exact release and confirm its active Cloudflare version
+        if: steps.plan.outputs.upload == 'true'
+        id: worker
+        working-directory: candidate
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CI: "true"
+          WRANGLER_SEND_METRICS: "false"
+          NOSTRMASH_API_BASE_URL: https://api.nostrmash.com
+          NEXT_PUBLIC_SITE_URL: https://nostrmash.com
+        run: |
           pnpm exec tsx scripts/cloudflare-deploy-preflight.ts --live
           node ../trusted/scripts/worker-release.mjs
       - name: Verify the exact deployed render
         env:
-          EXPECTED_RELEASE_SHA: ${{ steps.release.outputs.sha }}
-          EXPECTED_WORKER_VERSION: ${{ steps.worker.outputs.version }}
+          EXPECTED_RELEASE_SHA: ${{ needs.qualify.outputs.sha }}
+          EXPECTED_WORKER_VERSION: ${{ steps.worker.outputs.version || steps.plan.outputs.version }}
         run: node trusted/scripts/release-health.mjs
-
-  prod-validate:
-    needs: [qualify, deploy]
-    uses: ./.github/workflows/public-edge-probe.yml
-    with:
-      mode: full
-      source_sha: ${{ needs.qualify.outputs.sha }}

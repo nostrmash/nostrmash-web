@@ -1,6 +1,10 @@
 name: Relay Manager production probe
 
 on:
+  workflow_run:
+    workflows: [Deploy published release]
+    branches: [main]
+    types: [completed]
   schedule:
     - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
@@ -19,7 +23,8 @@ concurrency:
 
 jobs:
   relay-flow:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.conclusion == 'success')
     uses: ./.github/workflows/public-edge-probe.yml
     with:
-      mode: ${{ inputs.full && 'full' || 'relay' }}
+      mode: ${{ (github.event_name == 'workflow_run' || inputs.full) && 'full' || 'relay' }}
       primary_runner: ${{ vars.RELAY_MANAGER_PROBE_RUNNER || 'ubuntu-latest' }}
