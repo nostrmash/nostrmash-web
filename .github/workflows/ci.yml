@@ -92,11 +92,8 @@ jobs:
           fi
 
   e2e:
-    runs-on: ubuntu-latest
-    # Match the runner OS and locked Playwright browsers without the Ubuntu mirror.
-    container:
-      image: mcr.microsoft.com/playwright:v1.66.1-resolute@sha256:07fc423d482c7c7f6d901f2f0ed3b1c8d091210f10d413a4ea03d8d3a24ec8d7
-      options: --ipc=host
+    # Browser qualification needs the hosted VM's Firefox sandbox.
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     needs: quality
 
@@ -117,7 +114,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Install Playwright Chromium, WebKit, and Firefox
-        run: pnpm exec playwright install chromium webkit firefox
+        run: pnpm exec playwright install --with-deps chromium webkit firefox
 
       - name: Build
         run: pnpm build
