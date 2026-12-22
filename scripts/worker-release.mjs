@@ -6,7 +6,8 @@ const { CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, WORKER_NAME, RELEASE_SHA, R
   process.env;
 const fullSha = /^[a-f0-9]{40}$/;
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-const annotation = `release ${RELEASE_TAG} ${RELEASE_SHA}`;
+// OpenNext forwards Wrangler arguments through a shell. Keep this identity one word.
+const annotation = `release:${RELEASE_TAG}:${RELEASE_SHA}`;
 
 function requireEvidence(condition, message) {
   if (!condition) throw new Error(message);
@@ -46,7 +47,7 @@ async function activeDeployment() {
 }
 
 function requireForward(active) {
-  const current = /^release (v\S+) ([a-f0-9]{40})$/.exec(active.message ?? "");
+  const current = /^release:(v[^:]+):([a-f0-9]{40})$/.exec(active.message ?? "");
   let liveSha;
   if (current) {
     const version = (tag_name) =>
