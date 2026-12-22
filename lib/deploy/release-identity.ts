@@ -16,9 +16,9 @@ export async function releaseCommit(authorization: string | null, getKey: JWTVer
     });
     if (
       payload.repository_id === "1459061535" &&
-      payload.workflow_ref === "nostrmash/nostrmash-web/.github/workflows/ci.yml@refs/heads/main" &&
+      payload.workflow_ref === "nostrmash/nostrmash-web/.github/workflows/release-deploy.yml@refs/heads/main" &&
       payload.ref === "refs/heads/main" &&
-      payload.event_name === "push" &&
+      payload.event_name === "workflow_dispatch" &&
       payload.environment === "production" &&
       typeof payload.sha === "string" &&
       /^[a-f0-9]{40}$/.test(payload.sha)

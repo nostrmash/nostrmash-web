@@ -7,9 +7,9 @@ const keys = await generateKeyPair("RS256");
 const sha = "a".repeat(40);
 const claims = {
   repository_id: "1459061535",
-  workflow_ref: "nostrmash/nostrmash-web/.github/workflows/ci.yml@refs/heads/main",
+  workflow_ref: "nostrmash/nostrmash-web/.github/workflows/release-deploy.yml@refs/heads/main",
   ref: "refs/heads/main",
-  event_name: "push",
+  event_name: "workflow_dispatch",
   environment: "production",
   iss: "https://token.actions.githubusercontent.com",
   aud: releaseAudience,
@@ -25,7 +25,7 @@ async function credential(overrides: JWTPayload) {
 }
 
 describe("release identity", () => {
-  it("accepts a signed production main push from the deployment workflow", async () => {
+  it("accepts a signed production dispatch from protected main", async () => {
     expect(await releaseCommit(await credential({}), async () => keys.publicKey)).toBe(sha);
   });
   it.each([
