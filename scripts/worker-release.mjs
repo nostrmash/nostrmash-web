@@ -102,14 +102,22 @@ async function run() {
   );
 
   let active = await activeDeployment();
-  if (active.message !== annotation || active.tag !== RELEASE_SHA.slice(0, 16)) {
+  const alreadyActive = () =>
+    active.message === annotation && active.tag === RELEASE_SHA.slice(0, 16);
+  if (!alreadyActive()) {
     requireForward(active);
+    if (process.argv.includes("--plan")) {
+      appendFileSync(process.env.GITHUB_OUTPUT, "upload=true\n");
+      console.log("The qualified release advances the active Worker.");
+      return;
+    }
     execFileSync(
       "pnpm",
       [
         "exec",
         "wrangler",
         "deploy",
+        "--config=wrangler.release.json",
         "--keep-vars",
         "--tag",
         RELEASE_SHA.slice(0, 16),
@@ -121,10 +129,12 @@ async function run() {
     active = await activeDeployment();
   }
 
-  requireEvidence(
-    active.message === annotation && active.tag === RELEASE_SHA.slice(0, 16),
-    "Active Worker version does not prove the released commit"
-  );
+  requireEvidence(alreadyActive(), "Active Worker version does not prove the released commit");
+  if (process.argv.includes("--plan")) {
+    console.log(
+      "The exact release is already active. Skipping dependency installation, build and upload."
+    );
+  }
   appendFileSync(
     process.env.GITHUB_STEP_SUMMARY,
     `Cloudflare Worker \`${WORKER_NAME}\`, deployment \`${active.deployment}\`, version \`${active.id}\`.\n`
