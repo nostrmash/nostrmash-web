@@ -171,6 +171,7 @@ export default async function NotePage({
     notFound();
   }
   const eventId = resolveEventIdParam(eventIdParam) ?? eventIdParam;
+  const nevent = hintedEventReference(eventIdParam, eventId);
   const resolvedSearchParams = await searchParams;
   const {
     authorsByPubkey,
@@ -187,7 +188,7 @@ export default async function NotePage({
     semantics,
     summaryProvenance,
     deferRelatedReads,
-  } = await loadNoteFocalData(eventId, hintedEventReference(eventIdParam, eventId));
+  } = await loadNoteFocalData(eventId, nevent);
   if (focal && !isReadableNoteKind(focal)) {
     notFound();
   }
@@ -313,6 +314,7 @@ export default async function NotePage({
   const referenceIds = referencedNoteIds(focal, noteSummary?.quote_repost_context, eventId);
   const noteBech32 =
     (focal ? (addressableMediaNaddr(focal) ?? liveActivityNaddr(focal)) : null) ??
+    nevent ??
     encodeNevent({
       id: eventId,
       author: typeof focal?.pubkey === "string" ? focal.pubkey : undefined,
@@ -321,7 +323,7 @@ export default async function NotePage({
     hexToNote(eventId) ??
     eventId;
   const noteAbsoluteUrl = absoluteUrl(`/notes/${encodeURIComponent(eventId)}`);
-  const embedHtml = `<iframe src="${absoluteUrl(`/embed/notes/${encodeURIComponent(eventId)}`)}" width="560" height="220" style="border:0;border-radius:12px;max-width:100%" loading="lazy"></iframe>`;
+  const embedHtml = `<iframe src="${absoluteUrl(`/embed/notes/${encodeURIComponent(nevent ?? eventId)}`)}" width="560" height="220" style="border:0;border-radius:12px;max-width:100%" loading="lazy"></iframe>`;
   const noteContent =
     typeof focal?.content === "string" && focal.content.trim().length > 0
       ? focal.content.trim()

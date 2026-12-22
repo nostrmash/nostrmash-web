@@ -20,14 +20,12 @@ export default async function EmbedNotePage({ params }: { params: Params }) {
   const { eventId } = await params;
   if (!isValidEventIdParam(eventId)) notFound();
   const resolvedId = resolveEventIdParam(eventId) ?? eventId;
+  const nevent = hintedEventReference(eventId, resolvedId);
 
   let note = null;
   let author: Profile | undefined;
   try {
-    const summary = await getNoteSummaryCached(
-      resolvedId,
-      hintedEventReference(eventId, resolvedId)
-    );
+    const summary = await getNoteSummaryCached(resolvedId, nevent);
     const baseNote = summary.note ?? null;
     if (baseNote && !isReadableNoteKind(baseNote)) notFound();
     note = baseNote
@@ -55,7 +53,7 @@ export default async function EmbedNotePage({ params }: { params: Params }) {
       />
       <p className="text-ink-faint mt-3 text-center text-xs">
         <Link
-          href={absoluteUrl(`/notes/${encodeURIComponent(resolvedId)}`)}
+          href={absoluteUrl(`/notes/${encodeURIComponent(nevent ?? resolvedId)}`)}
           className="text-link hover:underline"
           target="_blank"
           rel="noopener noreferrer"
