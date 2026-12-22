@@ -6,7 +6,11 @@ import { applyEngagementStats, isRecord } from "@/components/explorer/utils";
 import { isReadableNoteKind } from "@/lib/api/normalize";
 import { getNoteSummaryCached } from "@/lib/notes/load-note-page-data";
 import { resolveContentReferences } from "@/lib/notes/resolve-content-refs";
-import { isValidEventIdParam, resolveEventIdParam } from "@/lib/routing/params";
+import {
+  hintedEventReference,
+  isValidEventIdParam,
+  resolveEventIdParam,
+} from "@/lib/routing/params";
 import { absoluteUrl } from "@/lib/seo/metadata";
 import type { Profile } from "@/lib/types/api";
 
@@ -16,11 +20,12 @@ export default async function EmbedNotePage({ params }: { params: Params }) {
   const { eventId } = await params;
   if (!isValidEventIdParam(eventId)) notFound();
   const resolvedId = resolveEventIdParam(eventId) ?? eventId;
+  const nevent = hintedEventReference(eventId, resolvedId);
 
   let note = null;
   let author: Profile | undefined;
   try {
-    const summary = await getNoteSummaryCached(resolvedId);
+    const summary = await getNoteSummaryCached(resolvedId, nevent);
     const baseNote = summary.note ?? null;
     if (baseNote && !isReadableNoteKind(baseNote)) notFound();
     note = baseNote
@@ -48,7 +53,7 @@ export default async function EmbedNotePage({ params }: { params: Params }) {
       />
       <p className="text-ink-faint mt-3 text-center text-xs">
         <Link
-          href={absoluteUrl(`/notes/${encodeURIComponent(resolvedId)}`)}
+          href={absoluteUrl(`/notes/${encodeURIComponent(nevent ?? resolvedId)}`)}
           className="text-link hover:underline"
           target="_blank"
           rel="noopener noreferrer"

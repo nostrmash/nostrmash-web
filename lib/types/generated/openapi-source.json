@@ -1,8 +1,8 @@
 {
   "repository": "nostrmash/nostrmash",
-  "revision": "df62249727c4320ca06fdf60eaba117b02b2f02b",
+  "revision": "9ba1945ceeb32d72066f01a48a4d2de745a0f3e4",
   "path": "docs/openapi.yaml",
-  "sha256": "9235530a0d5270ce8211fcd30c79b5a8ee6e05773303833824e6532e7a5d0a6b",
-  "pullRequest": 249,
-  "artifactSourceSha": "df62249727c4320ca06fdf60eaba117b02b2f02b"
+  "sha256": "b1f78a9f1e0715cf86bb3cebe63301f7ec063726a36c830b0f79f781d1320ae5",
+  "pullRequest": 262,
+  "artifactSourceSha": "9ba1945ceeb32d72066f01a48a4d2de745a0f3e4"
 }

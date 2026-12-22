@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { encodeNevent } from "../lib/nostr/nip19";
+
 const FOCAL_ID = "a".repeat(64);
 const AUTHOR_PK = "b".repeat(64);
 
@@ -116,5 +118,37 @@ test.describe("product + SEO surfaces", () => {
     await page.goto(`/embed/notes/${FOCAL_ID}`);
     await expect(page.getByText(/hello/i)).toBeVisible();
     await expect(page.getByRole("navigation")).toHaveCount(0);
+  });
+
+  test("shared note keeps relay hints through search and embed navigation", async ({
+    page,
+    baseURL,
+  }) => {
+    const nevent = encodeNevent({
+      id: FOCAL_ID,
+      author: AUTHOR_PK,
+      relays: ["wss://relay.example"],
+    })!;
+    const noteUrl = new URL(`/notes/${nevent}`, baseURL).href;
+    const embedUrl = new URL(`/embed/notes/${nevent}`, baseURL).href;
+
+    await page.goto(`/search?q=${encodeURIComponent(`nostr:${nevent}`)}`);
+    await expect(page).toHaveURL(noteUrl);
+    await expect(page.locator('link[rel="canonical"]')).toHaveJSProperty(
+      "href",
+      new URL(`/notes/${FOCAL_ID}`, baseURL).href
+    );
+    await expect(page.getByRole("link", { name: "Open in client" })).toHaveAttribute(
+      "href",
+      `nostr:${nevent}`
+    );
+    await page.getByText("Embed", { exact: true }).click();
+    await expect(page.locator("pre", { hasText: embedUrl })).toBeVisible();
+
+    await page.goto(embedUrl);
+    await expect(page.getByRole("link", { name: "Open on NostrMash" })).toHaveAttribute(
+      "href",
+      noteUrl
+    );
   });
 });

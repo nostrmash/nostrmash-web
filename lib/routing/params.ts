@@ -41,6 +41,21 @@ export function resolveEventIdParam(value: string): string | null {
   return null;
 }
 
+/** Preserve only share links that carry routing advice for this event. */
+export function hintedEventReference(value: string, eventId: string): string | undefined {
+  const reference = stripNostrPrefix(value);
+  if (reference.length > 5000 || !BECH32_NEVENT.test(reference)) return undefined;
+  const decoded = decodeNip19(reference);
+  if (decoded?.type !== "nevent" || decoded.data.id !== eventId.toLowerCase()) return undefined;
+  if (!decoded.data.relays?.length && !decoded.data.author) return undefined;
+  return reference.toLowerCase();
+}
+
+export function noteHref(eventId: string, reference?: string): string {
+  const hint = reference && hintedEventReference(reference, eventId);
+  return `/notes/${encodeURIComponent(hint || eventId)}`;
+}
+
 /** Resolve a route param to a hex pubkey when possible. */
 export function resolvePubkeyParam(value: string): string | null {
   const trimmed = stripNostrPrefix(value);

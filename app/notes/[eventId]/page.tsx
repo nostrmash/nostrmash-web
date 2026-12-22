@@ -54,7 +54,11 @@ import { getNoteSummaryCached, loadNoteFocalData } from "@/lib/notes/load-note-p
 import { referencedNoteIds } from "@/lib/notes/referenced-notes";
 import { summarizeNoteText } from "@/lib/notes/summary-text";
 import { resolveReplyParent } from "@/lib/notes/thread-tree";
-import { isValidEventIdParam, resolveEventIdParam } from "@/lib/routing/params";
+import {
+  hintedEventReference,
+  isValidEventIdParam,
+  resolveEventIdParam,
+} from "@/lib/routing/params";
 import { absoluteUrl, buildEntityMetadata } from "@/lib/seo/metadata";
 
 type Params = Promise<{ eventId: string }>;
@@ -95,7 +99,10 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   }
   const resolvedId = resolveEventIdParam(eventId) ?? eventId;
   try {
-    const payload = await getNoteSummaryCached(resolvedId);
+    const payload = await getNoteSummaryCached(
+      resolvedId,
+      hintedEventReference(eventId, resolvedId)
+    );
     const note = payload.note;
     if (note && !isReadableNoteKind(note)) {
       return {
@@ -164,6 +171,7 @@ export default async function NotePage({
     notFound();
   }
   const eventId = resolveEventIdParam(eventIdParam) ?? eventIdParam;
+  const nevent = hintedEventReference(eventIdParam, eventId);
   const resolvedSearchParams = await searchParams;
   const {
     authorsByPubkey,
@@ -180,7 +188,7 @@ export default async function NotePage({
     semantics,
     summaryProvenance,
     deferRelatedReads,
-  } = await loadNoteFocalData(eventId);
+  } = await loadNoteFocalData(eventId, nevent);
   if (focal && !isReadableNoteKind(focal)) {
     notFound();
   }
@@ -306,6 +314,7 @@ export default async function NotePage({
   const referenceIds = referencedNoteIds(focal, noteSummary?.quote_repost_context, eventId);
   const noteBech32 =
     (focal ? (addressableMediaNaddr(focal) ?? liveActivityNaddr(focal)) : null) ??
+    nevent ??
     encodeNevent({
       id: eventId,
       author: typeof focal?.pubkey === "string" ? focal.pubkey : undefined,
@@ -314,7 +323,7 @@ export default async function NotePage({
     hexToNote(eventId) ??
     eventId;
   const noteAbsoluteUrl = absoluteUrl(`/notes/${encodeURIComponent(eventId)}`);
-  const embedHtml = `<iframe src="${absoluteUrl(`/embed/notes/${encodeURIComponent(eventId)}`)}" width="560" height="220" style="border:0;border-radius:12px;max-width:100%" loading="lazy"></iframe>`;
+  const embedHtml = `<iframe src="${absoluteUrl(`/embed/notes/${encodeURIComponent(nevent ?? eventId)}`)}" width="560" height="220" style="border:0;border-radius:12px;max-width:100%" loading="lazy"></iframe>`;
   const noteContent =
     typeof focal?.content === "string" && focal.content.trim().length > 0
       ? focal.content.trim()

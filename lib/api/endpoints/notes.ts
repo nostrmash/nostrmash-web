@@ -47,11 +47,17 @@ const EVENTS_BATCH_MAX = 200;
 export async function getEvent(
   eventId: string,
   cacheClass: CacheClass = "requestTime",
-  options?: { explicitLookupStatus?: boolean }
+  options?: { explicitLookupStatus?: boolean; nevent?: string }
 ) {
   return fetchApiJson<EventDetailResponse>(nativeApiV1Routes.eventById(eventId), {
     cacheClass,
-    query: options?.explicitLookupStatus ? { lookup_status: "explicit" } : undefined,
+    query:
+      options?.explicitLookupStatus || options?.nevent
+        ? {
+            ...(options.explicitLookupStatus ? { lookup_status: "explicit" } : {}),
+            ...(options.nevent ? { nevent: options.nevent } : {}),
+          }
+        : undefined,
   });
 }
 
@@ -278,6 +284,7 @@ export async function getNoteSummary(
     includeActivity?: boolean;
     includeReportCount?: boolean;
     explicitLookupStatus?: boolean;
+    nevent?: string;
   }
 ) {
   const response = await fetchApiJson<NoteSummaryApiResponse>(
@@ -288,6 +295,7 @@ export async function getNoteSummary(
         ...(options?.includeActivity === false ? { include_activity: "false" } : {}),
         ...(options?.includeReportCount ? { include_report_count: "true" } : {}),
         ...(options?.explicitLookupStatus ? { lookup_status: "explicit" } : {}),
+        ...(options?.nevent ? { nevent: options.nevent } : {}),
       },
     }
   );
