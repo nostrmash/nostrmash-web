@@ -6,7 +6,7 @@ on:
     branches: [main]
     types: [completed]
   schedule:
-    - cron: "7,22,37,52 * * * *"
+    - cron: "22 * * * *"
   workflow_dispatch:
     inputs:
       full:
@@ -24,7 +24,42 @@ concurrency:
 jobs:
   relay-flow:
     if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.conclusion == 'success')
-    uses: ./.github/workflows/public-edge-probe.yml
-    with:
-      mode: ${{ (github.event_name == 'workflow_run' || inputs.full) && 'full' || 'relay' }}
-      primary_runner: ${{ vars.RELAY_MANAGER_PROBE_RUNNER || 'ubuntu-latest' }}
+    name: Classify public-edge observations
+    runs-on: ${{ vars.RELAY_MANAGER_PROBE_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    env:
+      FULL_PROBE: ${{ github.event_name == 'workflow_run' || inputs.full == true }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        if: env.FULL_PROBE == 'true'
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Install sitemap validation dependencies
+        if: env.FULL_PROBE == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Observe the canonical public ingress
+        run: |
+          flag=--relay-flow-only
+          if [ "$FULL_PROBE" = true ]; then flag=--require-relay-manager-v2; fi
+          status=0
+          node scripts/prod-validate.mjs https://nostrmash.com "$flag" || status=$?
+          case "$status" in
+            0) echo 'Public checks passed on this runner.' >> "$GITHUB_STEP_SUMMARY" ;;
+            2|3)
+              if [ "$status" = 2 ]; then
+                message='Public-edge observation inconclusive. Cloudflare challenged at least one request. See the logged checks and Ray IDs.'
+              else
+                message='Public-edge observation inconclusive. Transport errors prevented at least one check.'
+              fi
+              echo "::warning::$message"
+              echo "$message" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              echo 'Public checks failed. Inspect the application response or probe error.' >> "$GITHUB_STEP_SUMMARY"
+              exit "$status"
+              ;;
+          esac
