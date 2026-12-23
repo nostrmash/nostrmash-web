@@ -42,7 +42,7 @@ The **Relay Manager production probe** checks account lookup, optimization, exac
 node scripts/prod-validate.mjs https://nostrmash.com --relay-flow-only
 ```
 
-The main-branch deployment runs the full site validator with `--require-relay-manager-v2`. Both validators report HTTP 403 immediately with available Ray IDs. Check the outer Ray on the website, any upstream Ray on the public API, and connector health for private service failures.
+After the release workflow verifies production, a separate job runs the full site validator with `--require-relay-manager-v2`. Both validators report challenge-marked responses with available Ray IDs. Check the outer Ray on the website, any upstream Ray on the public API, and connector health for private service failures.
 
 ## Cross-repository release gate
 
@@ -68,6 +68,4 @@ Set `RELAY_MANAGER_ARTIFACTS=1` to capture screenshots and video. The integratio
 
 The mobile browser checks run Android Chromium and iPhone WebKit profiles. The remote-signer test exchanges encrypted NIP-46 messages with a disposable signer and verifies that publication occurs only after review. For a physical-device release check, use a test account and a signer app on each platform. Exercise first-time preview and authorization, signer rejection, a successful replacement and receipt recovery after reloading. Check the same flow with VoiceOver or TalkBack enabled.
 
-The scheduled and post-deploy probes check the public edge with bot protection enabled. A failed application check fails the primary job. A Cloudflare challenge records the check and Ray ID and starts a second job that repeats the affected checks. The default runners are Linux and macOS. Set `PUBLIC_EDGE_CONFIRM_RUNNER` to an independent runner label if needed.
-
-The confirmation job checks the egress networks using Cloudflare trace and RIPEstat routing data. It requires different routed prefixes and either different originating networks or different Cloudflare locations. If an affected check passes independently, the workflow reports a single-network challenge. Exit 2 on confirmation means both networks were challenged on the same check. Exit 3 means independent coverage could not be established and needs monitoring follow-up. Running the probe directly still exits 2 on any challenge.
+The hourly Relay Manager probe checks the public edge with bot protection enabled. An application or probe failure fails the job. A Cloudflare challenge or transport error posts an inconclusive warning and identifies the affected checks in the log. Watchdog separately checks backend readiness. Use the direct probe on an independent public connection when investigating an inconclusive result.
