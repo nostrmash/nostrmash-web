@@ -177,17 +177,15 @@ describe("fetchApiJson timeouts", () => {
     async (resource, suffix, lookup_status, control, proof, completed) => {
       vi.stubGlobal(
         "fetch",
-        vi
-          .fn()
-          .mockResolvedValueOnce(
-            Response.json(
-              { error: { code: "not_found" } },
-              {
-                status: 404,
-                headers: { "cache-control": control, "x-nostrmash-lookup-evidence": proof },
-              }
-            )
+        vi.fn().mockResolvedValueOnce(
+          Response.json(
+            { error: { code: "not_found" } },
+            {
+              status: 404,
+              headers: { "cache-control": control, "x-nostrmash-lookup-evidence": proof },
+            }
           )
+        )
       );
       const path = "/api/v1/" + resource + "/" + "cd".repeat(32) + suffix;
       await expect(fetchApiJson(path, { query: { lookup_status } })).rejects.toMatchObject({
