@@ -94,6 +94,21 @@ export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
 
+export function rateLimitNotice(error: unknown): string | undefined {
+  if (!isApiError(error) || !error.isRateLimited) return undefined;
+  const delay = error.retryAfter;
+  const seconds =
+    delay && /^\d+$/.test(delay)
+      ? Number(delay)
+      : delay
+        ? Math.ceil((Date.parse(delay) - Date.now()) / 1000)
+        : 0;
+  if (Number.isSafeInteger(seconds) && seconds > 0) {
+    return `The index is busy. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
+  }
+  return "The index is busy. Try again shortly.";
+}
+
 export function isAbortError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const name = "name" in error ? String((error as { name?: unknown }).name) : "";

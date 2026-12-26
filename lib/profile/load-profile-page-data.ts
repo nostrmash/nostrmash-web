@@ -1,6 +1,6 @@
 import { cache } from "react";
 
-import { isApiError } from "@/lib/api/errors";
+import { isApiError, rateLimitNotice } from "@/lib/api/errors";
 import { resolvePubkeyParam } from "@/lib/routing/params";
 import { notePublicSectionError } from "@/lib/caching/note-section-error";
 import { isRecord } from "@/lib/api/normalize/helpers";
@@ -82,7 +82,9 @@ function hasIdentityMetadata(profile: Profile | null | undefined): boolean {
 }
 
 function isNotFoundReason(reason: unknown): boolean {
-  return reason instanceof Error && /API 404:/i.test(reason.message);
+  return isApiError(reason)
+    ? reason.isNotFound
+    : reason instanceof Error && /API 404:/i.test(reason.message);
 }
 
 function mergeProfile(
@@ -178,14 +180,14 @@ export async function loadProfileFocalData(pubkeyOrNpub: string) {
   try {
     summary = await getProfileSummaryCached(pubkeyOrNpub);
   } catch (error) {
-    if (isApiError(error) && error.isLookupUnavailable) {
-      lookupUnavailable = true;
-      await notePublicSectionError("section_panel", error);
-    }
     if (isNotFoundReason(error)) {
       summaryNotFound = true;
     } else {
-      errors.push(toUserFacingErrorMessage(error, "Failed to load profile summary."));
+      lookupUnavailable = true;
+      await notePublicSectionError("section_panel", error);
+      errors.push(
+        rateLimitNotice(error) ?? toUserFacingErrorMessage(error, "Failed to load profile summary.")
+      );
     }
   }
 
@@ -200,14 +202,13 @@ export async function loadProfileFocalData(pubkeyOrNpub: string) {
     try {
       profileEnrichment = await getProfile(lookupKey, "shortTtl", { explicitLookupStatus: true });
     } catch (error) {
-      if (isApiError(error) && error.isLookupUnavailable) {
+      if (!isNotFoundReason(error)) {
         lookupUnavailable = true;
         await notePublicSectionError("section_panel", error);
-      }
-      // A 404 here just confirms the summary's verdict; anything else is a
-      // real failure the reader should hear about.
-      if (!isNotFoundReason(error)) {
-        errors.push(toUserFacingErrorMessage(error, "Failed to enrich profile metadata."));
+        errors.push(
+          rateLimitNotice(error) ??
+            toUserFacingErrorMessage(error, "Failed to enrich profile metadata.")
+        );
       }
     }
   }
@@ -222,7 +223,9 @@ export async function loadProfileFocalData(pubkeyOrNpub: string) {
   const semantics = extractNativeApiSemantics(summary, profileEnrichment);
   const about = typeof profile?.about === "string" ? profile.about : "";
   const contentResolution =
-    about.length > 0 ? await resolveContentReferences([about]).catch(() => undefined) : undefined;
+    !lookupUnavailable && about.length > 0
+      ? await resolveContentReferences([about]).catch(() => undefined)
+      : undefined;
 
   return {
     summary,
