@@ -80,6 +80,10 @@ test.describe("profile page", () => {
   }) => {
     await page.goto(`/profiles/${DEGRADED_RELATED_PK}`);
     const related = page.locator("#related-profiles");
+    const loadRelated = related.getByRole("button", { name: "Load related profiles" });
+    await expect(loadRelated).toBeVisible();
+    await loadRelated.focus();
+    await page.keyboard.press("Enter");
     await expect(
       related.getByText(
         "Related profiles are unavailable right now; showing trending profiles instead."

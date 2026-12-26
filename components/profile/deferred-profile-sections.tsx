@@ -1,5 +1,6 @@
 import Link from "@/components/app-link";
 
+import { OnDemandSection } from "@/components/notes/on-demand-section";
 import { LoadMoreList } from "@/components/data/load-more-list";
 import { ProfileRelatedRail } from "@/components/profile/profile-related-rail";
 import { ProfileActivityFeed } from "@/components/profile/profile-activity-feed";
@@ -270,74 +271,105 @@ export async function DeferredProfileDiscovery({
 }) {
   const data = await loadProfileDiscoveryData(
     { lookupKey, summaryRecord, profileRoute },
-    searchParams
+    searchParams,
+    { deferUnrequestedFallback: true }
   );
-  const isFallback = data.relatedSource === "trending-fallback";
-  const relatedPeople = isFallback
-    ? data.relatedProfiles
-    : data.relatedProfiles.filter((profile) => mapRelatedProfileReasons(profile).length > 0);
-  const hasProfiles = relatedPeople.length > 0;
+  async function loadRelatedProfiles() {
+    "use server";
+    const requested = await loadProfileDiscoveryData(
+      { lookupKey, summaryRecord: null, profileRoute },
+      { ...searchParams, related: "1" }
+    );
+    if (requested.errorMessage) throw new Error(requested.errorMessage);
+    return { content: <ProfileRelatedResults data={requested} /> };
+  }
 
   return (
     <div id="related-profiles">
       <SectionCard
         title="Related discovery"
-        description={
-          isFallback
-            ? "Related profiles are unavailable right now; showing trending profiles instead."
-            : "Ordered by a combined score. Each card lists interactions, replies, shares, and shared topics."
-        }
+        description="Ordered by a combined score. Each card lists interactions, replies, shares, and shared topics."
       >
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-ink-muted text-xs font-medium">
-              {isFallback ? "Trending profiles" : "Related profiles"}
-            </p>
-            {isFallback ? (
-              <Pill
-                tone="neutral"
-                title={
-                  data.relatedDegradedReason
-                    ? `Upstream reason: ${data.relatedDegradedReason}`
-                    : undefined
-                }
+        {data.relatedFallbackHref ? (
+          <>
+            <OnDemandSection label="Load related profiles" load={loadRelatedProfiles} />
+            <noscript>
+              <Link
+                href={data.relatedFallbackHref}
+                className="text-link inline-flex min-h-9 items-center text-sm"
               >
-                Fallback
-              </Pill>
-            ) : null}
-          </div>
-          {hasProfiles ? (
-            <>
-              <ProfileRelatedRail profiles={relatedPeople} allowWithoutReason={isFallback} />
-              {typeof data.relatedProfilesNextCursor === "string" &&
-              data.relatedProfilesNextCursor.length > 0 ? (
-                <Link
-                  href={data.relatedProfilesContinuationHref}
-                  className="text-link inline-block text-sm"
-                >
-                  Continue {isFallback ? "trending" : "related"} profiles
-                </Link>
-              ) : null}
-            </>
-          ) : (
-            <EmptyState
-              message="Related profiles are not available for this account yet."
-              actions={
-                <Link href="/trending/profiles" className="text-link text-sm">
-                  Browse trending profiles
-                </Link>
-              }
-            />
-          )}
-        </div>
+                Load related profiles
+              </Link>
+            </noscript>
+          </>
+        ) : (
+          <ProfileRelatedResults data={data} />
+        )}
       </SectionCard>
+    </div>
+  );
+}
 
-      <div className="mt-3 space-y-3">
-        <DebugDisclosure
-          title="Debug payload: related profiles fallback"
-          data={data.relatedProfilesFallbackPayload ?? {}}
-        />
+function ProfileRelatedResults({
+  data,
+}: {
+  data: Awaited<ReturnType<typeof loadProfileDiscoveryData>>;
+}) {
+  const isFallback = data.relatedSource === "trending-fallback";
+  const relatedPeople = isFallback
+    ? data.relatedProfiles
+    : data.relatedProfiles.filter((profile) => mapRelatedProfileReasons(profile).length > 0);
+
+  return (
+    <div className="space-y-3">
+      {isFallback ? (
+        <p className="text-ink-muted text-sm">
+          Related profiles are unavailable right now; showing trending profiles instead.
+        </p>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-ink-muted text-xs font-medium">
+          {isFallback ? "Trending profiles" : "Related profiles"}
+        </p>
+        {isFallback ? (
+          <Pill
+            tone="neutral"
+            title={
+              data.relatedDegradedReason
+                ? `Upstream reason: ${data.relatedDegradedReason}`
+                : undefined
+            }
+          >
+            Fallback
+          </Pill>
+        ) : null}
       </div>
+      {relatedPeople.length > 0 ? (
+        <>
+          <ProfileRelatedRail profiles={relatedPeople} allowWithoutReason={isFallback} />
+          {data.relatedProfilesNextCursor ? (
+            <Link
+              href={data.relatedProfilesContinuationHref}
+              className="text-link inline-block text-sm"
+            >
+              Continue {isFallback ? "trending" : "related"} profiles
+            </Link>
+          ) : null}
+        </>
+      ) : (
+        <EmptyState
+          message="Related profiles are not available for this account yet."
+          actions={
+            <Link href="/trending/profiles" className="text-link text-sm">
+              Browse trending profiles
+            </Link>
+          }
+        />
+      )}
+      <DebugDisclosure
+        title="Debug payload: related profiles fallback"
+        data={data.relatedProfilesFallbackPayload ?? {}}
+      />
     </div>
   );
 }

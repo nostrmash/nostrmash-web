@@ -667,7 +667,8 @@ export async function loadProfileDiscoveryData(
     summaryRecord: Record<string, unknown> | null;
     profileRoute: string;
   },
-  resolvedSearchParams: Record<string, string | string[] | undefined>
+  resolvedSearchParams: Record<string, string | string[] | undefined>,
+  options?: { deferUnrequestedFallback?: boolean }
 ) {
   const relatedProfilesCursor = readSearchParam(resolvedSearchParams, "related_profiles_cursor");
   const currentSearchParams = toUrlSearchParams(resolvedSearchParams);
@@ -682,9 +683,19 @@ export async function loadProfileDiscoveryData(
     summaryRecord?.partial === false &&
     Array.isArray(summaryRelatedDiscovery?.related_profiles) &&
     summaryRelatedDiscovery.related_profiles.length === 0;
+  const needsFallback = summaryRelatedProfiles.length === 0 && !confirmedEmpty;
+  const deferredFallback =
+    needsFallback &&
+    options?.deferUnrequestedFallback === true &&
+    !relatedProfilesCursor &&
+    readSearchParam(resolvedSearchParams, "related") !== "1";
   const usingFallbackEndpoint =
-    typeof relatedProfilesCursor === "string" ||
-    (summaryRelatedProfiles.length === 0 && !confirmedEmpty);
+    Boolean(relatedProfilesCursor) || (needsFallback && !deferredFallback);
+  const relatedQuery = new URLSearchParams(currentSearchParams);
+  relatedQuery.set("related", "1");
+  const relatedFallbackHref = deferredFallback
+    ? `${profileRoute}?${relatedQuery}#related-profiles`
+    : undefined;
 
   let relatedProfilesFallbackPayload: Awaited<ReturnType<typeof getRelatedProfiles>> | null = null;
 
@@ -731,6 +742,7 @@ export async function loadProfileDiscoveryData(
   return {
     errorMessage: summarizeLoadErrors(errors) ?? "",
     relatedProfiles,
+    relatedFallbackHref,
     relatedSource,
     relatedDegradedReason,
     relatedProfilesContinuationHref,
