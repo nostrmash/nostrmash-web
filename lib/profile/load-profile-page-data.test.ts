@@ -367,6 +367,23 @@ describe("loadProfilePageData", () => {
   });
 
   describe("related profiles source", () => {
+    it("defers an off-screen fallback until requested and keeps the selected tab", async () => {
+      const input = {
+        lookupKey: "a".repeat(64),
+        profileRoute: "/profiles/example",
+        summaryRecord: null,
+      };
+      const options = { deferUnrequestedFallback: true };
+      const initial = await loadProfileDiscoveryData(input, { tab: "replies" }, options);
+      expect(initial.relatedFallbackHref).toBe(
+        "/profiles/example?tab=replies&related=1#related-profiles"
+      );
+      expect(mocked.getRelatedProfiles).not.toHaveBeenCalled();
+      const requested = await loadProfileDiscoveryData(input, { related: "1" }, options);
+      expect(requested.relatedFallbackHref).toBeUndefined();
+      expect(mocked.getRelatedProfiles).toHaveBeenCalledTimes(1);
+    });
+
     const pubkey = "c".repeat(64);
 
     beforeEach(() => {

@@ -221,13 +221,23 @@ describe("loadNotePageData", () => {
   it("defers ancestors and paginated replies when the thread returns 429", async () => {
     mocked.getThread.mockRejectedValueOnce(new ApiError({ status: 429, path: "", message: "" }));
     const page = await loadNoteThreadData("a".repeat(64), { replies_cursor: "more" }, 10);
-    expect(page.rateLimited && page.repliesReadFailed).toBe(true);
+    expect(page.deferThreadEnrichment && page.repliesReadFailed).toBe(true);
     expect(mocked.getEventAncestors).not.toHaveBeenCalled();
     expect(mocked.getEventReplies).not.toHaveBeenCalled();
     expect(notePublicSectionError).toHaveBeenCalledExactlyOnceWith(
       "note_thread",
       expect.objectContaining({ status: 429 })
     );
+  });
+
+  it("does not fan out conversation recovery after an origin 503", async () => {
+    mocked.getThread.mockRejectedValueOnce(
+      new ApiError({ status: 503, code: "overloaded", path: "", message: "" })
+    );
+    const page = await loadNoteThreadData("a".repeat(64), { replies_cursor: "more" }, 10);
+    expect(page.deferThreadEnrichment && page.repliesReadFailed).toBe(true);
+    expect(mocked.getEventAncestors).not.toHaveBeenCalled();
+    expect(mocked.getEventReplies).not.toHaveBeenCalled();
   });
 
   it.each([

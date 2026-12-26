@@ -71,7 +71,7 @@ export async function DeferredNoteThread({
   // only when this page is the root. A reply's own "1 reply" is a different scope.
   const isThreadRoot = eventId.toLowerCase() === rootEventId.toLowerCase();
   const data = await loadThreadOnce(eventId, searchParams, replyCount, known);
-  if (data.rateLimited) return <SoftRefreshNote message={data.errorMessage} />;
+  if (data.deferThreadEnrichment) return <SoftRefreshNote message={data.errorMessage} />;
   const [stats, commentPage] = await Promise.all([
     isThreadRoot ? loadThreadActivityStats(rootEventId) : Promise.resolve(null),
     loadNoteComments(eventId, data.contentResolution),
