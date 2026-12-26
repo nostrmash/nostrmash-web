@@ -166,6 +166,38 @@ describe("fetchApiJson timeouts", () => {
   });
 
   it.each([
+    ["users", "/summary", "explicit", "no-store", "completed-profile", true],
+    ["users", "/summary", undefined, "no-store", "completed-profile", false],
+    ["users", "/summary", "explicit", "public", "completed-profile", false],
+    ["users", "/summary", "explicit", "no-store", "unknown", false],
+    ["profiles", "", "explicit", "no-store", "completed-profile", false],
+    ["notes", "/summary", "explicit", "no-store", "completed-profile", false],
+  ] as const)(
+    "checks the completed miss contract for %s / %s / %s / %s / %s",
+    async (resource, suffix, lookup_status, control, proof, completed) => {
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValueOnce(
+            Response.json(
+              { error: { code: "not_found" } },
+              {
+                status: 404,
+                headers: { "cache-control": control, "x-nostrmash-lookup-evidence": proof },
+              }
+            )
+          )
+      );
+      const path = "/api/v1/" + resource + "/" + "cd".repeat(32) + suffix;
+      await expect(fetchApiJson(path, { query: { lookup_status } })).rejects.toMatchObject({
+        status: 404,
+        isCompletedProfileMiss: completed,
+      });
+    }
+  );
+
+  it.each([
     { status: 503, code: "lookup_unavailable", query: { lookup_status: "explicit" } },
     { status: 404, code: "not_found", query: undefined },
   ])(
