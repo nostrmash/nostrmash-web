@@ -197,6 +197,10 @@ describe("loadNotePageData", () => {
         expect(page.errorMessage).toContain("temporarily unavailable");
       } else {
         expect(mocked.getThread).toHaveBeenCalledTimes(1);
+        expect(notePublicSectionError).toHaveBeenCalledWith(
+          "note_event",
+          expect.objectContaining({ status: 404 })
+        );
       }
     }
   );

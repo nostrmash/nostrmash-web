@@ -89,6 +89,7 @@ function readContextFlags(resolvedSearchParams: Record<string, string | string[]
 export async function loadNoteFocalData(eventId: string, nevent?: string) {
   const errors: string[] = [];
   let summaryFailure: unknown;
+  let canonicalFailure: unknown;
   let noteSummary: Awaited<ReturnType<typeof getNoteSummary>> | null = null;
   let eventPayload: Awaited<ReturnType<typeof getEvent>> | null = null;
   let eventSeenOnPayload: Awaited<ReturnType<typeof getEventSeenOn>> | null = null;
@@ -116,6 +117,7 @@ export async function loadNoteFocalData(eventId: string, nevent?: string) {
         ...(nevent ? { nevent } : {}),
       });
     } catch (error) {
+      canonicalFailure = error;
       errors.push(toUserFacingErrorMessage(error, ""));
       backoff = rateLimitNotice(error);
       if (!(isApiError(error) && error.isNotFound)) {
@@ -236,6 +238,13 @@ export async function loadNoteFocalData(eventId: string, nevent?: string) {
     !noteSummary && !eventPayload && compactErrors.length > 0
       ? (summarizeLoadErrors(compactErrors) ?? "")
       : "";
+
+  if (!backoff && errorMessage && !focal) {
+    await notePublicSectionError(
+      canonicalFailure ? "note_event" : "note_summary",
+      canonicalFailure ?? summaryFailure
+    );
+  }
 
   const semantics = extractNativeApiSemantics(
     noteSummary,
