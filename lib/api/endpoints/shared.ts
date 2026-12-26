@@ -261,7 +261,7 @@ export async function withPubkeyCandidates<T>(
       const isTimeout = isApiTimeoutError(error);
       const isNotFound = error instanceof ApiError && error.isNotFound;
       const hasNext = index < candidates.length - 1;
-      if (!hasNext || isTimeout || !isNotFound) {
+      if (!hasNext || isTimeout || !isNotFound || error.isCompletedProfileMiss) {
         throw lastError;
       }
     }

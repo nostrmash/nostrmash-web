@@ -342,6 +342,21 @@ describe("loadProfilePageData", () => {
     expect(getProfile).not.toHaveBeenCalled();
   });
 
+  it("skips the exact lookup only for the completed profile evidence", async () => {
+    vi.mocked(getProfileSummary).mockRejectedValueOnce(
+      new ApiError({
+        status: 404,
+        code: "not_found",
+        lookupEvidence: "completed-profile",
+        path: "",
+        message: "API 404: profile not found",
+      })
+    );
+    const data = await loadProfileFocalData("a".repeat(64));
+    expect(data.notFound).toBe(true);
+    expect(getProfile).not.toHaveBeenCalled();
+  });
+
   it("flags notFound when the summary 404s and enrichment finds nothing", async () => {
     mocked.getProfileSummary.mockRejectedValue(new Error("API 404: not found"));
     mocked.getProfile.mockRejectedValue(new Error("API 404: not found"));
