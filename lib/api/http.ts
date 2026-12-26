@@ -451,7 +451,8 @@ export async function fetchApiJson<T>(
       errorBody,
       response.headers.get("x-request-id") ?? outboundRequestId,
       `${message}${details}`,
-      response.headers.get("retry-after") ?? undefined
+      response.headers.get("retry-after") ?? undefined,
+      response.headers.get("x-nostrmash-lookup-evidence") ?? undefined
     );
     if (
       missingKey &&

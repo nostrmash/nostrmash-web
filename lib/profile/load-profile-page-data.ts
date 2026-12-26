@@ -175,6 +175,7 @@ export async function loadProfileFocalData(pubkeyOrNpub: string) {
   let summary: Awaited<ReturnType<typeof getProfileSummary>> | null = null;
   let profileEnrichment: Awaited<ReturnType<typeof getProfile>> | null = null;
   let summaryNotFound = false;
+  let completedMiss = false;
   let lookupUnavailable = false;
 
   try {
@@ -182,6 +183,7 @@ export async function loadProfileFocalData(pubkeyOrNpub: string) {
   } catch (error) {
     if (isNotFoundReason(error)) {
       summaryNotFound = true;
+      completedMiss = isApiError(error) && error.isCompletedProfileMiss;
     } else {
       lookupUnavailable = true;
       await notePublicSectionError("section_panel", error);
@@ -197,7 +199,8 @@ export async function loadProfileFocalData(pubkeyOrNpub: string) {
     summaryProfile?.pubkey ?? summary?.pubkey ?? resolvePubkeyParam(pubkeyOrNpub) ?? pubkeyOrNpub;
   const profileRoute = `/profiles/${encodeURIComponent(pubkeyOrNpub)}`;
 
-  const shouldEnrichProfile = !lookupUnavailable && !hasIdentityMetadata(summaryProfile);
+  const shouldEnrichProfile =
+    !lookupUnavailable && !completedMiss && !hasIdentityMetadata(summaryProfile);
   if (shouldEnrichProfile) {
     try {
       profileEnrichment = await getProfile(lookupKey, "shortTtl", { explicitLookupStatus: true });
