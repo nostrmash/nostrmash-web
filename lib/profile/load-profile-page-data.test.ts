@@ -331,6 +331,17 @@ describe("loadProfilePageData", () => {
     expect(data.errorMessage).toMatch(/Failed to load profile summary|summary failed/i);
   });
 
+  it("honors summary Retry-After without an exact profile fallback", async () => {
+    vi.mocked(getProfileSummary).mockRejectedValueOnce(
+      new ApiError({ status: 429, path: "", message: "", retryAfter: "12" })
+    );
+    const data = await loadProfileFocalData("a".repeat(64));
+    expect(data.lookupUnavailable).toBe(true);
+    expect(data.notFound).toBe(false);
+    expect(data.errorMessage).toContain("12 seconds");
+    expect(getProfile).not.toHaveBeenCalled();
+  });
+
   it("flags notFound when the summary 404s and enrichment finds nothing", async () => {
     mocked.getProfileSummary.mockRejectedValue(new Error("API 404: not found"));
     mocked.getProfile.mockRejectedValue(new Error("API 404: not found"));

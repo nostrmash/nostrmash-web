@@ -145,19 +145,16 @@ describe("loadNotePageData", () => {
     expect(notePublicSectionError).toHaveBeenCalledExactlyOnceWith("note_summary", unavailable);
   });
 
-  it("keeps the canonical note and defers optional reads after a summary 429", async () => {
+  it("honors summary Retry-After before canonical or optional work", async () => {
     const id = "a".repeat(64);
     mocked.getNoteSummary.mockRejectedValueOnce(
       new ApiError({ status: 429, path: "", message: "", retryAfter: "12" })
     );
-    mocked.getEvent.mockResolvedValueOnce({
-      event: { id, pubkey: "b".repeat(64), content: "still readable", kind: 1, created_at: 20 },
-    });
     const page = await loadNotePageData(id, { view: "full", replies_cursor: "more" });
-    expect(page.focal?.content).toBe("still readable");
+    expect(page.focal).toBeUndefined();
     expect(page.errorMessage).toContain("12 seconds");
-    expect(mocked.getEvent).toHaveBeenCalledTimes(1);
     for (const fn of [
+      mocked.getEvent,
       mocked.getEventCounts,
       mocked.getEventSeenOn,
       mocked.getThread,
@@ -171,6 +168,54 @@ describe("loadNotePageData", () => {
       "note_summary",
       expect.objectContaining({ status: 429 })
     );
+  });
+
+  it.each([404, 503])(
+    "runs canonical recovery before optional calls after a projection 404 (%i)",
+    async (status) => {
+      const id = "a".repeat(64);
+      mocked.getNoteSummary.mockRejectedValueOnce(
+        new ApiError({ status: 404, path: "", message: "" })
+      );
+      mocked.getEvent.mockRejectedValueOnce(
+        new ApiError({
+          status,
+          path: "",
+          message: "",
+          code: status === 503 ? "lookup_unavailable" : "not_found",
+        })
+      );
+
+      const page = await loadNotePageData(id, { view: "full" });
+
+      expect(page.focal).toBeUndefined();
+      expect(mocked.getEvent).toHaveBeenCalledTimes(1);
+      expect(mocked.getEventCounts).not.toHaveBeenCalled();
+      expect(mocked.getEventSeenOn).not.toHaveBeenCalled();
+      if (status === 503) {
+        expect(mocked.getThread).not.toHaveBeenCalled();
+        expect(page.errorMessage).toContain("temporarily unavailable");
+      } else {
+        expect(mocked.getThread).toHaveBeenCalledTimes(1);
+        expect(notePublicSectionError).toHaveBeenCalledWith(
+          "note_event",
+          expect.objectContaining({ status: 404 })
+        );
+      }
+    }
+  );
+
+  it("recovers a readable canonical note when the summary projection is absent", async () => {
+    const id = "a".repeat(64);
+    const note = { id, pubkey: "b".repeat(64), content: "still readable", kind: 1, created_at: 20 };
+    mocked.getNoteSummary.mockRejectedValueOnce(
+      new ApiError({ status: 404, path: "", message: "" })
+    );
+    mocked.getEvent.mockResolvedValueOnce({ event: note });
+    const data = await loadNoteFocalData(id);
+    expect(data.focal).toEqual(note);
+    expect(mocked.getEvent).toHaveBeenCalledBefore(mocked.getEventSeenOn);
+    expect(mocked.getEvent).toHaveBeenCalledBefore(mocked.getEventCounts);
   });
 
   it("defers ancestors and paginated replies when the thread returns 429", async () => {
@@ -195,7 +240,10 @@ describe("loadNotePageData", () => {
     "uses the detail fallback only when the summary is incomplete: %o",
     async (counts, fallback) => {
       const id = "a".repeat(64);
-      mocked.getNoteSummary.mockResolvedValue({ counts });
+      mocked.getNoteSummary.mockResolvedValue({
+        counts,
+        note: { id, pubkey: "b".repeat(64), content: "readable", kind: 1, created_at: 20 },
+      });
       await loadNoteFocalData(id);
       expect(mocked.getEventCounts).toHaveBeenCalledTimes(fallback ? 1 : 0);
     }

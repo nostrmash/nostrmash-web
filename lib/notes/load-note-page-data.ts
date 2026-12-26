@@ -3,7 +3,7 @@ import { cache } from "react";
 
 import type { NoteContentResolution } from "@/components/explorer/note-content";
 import { applyEngagementStats } from "@/components/explorer/utils";
-import { isApiError } from "@/lib/api/errors";
+import { isApiError, rateLimitNotice } from "@/lib/api/errors";
 import { normalizeEventRecord } from "@/lib/api/normalize/entities";
 import { isRecord } from "@/lib/api/normalize/helpers";
 import {
@@ -48,16 +48,6 @@ export const getNoteSummaryCached = cache(async (eventId: string, nevent?: strin
   return summary;
 });
 
-function rateLimitNotice(error: unknown): string | undefined {
-  if (!isApiError(error) || !error.isRateLimited) return undefined;
-  const delay = error.retryAfter;
-  if (delay && /^\d+$/.test(delay) && Number(delay) > 0) {
-    const seconds = Number(delay);
-    return `The index is busy. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
-  }
-  return "The index is busy. Try again shortly.";
-}
-
 function hasCanonicalPayloadFields(note: EventRecord | undefined, eventId: string): boolean {
   if (!note) return false;
   if (typeof note.id !== "string" || note.id.length === 0) return false;
@@ -99,6 +89,7 @@ function readContextFlags(resolvedSearchParams: Record<string, string | string[]
 export async function loadNoteFocalData(eventId: string, nevent?: string) {
   const errors: string[] = [];
   let summaryFailure: unknown;
+  let canonicalFailure: unknown;
   let noteSummary: Awaited<ReturnType<typeof getNoteSummary>> | null = null;
   let eventPayload: Awaited<ReturnType<typeof getEvent>> | null = null;
   let eventSeenOnPayload: Awaited<ReturnType<typeof getEventSeenOn>> | null = null;
@@ -111,13 +102,33 @@ export async function loadNoteFocalData(eventId: string, nevent?: string) {
     errors.push(toUserFacingErrorMessage(error, "Failed to load note summary."));
   }
 
-  const summaryUnavailable = isApiError(summaryFailure) && summaryFailure.isLookupUnavailable;
-  let backoff = summaryUnavailable
-    ? toUserFacingErrorMessage(summaryFailure, "")
-    : rateLimitNotice(summaryFailure);
-  const focalFromPrimary = noteSummary?.note;
+  let backoff = rateLimitNotice(summaryFailure);
+  if (summaryFailure && !(isApiError(summaryFailure) && summaryFailure.isNotFound)) {
+    backoff ??= toUserFacingErrorMessage(summaryFailure, "Failed to load note summary.");
+    await notePublicSectionError("note_summary", summaryFailure);
+  }
+
   const shouldFetchCanonicalEvent =
-    !summaryUnavailable && !hasCanonicalPayloadFields(focalFromPrimary, eventId);
+    !backoff && !hasCanonicalPayloadFields(noteSummary?.note, eventId);
+  if (shouldFetchCanonicalEvent) {
+    try {
+      eventPayload = await getEvent(eventId, nevent ? "requestTime" : "shortTtl", {
+        explicitLookupStatus: true,
+        ...(nevent ? { nevent } : {}),
+      });
+    } catch (error) {
+      canonicalFailure = error;
+      errors.push(toUserFacingErrorMessage(error, ""));
+      backoff = rateLimitNotice(error);
+      if (!(isApiError(error) && error.isNotFound)) {
+        backoff ??= toUserFacingErrorMessage(error, "");
+        await notePublicSectionError("note_event", error);
+      }
+    }
+  }
+
+  const focal = eventPayload?.event ?? noteSummary?.note;
+  const hasFocal = hasCanonicalPayloadFields(focal, eventId);
   const counts = noteSummary?.counts;
   const confirmedNoReactions =
     counts?.reaction_count === 0 &&
@@ -126,6 +137,7 @@ export async function loadNoteFocalData(eventId: string, nevent?: string) {
     (counts.trusted_engagement_share === null || readTrustedEngagementShare(counts) !== undefined);
   const shouldFetchCounts =
     !backoff &&
+    hasFocal &&
     !confirmedNoReactions &&
     (!counts ||
       Object.keys(counts).length === 0 ||
@@ -134,51 +146,27 @@ export async function loadNoteFocalData(eventId: string, nevent?: string) {
   const summaryRelayHints =
     (isRecord(noteSummary) && Array.isArray((noteSummary as Record<string, unknown>).seen_on)) ||
     (isRecord(summaryProvenance) && Array.isArray(summaryProvenance.relays));
-  const shouldFetchSeenOn = !backoff && !summaryRelayHints;
-
-  const [eventResult, seenOnResult, countsResult] = await Promise.allSettled([
-    shouldFetchCanonicalEvent
-      ? getEvent(eventId, nevent ? "requestTime" : "shortTtl", {
-          explicitLookupStatus: true,
-          ...(nevent ? { nevent } : {}),
-        })
-      : Promise.resolve(null),
-    shouldFetchSeenOn ? getEventSeenOn(eventId, "shortTtl") : Promise.resolve(null),
-    !summaryUnavailable && shouldFetchCounts
-      ? getEventCounts(eventId, "shortTtl")
-      : Promise.resolve(null),
+  const shouldFetchSeenOn = !backoff && hasFocal && !summaryRelayHints;
+  const [seenOnResult, countsResult] = await Promise.allSettled([
+    shouldFetchSeenOn ? getEventSeenOn(eventId, "shortTtl") : null,
+    shouldFetchCounts ? getEventCounts(eventId, "shortTtl") : null,
   ]);
 
-  if (eventResult.status === "fulfilled") eventPayload = eventResult.value;
-  else if (shouldFetchCanonicalEvent) {
-    errors.push(toUserFacingErrorMessage(eventResult.reason, ""));
-  }
   if (seenOnResult.status === "fulfilled") eventSeenOnPayload = seenOnResult.value;
-  else if (shouldFetchSeenOn) {
-    errors.push(toUserFacingErrorMessage(seenOnResult.reason, ""));
-  }
   if (countsResult.status === "fulfilled") eventCountsPayload = countsResult.value;
-  else if (shouldFetchCounts) {
-    errors.push(toUserFacingErrorMessage(countsResult.reason, ""));
-  }
-
-  if (backoff) {
-    await notePublicSectionError("note_summary", summaryFailure);
-  } else {
-    for (const [section, result] of [
-      ["note_event", eventResult],
-      ["note_seen_on", seenOnResult],
-      ["note_counts", countsResult],
-    ] as const) {
-      if (result.status !== "rejected") continue;
-      backoff =
-        isApiError(result.reason) && result.reason.isLookupUnavailable
-          ? toUserFacingErrorMessage(result.reason, "")
-          : rateLimitNotice(result.reason);
-      if (backoff) {
-        await notePublicSectionError(section, result.reason);
-        break;
-      }
+  for (const [section, result] of [
+    ["note_seen_on", seenOnResult],
+    ["note_counts", countsResult],
+  ] as const) {
+    if (result.status !== "rejected") continue;
+    backoff =
+      rateLimitNotice(result.reason) ??
+      (isApiError(result.reason) && result.reason.isLookupUnavailable
+        ? toUserFacingErrorMessage(result.reason, "")
+        : undefined);
+    if (backoff) {
+      await notePublicSectionError(section, result.reason);
+      break;
     }
   }
 
@@ -187,9 +175,6 @@ export async function loadNoteFocalData(eventId: string, nevent?: string) {
       ? (noteSummary.author.profile as Profile)
       : undefined;
 
-  const focal = shouldFetchCanonicalEvent
-    ? (eventPayload?.event ?? noteSummary?.note)
-    : noteSummary?.note;
   const summaryAuthorKey = authorProfileFromSummary?.pubkey?.toLowerCase();
   const focalKey = focal?.pubkey?.toLowerCase();
   const authorsByPubkey: Record<string, Profile> = {};
@@ -255,9 +240,10 @@ export async function loadNoteFocalData(eventId: string, nevent?: string) {
       : "";
 
   if (!backoff && errorMessage && !focal) {
-    if (eventResult.status === "rejected")
-      await notePublicSectionError("note_event", eventResult.reason);
-    else await notePublicSectionError("note_summary", summaryFailure);
+    await notePublicSectionError(
+      canonicalFailure ? "note_event" : "note_summary",
+      canonicalFailure ?? summaryFailure
+    );
   }
 
   const semantics = extractNativeApiSemantics(
