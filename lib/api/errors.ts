@@ -35,6 +35,7 @@ export class ApiError extends Error {
   readonly path: string;
   readonly body?: ApiErrorBody;
   readonly upstreamRay?: string;
+  readonly lookupEvidence?: string;
 
   constructor(options: {
     status: number;
@@ -45,6 +46,7 @@ export class ApiError extends Error {
     retryAfter?: string;
     body?: ApiErrorBody;
     upstreamRay?: string;
+    lookupEvidence?: string;
   }) {
     super(options.message);
     this.name = "ApiError";
@@ -55,10 +57,17 @@ export class ApiError extends Error {
     this.path = options.path;
     this.body = options.body;
     this.upstreamRay = options.upstreamRay;
+    this.lookupEvidence = options.lookupEvidence;
   }
 
   get isNotFound(): boolean {
     return this.status === 404;
+  }
+
+  get isCompletedProfileMiss(): boolean {
+    return (
+      this.isNotFound && this.code === "not_found" && this.lookupEvidence === "completed-profile"
+    );
   }
 
   get isRateLimited(): boolean {
@@ -76,7 +85,8 @@ export class ApiError extends Error {
     body: ApiErrorBody | undefined,
     requestIdHeader: string | null,
     message: string,
-    retryAfter?: string
+    retryAfter?: string,
+    lookupEvidence?: string
   ): ApiError {
     return new ApiError({
       status,
@@ -86,6 +96,7 @@ export class ApiError extends Error {
       requestId: extractRequestId(body, requestIdHeader),
       body,
       retryAfter,
+      lookupEvidence,
     });
   }
 }

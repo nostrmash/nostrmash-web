@@ -444,6 +444,20 @@ export async function fetchApiJson<T>(
 
     const message = parseErrorMessage(errorBody, response.statusText);
     const details = errorText ? ` (${errorText.slice(0, 240)})` : "";
+    // Only the explicit, non-cacheable native profile summary can attest
+    // this lookup. Never reuse a header from another route or representation.
+    const completedProfile =
+      response.status === 404 &&
+      !response.redirected &&
+      !options?.sensitive &&
+      !options?.init &&
+      !options?.fetcher &&
+      /^[/]api[/]v1[/]users[/][0-9a-f]{64}[/]summary$/.test(path) &&
+      query.get("lookup_status") === "explicit" &&
+      (response.headers.get("cache-control") ?? "")
+        .split(",")
+        .some((value) => value.trim().toLowerCase() === "no-store") &&
+      response.headers.get("x-nostrmash-lookup-evidence") === "completed-profile";
     const apiError = ApiError.fromResponse(
       response.status,
       response.statusText,
@@ -451,7 +465,8 @@ export async function fetchApiJson<T>(
       errorBody,
       response.headers.get("x-request-id") ?? outboundRequestId,
       `${message}${details}`,
-      response.headers.get("retry-after") ?? undefined
+      response.headers.get("retry-after") ?? undefined,
+      completedProfile ? "completed-profile" : undefined
     );
     if (
       missingKey &&

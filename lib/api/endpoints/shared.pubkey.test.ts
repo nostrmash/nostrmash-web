@@ -24,6 +24,22 @@ describe("pubkey candidate helpers", () => {
     expect(operation).toHaveBeenCalledTimes(2);
   });
 
+  it("stops alternate encoding retries on a proven completed profile miss", async () => {
+    const hex = "ab".repeat(32);
+    const npub = hexToNpub(hex)!;
+    const failure = new ApiError({
+      status: 404,
+      code: "not_found",
+      message: "missing",
+      path: "/api/v1/users/" + hex + "/summary",
+      lookupEvidence: "completed-profile",
+    });
+    const operation = vi.fn().mockRejectedValue(failure);
+    await expect(withPubkeyCandidates(npub, operation)).rejects.toBe(failure);
+    expect(operation).toHaveBeenCalledTimes(1);
+    expect(operation).toHaveBeenCalledWith(hex);
+  });
+
   it("does not retry timeouts", async () => {
     const hex = "2d9873b25bf2dda6141684d44d5eb76af59f167788a58e363ab1671fefee87f2";
     const npub = hexToNpub(hex)!;
