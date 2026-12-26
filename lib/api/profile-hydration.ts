@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import { getEventsBatch, getProfile, getProfilesBatch } from "@/lib/api/endpoints";
 import type { CacheClass } from "@/lib/caching/policies";
 import type { EventRecord, Profile } from "@/lib/types/api";
@@ -46,6 +48,12 @@ function needsProfileHydration(profile: Profile | undefined): boolean {
   return !hasRichIdentity(profile) || !hasProfilePicture(profile);
 }
 
+// Identical exact recoveries can be shared by independent enrichment panels
+// in the same React render. Keep their identifier and cache policy intact.
+const fetchHydrationProfile = cache((pubkey: string, cacheClass: CacheClass) =>
+  getProfile(pubkey, cacheClass)
+);
+
 export async function fetchProfilesByPubkey(
   pubkeys: Array<string | null | undefined>,
   cacheClass: CacheClass = "shortTtl"
@@ -58,7 +66,7 @@ export async function fetchProfilesByPubkey(
   // A degraded backend returns missing rows, which still get a direct lookup.
   const missingPubkeys = normalizedPubkeys.filter((pubkey) => !hydratedByPubkey[pubkey]);
   const fallbackProfiles = await Promise.allSettled(
-    missingPubkeys.map((pubkey) => getProfile(pubkey, cacheClass))
+    missingPubkeys.map((pubkey) => fetchHydrationProfile(pubkey, cacheClass))
   );
   for (const result of fallbackProfiles) {
     if (result.status !== "fulfilled") continue;
@@ -102,7 +110,7 @@ export async function hydrateProfiles(
   );
   if (npubOnlyIdentifiers.length > 0) {
     const npubHydrationResults = await Promise.allSettled(
-      npubOnlyIdentifiers.map((npub) => getProfile(npub, cacheClass))
+      npubOnlyIdentifiers.map((npub) => fetchHydrationProfile(npub, cacheClass))
     );
     for (const result of npubHydrationResults) {
       if (result.status !== "fulfilled") continue;

@@ -273,7 +273,7 @@ function deferredThread(errorMessage: string) {
     contentResolution: EMPTY_RESOLUTION,
     errorMessage,
     missingAncestorIds: [] as string[],
-    rateLimited: true,
+    deferThreadEnrichment: true,
     replies: [] as EventRecord[],
     repliesNextCursor: undefined,
     repliesReadFailed: true,
@@ -298,10 +298,11 @@ export async function loadNoteThreadData(
   try {
     threadPayload = await getThread(eventId, "shortTtl");
   } catch (error) {
-    const notice = rateLimitNotice(error);
-    if (notice) {
+    if (!(isApiError(error) && error.isNotFound)) {
       await notePublicSectionError("note_thread", error);
-      return deferredThread(notice);
+      return deferredThread(
+        rateLimitNotice(error) ?? toUserFacingErrorMessage(error, "Failed to load note thread.")
+      );
     }
     errors.push(toUserFacingErrorMessage(error, "Failed to load note thread."));
   }
@@ -372,7 +373,7 @@ export async function loadNoteThreadData(
     missingAncestorIds,
     replies,
     repliesNextCursor,
-    rateLimited: false,
+    deferThreadEnrichment: false,
     repliesReadFailed,
     repliesPayload,
     rootEventId,
@@ -666,7 +667,7 @@ export async function loadNotePageData(
     ? deferredThread("")
     : await loadNoteThreadData(eventId, resolvedSearchParams);
   const rootEventId = focal.rootEventId ?? thread.rootEventId ?? eventId;
-  const optionalParams = thread.rateLimited ? {} : resolvedSearchParams;
+  const optionalParams = thread.deferThreadEnrichment ? {} : resolvedSearchParams;
   const [related, activityData] = await Promise.all([
     loadNoteRelatedData(eventId, optionalParams),
     loadNoteActivityData(rootEventId, optionalParams),

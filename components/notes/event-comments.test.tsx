@@ -136,7 +136,7 @@ describe("DeferredNoteThread", () => {
 
   it("defers activity and comments and shows the retry notice on a limited thread", async () => {
     vi.mocked(loadNoteThreadData).mockResolvedValue({
-      rateLimited: true,
+      deferThreadEnrichment: true,
       errorMessage: "Try again in 5 seconds.",
     } as Awaited<ReturnType<typeof loadNoteThreadData>>);
     render(
