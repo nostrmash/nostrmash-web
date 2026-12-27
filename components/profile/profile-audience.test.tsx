@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { sampleDisplay } from "@/lib/security/display-outcome";
+import { PUBLIC_RENDER_SIGNAL } from "@/lib/security/public-render-signal";
 import { fetchApiJson } from "@/lib/api/http";
 import { ProfileAudience } from "./profile-audience";
 
@@ -59,6 +61,33 @@ describe("versioned profile audience", () => {
     computed_at: "2025-01-01T10:03:00Z",
     expires_at: "2099-01-01T12:00:00Z",
   };
+  it.each([
+    [ready, "ready"],
+    [{ ...ready, expires_at: "2025-01-01T11:00:00Z" }, "stale"],
+    [{ ...ready, count: 8 }, "unavailable"],
+    [{ status: "pending" }, "pending"],
+    [{ status: "unknown" }, "unknown"],
+  ] as const)("samples the validated display status %j", async (qualified, outcome) => {
+    const signal = new AbortController().signal;
+    const sink = vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.stubGlobal(PUBLIC_RENDER_SIGNAL, () => signal);
+    try {
+      sampleDisplay(signal, false);
+      read.mockResolvedValue({
+        version: "local-audience-v1",
+        observed: { status: "ready", count: 7 },
+        qualified,
+      });
+      await ProfileAudience({ pubkey });
+      expect(sink.mock.calls).toEqual([
+        [{ message: "display_outcome", surface: "qualified", outcome, mode: "html" }],
+      ]);
+    } finally {
+      sink.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows a known empty outgoing list and a qualified zero independently", async () => {
     read.mockResolvedValue({
       version: "local-audience-v1",

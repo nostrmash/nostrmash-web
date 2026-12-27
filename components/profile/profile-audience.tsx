@@ -1,4 +1,5 @@
 import { fetchApiJson } from "@/lib/api/http";
+import { recordDisplay } from "@/lib/security/display-outcome";
 import { z } from "zod";
 
 const audienceMetric = z
@@ -104,14 +105,13 @@ export async function ProfileAudience({ pubkey }: { pubkey: string }) {
     : payload
       ? { status: "unknown" }
       : undefined;
+  const qualified = readQualified(payload?.qualified, observed);
+  recordDisplay("qualified", qualified?.status ?? "unavailable");
   return (
     <div className="mt-4">
       <dl className="flex flex-wrap gap-x-5 gap-y-2">
         <AudienceMeasure label="Observed followers" metric={observed} />
-        <AudienceMeasure
-          label="Qualified followers"
-          metric={readQualified(payload?.qualified, observed)}
-        />
+        <AudienceMeasure label="Qualified followers" metric={qualified} />
         <AudienceMeasure label="Following" metric={following} />
       </dl>
       <p className="text-ink-muted mt-1 text-xs">
