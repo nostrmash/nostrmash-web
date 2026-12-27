@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "@/components/app-link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { primaryDisplay, recordDisplay } from "@/lib/security/display-outcome";
 
 import { CopyValueButton } from "@/components/actions/copy-value-button";
 import { EntityActions } from "@/components/actions/entity-actions";
@@ -384,9 +385,11 @@ export default async function ProfilePage({
   } = await loadProfileFocalData(pubkeyOrNpub);
   if (profileNotFound) {
     // Before any Suspense boundary, so the response is a real 404.
+    recordDisplay("profile", "not_found");
     notFound();
   }
   if (lookupUnavailable && !profile) {
+    recordDisplay("profile", "error_panel");
     return <ErrorPanel message={errorMessage} retryHref={profileRoute} />;
   }
 
@@ -519,6 +522,7 @@ export default async function ProfilePage({
     ...(heroAvatar ? { picture: heroAvatar } : {}),
   };
 
+  recordDisplay("profile", primaryDisplay(Boolean(profile), Boolean(errorMessage)));
   return (
     <div className="space-y-6">
       {errorMessage ? (

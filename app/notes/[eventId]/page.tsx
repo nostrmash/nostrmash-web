@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "@/components/app-link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { primaryDisplay, recordDisplay } from "@/lib/security/display-outcome";
 
 import { loadRepostRollup } from "@/app/notes/[eventId]/actions";
 import { EntityActions } from "@/components/actions/entity-actions";
@@ -168,6 +169,7 @@ export default async function NotePage({
 }) {
   const { eventId: eventIdParam } = await params;
   if (!isValidEventIdParam(eventIdParam)) {
+    recordDisplay("note", "not_found");
     notFound();
   }
   const eventId = resolveEventIdParam(eventIdParam) ?? eventIdParam;
@@ -190,6 +192,7 @@ export default async function NotePage({
     deferRelatedReads,
   } = await loadNoteFocalData(eventId, nevent);
   if (focal && !isReadableNoteKind(focal)) {
+    recordDisplay("note", "not_found");
     notFound();
   }
   const articlePresentation =
@@ -339,6 +342,7 @@ export default async function NotePage({
       />
     ) : undefined;
 
+  recordDisplay("note", primaryDisplay(Boolean(focal), Boolean(errorMessage)));
   return (
     <div className="space-y-6 sm:space-y-8">
       <link
