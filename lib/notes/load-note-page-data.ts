@@ -283,6 +283,7 @@ function deferredThread(errorMessage: string) {
     errorMessage,
     missingAncestorIds: [] as string[],
     deferThreadEnrichment: true,
+    focusUnavailable: false,
     replies: [] as EventRecord[],
     repliesNextCursor: undefined,
     repliesReadFailed: true,
@@ -300,6 +301,7 @@ export async function loadNoteThreadData(
 ) {
   const { repliesCursor } = readContextFlags(resolvedSearchParams);
   const errors: string[] = [];
+  let focusUnavailable = false;
   let threadPayload: Awaited<ReturnType<typeof getThread>> | null = null;
   let ancestorsPayload: Awaited<ReturnType<typeof getEventAncestors>> | null = null;
   let repliesPayload: Awaited<ReturnType<typeof getEventReplies>> | null = null;
@@ -307,13 +309,19 @@ export async function loadNoteThreadData(
   try {
     threadPayload = await getThread(eventId, "shortTtl");
   } catch (error) {
-    if (!(isApiError(error) && error.isNotFound)) {
+    if (isApiError(error) && error.isLookupUnavailable && !error.retryAfter) {
+      // Only the focus relay lookup failed. The existing indexed sections can
+      // still contain results even when the focus isn't stored locally.
+      await notePublicSectionError("note_thread", error);
+      focusUnavailable = true;
+    } else if (isApiError(error) && error.isNotFound) {
+      errors.push(toUserFacingErrorMessage(error, "Failed to load note thread."));
+    } else {
       await notePublicSectionError("note_thread", error);
       return deferredThread(
         rateLimitNotice(error) ?? toUserFacingErrorMessage(error, "Failed to load note thread.")
       );
     }
-    errors.push(toUserFacingErrorMessage(error, "Failed to load note thread."));
   }
   const needsAncestors = !threadPayload?.ancestors || !("missing_ancestor_ids" in threadPayload);
   const needsReplies =
@@ -378,11 +386,14 @@ export async function loadNoteThreadData(
     ancestorsPayload,
     authorsByPubkey,
     contentResolution,
-    errorMessage: errors.filter(Boolean).join(" | "),
+    errorMessage: focusUnavailable
+      ? "Part of this conversation is unavailable. Refresh to try again."
+      : errors.filter(Boolean).join(" | "),
     missingAncestorIds,
     replies,
     repliesNextCursor,
     deferThreadEnrichment: false,
+    focusUnavailable,
     repliesReadFailed,
     repliesPayload,
     rootEventId,

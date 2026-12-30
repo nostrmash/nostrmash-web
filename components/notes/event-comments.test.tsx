@@ -147,6 +147,48 @@ describe("DeferredNoteThread", () => {
     expect(loadNoteComments).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])(
+    "shows a refresh notice during a focus outage, independent comments available %s",
+    async (available) => {
+      vi.mocked(loadNoteThreadData).mockResolvedValue({
+        focusUnavailable: true,
+        errorMessage: "Part of this conversation is unavailable.",
+        replies: [],
+        repliesReadFailed: true,
+        authorsByPubkey: {},
+        contentResolution: { profilesByPubkey: {}, eventsById: {} },
+      } as unknown as Awaited<ReturnType<typeof loadNoteThreadData>>);
+      vi.mocked(loadNoteComments).mockResolvedValue({
+        comments: available
+          ? [
+              {
+                id: COMMENT_ID,
+                pubkey: AUTHOR,
+                kind: 1111,
+                content: "Existing comment",
+                created_at: 20,
+              },
+            ]
+          : [],
+        authorsByPubkey: { [AUTHOR]: { pubkey: AUTHOR, display_name: "Ada" } },
+        contentResolution: { profilesByPubkey: {}, eventsById: {} },
+      });
+      render(
+        await DeferredNoteThread({
+          eventId: EVENT_ID,
+          rootEventId: REPLY_ID,
+          searchParams: {},
+          replyCount: 3,
+        })
+      );
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Part of this conversation is unavailable"
+      );
+      expect(Boolean(screen.queryByText("Existing comment"))).toBe(available);
+      expect(screen.queryByText(/No replies yet|not indexed/i)).not.toBeInTheDocument();
+    }
+  );
+
   it("lists replies and comments under one heading", async () => {
     vi.mocked(loadNoteThreadData).mockResolvedValue({
       ancestors: [],
