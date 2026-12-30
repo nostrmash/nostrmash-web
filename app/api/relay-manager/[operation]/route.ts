@@ -75,7 +75,8 @@ export async function GET(request: NextRequest, { params }: Context) {
       const pubkey = pubkeySchema.safeParse(query.get("pubkey"));
       if (!pubkey.success) return errorResponse(400, "invalid_request");
       path = `/api/v1/profiles/${pubkey.data}`;
-      if (operation !== "profile") path += `/relay-${operation}`;
+      if (operation === "profile") upstreamQuery = { lookup_status: "explicit" };
+      else path += `/relay-${operation}`;
       if (operation === "recommendations") {
         const preset = presetSchema.safeParse(query.get("preset") ?? "balanced");
         if (!preset.success) return errorResponse(400, "invalid_request");
