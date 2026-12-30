@@ -200,6 +200,7 @@ export async function getThread(eventId: string, cacheClass: CacheClass = "reque
     nativeApiV1Routes.threadByEventId(eventId),
     {
       cacheClass,
+      query: { lookup_status: "explicit" },
     }
   );
   return normalizeThreadResponse(response);
