@@ -1,3 +1,4 @@
+import { searchMiss } from "@/lib/api/endpoints/search/helpers";
 import { applyEngagementStats, knownEngagementCounts } from "@/components/explorer/utils";
 import {
   getEventCounts,
@@ -97,12 +98,11 @@ export async function lookupNoteWithEngagement(
   eventId: string,
   cacheClass: CacheClass
 ): Promise<EventRecord | null> {
-  try {
-    const summary = await getNoteSummary(eventId, cacheClass);
-    const base = summary.note ?? summary.event;
-    if (!base || isHiddenNoteKind(base)) return null;
-    return applyEngagementStats(base, summary.counts ?? {}, summary.summary ?? {});
-  } catch {
-    return null;
-  }
+  const summary = await getNoteSummary(eventId, cacheClass, { explicitLookupStatus: true }).catch(
+    searchMiss
+  );
+  if (!summary) return null;
+  const base = summary.note ?? summary.event;
+  if (!base || isHiddenNoteKind(base)) return null;
+  return applyEngagementStats(base, summary.counts ?? {}, summary.summary ?? {});
 }
