@@ -7,7 +7,6 @@ import {
 } from "@/lib/api/normalize";
 import type { CacheClass } from "@/lib/caching/policies";
 import { isApiError, isApiTimeoutError } from "@/lib/api/http";
-import { getProfile } from "@/lib/api/endpoints/profiles";
 import {
   looksLikeEventIdentifier,
   looksLikeProfileIdentifier,
@@ -23,7 +22,7 @@ import {
   fetchSearchProfiles,
   fetchSearchSuggest,
 } from "@/lib/api/endpoints/search/fetchers";
-import { dedupeProfiles } from "@/lib/api/endpoints/search/helpers";
+import { dedupeProfiles, lookupSearchProfile } from "@/lib/api/endpoints/search/helpers";
 
 function carriedFilters(query: SearchQuery) {
   return {
@@ -52,7 +51,8 @@ async function searchAllTabLegacy(
   normalizedQueryText: string,
   normalizedProfileQueryText: string,
   cacheClass: CacheClass,
-  searchResult: Settled<Awaited<ReturnType<typeof fetchSearch>>>
+  searchResult: Settled<Awaited<ReturnType<typeof fetchSearch>>>,
+  profileLookup?: ReturnType<typeof lookupSearchProfile>
 ): Promise<SearchResponse> {
   const [notesResult, profilesResult, suggestResult, directProfileResult, directNoteResult] =
     await Promise.allSettled([
@@ -82,9 +82,10 @@ async function searchAllTabLegacy(
         },
         cacheClass
       ),
-      looksLikeProfileIdentifier(normalizedProfileQueryText)
-        ? getProfile(normalizedProfileQueryText, cacheClass)
-        : Promise.resolve(null),
+      profileLookup ??
+        (looksLikeProfileIdentifier(normalizedProfileQueryText)
+          ? lookupSearchProfile(normalizedProfileQueryText, cacheClass)
+          : Promise.resolve(null)),
       looksLikeEventIdentifier(normalizedQueryText)
         ? lookupNoteWithEngagement(normalizedQueryText, cacheClass)
         : Promise.resolve(null),
@@ -109,7 +110,7 @@ function mergeAllTabResults(args: {
   notesResult?: Settled<Awaited<ReturnType<typeof fetchSearchNotes>>>;
   profilesResult?: Settled<Awaited<ReturnType<typeof fetchSearchProfiles>>>;
   suggestResult?: Settled<Awaited<ReturnType<typeof fetchSearchSuggest>>>;
-  directProfileResult: Settled<Awaited<ReturnType<typeof getProfile>> | null>;
+  directProfileResult: Settled<Awaited<ReturnType<typeof lookupSearchProfile>>>;
   directNoteResult?: Settled<EventRecord | null>;
   exactBundleKey?: string;
 }): SearchResponse {
@@ -194,10 +195,16 @@ function mergeAllTabResults(args: {
   if (searchResult.status === "rejected") {
     surfaceErrors.search = "Search failed.";
   }
-  if (notesResult?.status === "rejected") {
+  if (
+    notesResult?.status === "rejected" ||
+    (directNoteResult?.status === "rejected" && notes.length === 0)
+  ) {
     surfaceErrors.notes = "Notes search failed.";
   }
-  if (profilesResult?.status === "rejected") {
+  if (
+    profilesResult?.status === "rejected" ||
+    (directProfileResult.status === "rejected" && mergedProfiles.length === 0)
+  ) {
     surfaceErrors.profiles = "Profiles search failed.";
   }
   if (suggestResult?.status === "rejected") {
@@ -319,6 +326,11 @@ export async function searchAllTab(
   const exactBundleKey = looksLikeEventIdentifier(normalizedQueryText)
     ? normalizedQueryText.toLowerCase()
     : undefined;
+  // Carry the same result into the legacy path if the backend omits suggestions.
+  const profileLookup =
+    !exactBundleKey && looksLikeProfileIdentifier(normalizedProfileQueryText)
+      ? lookupSearchProfile(normalizedProfileQueryText, cacheClass)
+      : undefined;
   const [bundleResult, directProfileResult] = await Promise.allSettled([
     fetchSearch(
       {
@@ -329,9 +341,7 @@ export async function searchAllTab(
       },
       cacheClass
     ),
-    !exactBundleKey && looksLikeProfileIdentifier(normalizedProfileQueryText)
-      ? getProfile(normalizedProfileQueryText, cacheClass)
-      : Promise.resolve(null),
+    profileLookup ?? Promise.resolve(null),
   ]);
 
   if (bundleResult.status === "fulfilled" && hasSuggestBundle(bundleResult.value)) {
@@ -362,6 +372,7 @@ export async function searchAllTab(
     normalizedQueryText,
     normalizedProfileQueryText,
     cacheClass,
-    bundleResult
+    bundleResult,
+    profileLookup
   );
 }

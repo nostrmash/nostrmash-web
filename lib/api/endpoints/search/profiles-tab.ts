@@ -1,7 +1,6 @@
 import type { Profile, SearchResponse } from "@/lib/types/api";
 import { extractNativeApiSemantics, normalizeProfiles } from "@/lib/api/normalize";
 import type { CacheClass } from "@/lib/caching/policies";
-import { getProfile } from "@/lib/api/endpoints/profiles";
 import {
   looksLikeProfileIdentifier,
   toSearchCursor,
@@ -9,7 +8,7 @@ import {
 } from "@/lib/api/endpoints/shared";
 import { resolveReportedTotals } from "@/lib/search/totals";
 import { fetchSearchProfiles } from "@/lib/api/endpoints/search/fetchers";
-import { dedupeProfiles } from "@/lib/api/endpoints/search/helpers";
+import { dedupeProfiles, lookupSearchProfile } from "@/lib/api/endpoints/search/helpers";
 
 export async function searchProfilesTab(
   query: SearchQuery,
@@ -46,12 +45,8 @@ export async function searchProfilesTab(
     !query.cursor &&
     looksLikeProfileIdentifier(normalizedProfileQueryText)
   ) {
-    try {
-      const profile = await getProfile(normalizedProfileQueryText, cacheClass);
-      directProfileMatch = [profile];
-    } catch {
-      directProfileMatch = [];
-    }
+    const profile = await lookupSearchProfile(normalizedProfileQueryText, cacheClass);
+    if (profile) directProfileMatch = [profile];
   }
 
   const mergedProfiles = dedupeProfiles([...profiles, ...directProfileMatch]);

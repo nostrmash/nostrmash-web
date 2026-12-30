@@ -21,6 +21,7 @@ import { fetchApiJson } from "@/lib/api/http";
 import { ApiError } from "@/lib/api/errors";
 import { getEventCounts, getNoteSummary } from "@/lib/api/endpoints/notes";
 import { getProfile } from "@/lib/api/endpoints/profiles";
+import { hexToNpub } from "@/lib/nostr/npub";
 import { getSearch } from "@/lib/api/endpoints/search";
 
 const mockedFetch = vi.mocked(fetchApiJson);
@@ -58,7 +59,9 @@ describe("getSearch", () => {
     expect(result.notes).toHaveLength(1);
     expect(result.notes?.[0]?.id).toBe(noteId);
     expect(result.profiles).toEqual([]);
-    expect(mockedGetNoteSummary).toHaveBeenCalledWith(noteId, "shortTtl");
+    expect(mockedGetNoteSummary).toHaveBeenCalledWith(noteId, "shortTtl", {
+      explicitLookupStatus: true,
+    });
   });
 
   it("passes the cursor to the notes search request and surfaces next_cursor", async () => {
@@ -124,7 +127,9 @@ describe("getSearch", () => {
     expect(result.profiles).toHaveLength(1);
     expect(result.profiles?.[0]?.display_name).toBe("Ada");
     expect(result.notes).toEqual([]);
-    expect(mockedGetProfile).toHaveBeenCalledWith(pubkey, "shortTtl");
+    expect(mockedGetProfile).toHaveBeenCalledWith(pubkey, "shortTtl", {
+      explicitLookupStatus: true,
+    });
   });
 
   it("merges all-tab surfaces and keeps partial failures as surface errors", async () => {
@@ -226,6 +231,52 @@ describe("getSearch", () => {
     expect(mockedGetProfile).not.toHaveBeenCalled();
     expect(mockedGetNoteSummary).not.toHaveBeenCalled();
     expect(getEventCounts).not.toHaveBeenCalled();
+  });
+
+  it("keeps partial legacy results without retrying an unavailable profile", async () => {
+    mockedFetch
+      .mockResolvedValueOnce({ notes: [] })
+      .mockResolvedValueOnce({
+        notes: [{ id: noteId, pubkey, kind: 1, content: "still useful", created_at: 1 }],
+      })
+      .mockResolvedValueOnce({ profiles: [] })
+      .mockResolvedValueOnce({});
+    mockedGetProfile.mockRejectedValueOnce(
+      new ApiError({
+        status: 503,
+        code: "lookup_unavailable",
+        message: "private diagnostic",
+        path: "/profile",
+      })
+    );
+    const result = await getSearch({ q: hexToNpub(pubkey)! });
+    expect(mockedGetProfile).toHaveBeenCalledExactlyOnceWith(pubkey, "shortTtl", {
+      explicitLookupStatus: true,
+    });
+    expect(result.notes?.[0]?.id).toBe(noteId);
+    expect(result.surface_errors?.profiles).toBe("Profiles search failed.");
+    expect(result.errors).not.toContain("private diagnostic");
+  });
+
+  it("distinguishes a legacy note timeout from a native profile miss", async () => {
+    mockedFetch
+      .mockResolvedValueOnce({ notes: [] })
+      .mockResolvedValueOnce({ notes: [] })
+      .mockResolvedValueOnce({ profiles: [] })
+      .mockResolvedValueOnce({});
+    mockedGetNoteSummary.mockRejectedValueOnce(new Error("request timed out"));
+    mockedGetProfile.mockRejectedValueOnce(
+      new ApiError({
+        status: 404,
+        code: "not_found",
+        message: "Profile not found",
+        path: "/profile",
+      })
+    );
+    const result = await getSearch({ q: noteId });
+    expect(result.surface_errors).toEqual({ notes: "Notes search failed." });
+    expect(mockedGetProfile).toHaveBeenCalledTimes(1);
+    expect(mockedGetNoteSummary).toHaveBeenCalledTimes(1);
   });
 
   it("does not reinsert the direct profile on an empty continuation page", async () => {
