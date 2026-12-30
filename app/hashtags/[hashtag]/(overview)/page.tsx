@@ -25,6 +25,7 @@ import { extractEventAuthorPubkeys, fetchProfilesByPubkey } from "@/lib/api/prof
 import { decodeRouteParam } from "@/lib/routing/params";
 import { isValidHashtag } from "@/lib/hashtags";
 import type { Profile } from "@/lib/types/api";
+import { hashtagLookupError, isMissingHashtag } from "../lookup-error";
 import { toUserFacingErrorMessage } from "@/lib/errors/user-message";
 import { buildEntityMetadata } from "@/lib/seo/metadata";
 
@@ -100,17 +101,17 @@ export default async function HashtagPage({ params }: { params: Params }) {
   if (detailResult.status === "fulfilled") {
     hashtagDetailPayload = detailResult.value;
   } else {
-    errors.push(toUserFacingErrorMessage(detailResult.reason, "Hashtag lookup failed."));
+    errors.push(hashtagLookupError(detailResult.reason, "Hashtag lookup failed."));
   }
   if (notesResult.status === "fulfilled") {
     hashtagNotesPayload = notesResult.value;
   } else {
-    errors.push(toUserFacingErrorMessage(notesResult.reason, "Hashtag notes lookup failed."));
+    errors.push(hashtagLookupError(notesResult.reason, "Hashtag notes lookup failed."));
   }
   if (relatedResult.status === "fulfilled") {
     relatedHashtagsPayload = relatedResult.value;
   } else {
-    errors.push(toUserFacingErrorMessage(relatedResult.reason, "Related hashtags lookup failed."));
+    errors.push(hashtagLookupError(relatedResult.reason, "Related hashtags lookup failed."));
   }
 
   const notes = (hashtagNotesPayload?.notes ?? hashtagDetailPayload?.notes ?? []).slice(0, 8);
@@ -220,6 +221,8 @@ export default async function HashtagPage({ params }: { params: Params }) {
               Open all hashtag notes
             </Link>
           </div>
+        ) : notesResult.status === "rejected" && !isMissingHashtag(notesResult.reason) ? (
+          <p className="text-ink-muted text-sm">Notes are unavailable.</p>
         ) : (
           <EmptyState message={`No notes were returned for ${hashtagTitle(normalizedHashtag)}.`} />
         )}
@@ -232,6 +235,8 @@ export default async function HashtagPage({ params }: { params: Params }) {
       >
         {relatedHashtags.length > 0 ? (
           <HashtagsList hashtags={relatedHashtags} searchable />
+        ) : relatedResult.status === "rejected" && !isMissingHashtag(relatedResult.reason) ? (
+          <p className="text-ink-muted text-sm">Related hashtags are unavailable.</p>
         ) : (
           <EmptyState message="No related hashtags were returned for this hashtag yet." />
         )}
@@ -251,11 +256,20 @@ export default async function HashtagPage({ params }: { params: Params }) {
 }
 
 async function HashtagHistoryLoader({ tag }: { tag: string }) {
-  let history: Awaited<ReturnType<typeof getHashtagHistory>> | null = null;
+  let history: Awaited<ReturnType<typeof getHashtagHistory>>;
   try {
     history = await getHashtagHistory(tag);
-  } catch {
-    history = null;
+  } catch (error) {
+    return (
+      <SectionCard
+        title="90-day history"
+        description="Daily mentions and authors for this hashtag."
+      >
+        <ErrorPanel
+          message={toUserFacingErrorMessage(error, "Hashtag history could not be loaded.")}
+        />
+      </SectionCard>
+    );
   }
   return <HashtagHistorySection data={history} />;
 }

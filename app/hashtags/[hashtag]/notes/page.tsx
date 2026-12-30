@@ -24,7 +24,7 @@ import {
   toUrlSearchParams,
 } from "@/lib/search-params/pagination";
 import type { Profile } from "@/lib/types/api";
-import { toUserFacingErrorMessage } from "@/lib/errors/user-message";
+import { hashtagLookupError } from "../lookup-error";
 
 type Params = Promise<{ hashtag: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -106,7 +106,7 @@ export default async function HashtagNotesPage({
       window: notesWindow,
     });
   } catch (error) {
-    errors.push(toUserFacingErrorMessage(error, "Hashtag notes lookup failed."));
+    errors.push(hashtagLookupError(error, "Hashtag notes lookup failed."));
   }
 
   const notes = hashtagNotesPayload?.notes ?? [];
@@ -172,10 +172,10 @@ export default async function HashtagNotesPage({
         parentLabel={`#${normalizedHashtag} overview`}
       />
 
-      <LoadErrors errors={errors} />
-
       <SectionCard title="Hashtag notes" description="Notes using this hashtag.">
-        {notes.length > 0 ? (
+        {errors.length > 0 ? (
+          <LoadErrors errors={errors} />
+        ) : notes.length > 0 ? (
           <>
             <NotesList notes={notes} authorsByPubkey={authorsByPubkey} />
             {typeof notesNextCursor === "string" && notesNextCursor.length > 0 ? (
