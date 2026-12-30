@@ -48,18 +48,26 @@ describe("native thread availability", () => {
   it("keeps a temporary focus failure out of the empty thread path and permits a later refresh", async () => {
     const calls = simulate(["temporary", "ready"]);
     const failed = await loadNoteThreadData(id, {});
-    expect(failed.deferThreadEnrichment).toBe(true);
-    expect(failed.repliesReadFailed).toBe(true);
+    expect(failed.deferThreadEnrichment).toBe(false);
+    expect(failed.focusUnavailable).toBe(true);
+    expect(failed.repliesNextCursor).toBe("following");
+    expect(failed.repliesReadFailed).toBe(false);
     expect(failed.errorMessage).toBeTruthy();
     expect(notePublicSectionError).toHaveBeenCalledExactlyOnceWith(
       "note_thread",
       expect.objectContaining({ status: 503, code: "lookup_unavailable" })
     );
-    expect(calls).toEqual([requested]);
+    const first = [
+      requested,
+      "/api/v1/events/" + id + "/ancestors",
+      "/api/v1/events/" + id + "/replies",
+    ];
+    expect(calls).toEqual(first);
     const fresh = await loadNoteThreadData(id, {});
     expect(fresh.deferThreadEnrichment).toBe(false);
     expect(fresh.repliesReadFailed).toBe(false);
-    expect(calls).toEqual([requested, requested]);
+    expect(fresh.focusUnavailable).toBe(false);
+    expect(calls).toEqual([...first, requested]);
   });
 
   it("keeps the existing individual lookups and reply cursor on a missing thread", async () => {

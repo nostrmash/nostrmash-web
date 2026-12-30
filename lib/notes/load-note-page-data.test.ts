@@ -230,6 +230,22 @@ describe("loadNotePageData", () => {
     );
   });
 
+  it("respects backoff even on a typed temporary focus failure", async () => {
+    mocked.getThread.mockRejectedValueOnce(
+      new ApiError({
+        status: 503,
+        code: "lookup_unavailable",
+        retryAfter: "60",
+        path: "",
+        message: "",
+      })
+    );
+    const page = await loadNoteThreadData("a".repeat(64), {});
+    expect(page.deferThreadEnrichment).toBe(true);
+    expect(mocked.getEventAncestors).not.toHaveBeenCalled();
+    expect(mocked.getEventReplies).not.toHaveBeenCalled();
+  });
+
   it("does not fan out conversation recovery after an origin 503", async () => {
     mocked.getThread.mockRejectedValueOnce(
       new ApiError({ status: 503, code: "overloaded", path: "", message: "" })

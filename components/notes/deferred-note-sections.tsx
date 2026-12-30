@@ -82,6 +82,8 @@ export async function DeferredNoteThread({
       : undefined;
   const loadMore = loadMoreReplies.bind(null, eventId);
   const comments = commentPage.comments;
+  if (data.focusUnavailable && data.replies.length === 0 && comments.length === 0 && !nextCursor)
+    return <SoftRefreshNote message={data.errorMessage} />;
   const title =
     typeof replyCount === "number" && replyCount > 0
       ? `${replyCount.toLocaleString()} ${replyCount === 1 ? "reply" : "replies"}`
@@ -91,7 +93,7 @@ export async function DeferredNoteThread({
   const activityLine = stats ? formatThreadActivityLine(stats) : null;
   const accounted = accountedConversationCount(data.replies, comments, eventId);
   const missingLine =
-    nextCursor || data.repliesReadFailed
+    nextCursor || data.repliesReadFailed || data.focusUnavailable
       ? null
       : formatUnindexedReplyLine(unindexedReplyCount(accounted, replyCount));
 
@@ -115,7 +117,10 @@ export async function DeferredNoteThread({
           ) : null}
         </h2>
       ) : null}
-      {data.errorMessage && data.replies.length === 0 && comments.length === 0 ? (
+      {!data.focusUnavailable &&
+      data.errorMessage &&
+      data.replies.length === 0 &&
+      comments.length === 0 ? (
         <EmptyState message={data.errorMessage} />
       ) : (
         <ThreadView
@@ -141,7 +146,9 @@ export async function DeferredNoteThread({
           }
         />
       )}
-      {data.repliesReadFailed && (data.replies.length > 0 || comments.length > 0) ? (
+      {data.focusUnavailable ? (
+        <SoftRefreshNote message={data.errorMessage} />
+      ) : data.repliesReadFailed && (data.replies.length > 0 || comments.length > 0) ? (
         <SoftRefreshNote message="Some replies could not be loaded. Refresh to try again." />
       ) : null}
       {missingLine ? <p className="text-ink-dim py-2 text-[13px]">{missingLine}</p> : null}
