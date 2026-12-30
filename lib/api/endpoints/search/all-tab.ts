@@ -192,6 +192,21 @@ function mergeAllTabResults(args: {
   );
 
   const surfaceErrors: NonNullable<SearchResponse["surface_errors"]> = {};
+  // The combined exact lookup may finish just one side. Never copy raw
+  // upstream diagnostics into user-facing errors or start another request.
+  if (exactBundleKey && searchResult.status === "fulfilled") {
+    const faults = searchResult.value.surface_errors;
+    if (faults && typeof faults === "object") {
+      if ("notes" in faults && faults.notes === "lookup_unavailable" && notes.length === 0)
+        surfaceErrors.notes = "Notes search failed.";
+      if (
+        "profiles" in faults &&
+        faults.profiles === "lookup_unavailable" &&
+        mergedProfiles.length === 0
+      )
+        surfaceErrors.profiles = "Profiles search failed.";
+    }
+  }
   if (searchResult.status === "rejected") {
     surfaceErrors.search = "Search failed.";
   }

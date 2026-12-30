@@ -54,3 +54,45 @@ describe.each(["notes", "profiles"] as const)("exact %s search", (tab) => {
     expect(upstream).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("exact combined search", () => {
+  it.each(["notes", "profiles"])(
+    "does not claim a miss when %s is unavailable",
+    async (surface) => {
+      const upstream = vi.fn<typeof fetch>().mockResolvedValueOnce(
+        Response.json({
+          include: ["suggest"],
+          events: [],
+          profiles: [],
+          total: 0,
+          section_totals: { notes: 0, profiles: 0 },
+          surface_errors: { [surface]: "lookup_unavailable", other: "private diagnostic" },
+        })
+      );
+      vi.stubGlobal("fetch", upstream);
+      const html = renderToStaticMarkup(await SearchResults({ query: { q: key, tab: "all" } }));
+      expect(html).toContain("The search could not finish");
+      expect(html).not.toContain("No matches");
+      expect(html).not.toContain("About 0");
+      expect(html).not.toContain("private diagnostic");
+      expect(upstream).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("preserves a successful result when the other lookup is unavailable", async () => {
+    const upstream = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      Response.json({
+        include: ["suggest"],
+        events: [],
+        profiles: [{ pubkey: key, display_name: "Ada" }],
+        surface_errors: { notes: "lookup_unavailable", profiles: "private diagnostic" },
+      })
+    );
+    vi.stubGlobal("fetch", upstream);
+    const result = await getSearch({ q: key, tab: "all" }, "requestTime");
+    expect(result.direct_profile?.pubkey).toBe(key);
+    expect(result.surface_errors).toEqual({ notes: "Notes search failed." });
+    expect(JSON.stringify(result)).not.toContain("private diagnostic");
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+});

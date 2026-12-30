@@ -121,6 +121,18 @@ export async function SearchResults({ query }: { query: SearchQuery }) {
   if (payload && activeTab === "all" && intent.kind === "hex") {
     const note = payload.direct_note;
     const profile = payload.direct_profile;
+    if (
+      !note &&
+      !profile &&
+      !payload.notes?.length &&
+      !payload.profiles?.length &&
+      !payload.profile_suggestions?.length &&
+      !payload.hashtags?.length &&
+      !payload.relays?.length &&
+      (payload.surface_errors?.notes || payload.surface_errors?.profiles)
+    ) {
+      errorMessage = "The search could not finish. Try again shortly.";
+    }
     if (note?.id && !profile) redirect(`/notes/${encodeURIComponent(note.id)}`);
     if (profile && !note) {
       const href = profileHref(profile);
