@@ -51,7 +51,7 @@ function needsProfileHydration(profile: Profile | undefined): boolean {
 // Identical exact recoveries can be shared by independent enrichment panels
 // in the same React render. Keep their identifier and cache policy intact.
 const fetchHydrationProfile = cache((pubkey: string, cacheClass: CacheClass) =>
-  getProfile(pubkey, cacheClass)
+  getProfile(pubkey, cacheClass, { explicitLookupStatus: true })
 );
 
 export async function fetchProfilesByPubkey(

@@ -106,7 +106,9 @@ describe("fetchProfilesByPubkey", () => {
     const profiles = await fetchProfilesByPubkey([pubkey, missing, missing]);
 
     expect(mockedGetProfile).toHaveBeenCalledTimes(1);
-    expect(mockedGetProfile).toHaveBeenCalledWith(missing, "shortTtl");
+    expect(mockedGetProfile).toHaveBeenCalledWith(missing, "shortTtl", {
+      explicitLookupStatus: true,
+    });
     expect(profiles[pubkey]).toEqual({ pubkey, display_name: "Derek" });
     expect(profiles[missing]?.name).toBe("Ada");
   });
