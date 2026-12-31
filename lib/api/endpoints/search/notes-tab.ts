@@ -2,6 +2,7 @@ import type { SearchResponse } from "@/lib/types/api";
 import { extractNativeApiSemantics, normalizeEventRecords } from "@/lib/api/normalize";
 import type { CacheClass } from "@/lib/caching/policies";
 import {
+  isRecord,
   looksLikeEventIdentifier,
   toSearchCursor,
   type SearchQuery,
@@ -49,9 +50,13 @@ export async function searchNotesTab(
   );
   const semantics = extractNativeApiSemantics(notesResponse);
   const notesCursor = toSearchCursor(notesResponse);
+  // The search count excludes a direct hit and cannot describe an unavailable section.
+  const usePageCounts =
+    directNoteMatch.length > 0 ||
+    (isRecord(notesResponse.surface_errors) && Boolean(notesResponse.surface_errors.notes));
   const reported = resolveReportedTotals({
-    apiTotal: notesResponse.total,
-    apiSectionTotals: notesResponse.section_totals,
+    apiTotal: usePageCounts ? undefined : notesResponse.total,
+    apiSectionTotals: usePageCounts ? undefined : notesResponse.section_totals,
     page: {
       notes: mergedNotes.length,
       profiles: 0,

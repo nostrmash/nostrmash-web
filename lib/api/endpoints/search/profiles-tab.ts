@@ -2,6 +2,7 @@ import type { Profile, SearchResponse } from "@/lib/types/api";
 import { extractNativeApiSemantics, normalizeProfiles } from "@/lib/api/normalize";
 import type { CacheClass } from "@/lib/caching/policies";
 import {
+  isRecord,
   looksLikeProfileIdentifier,
   toSearchCursor,
   type SearchQuery,
@@ -52,9 +53,14 @@ export async function searchProfilesTab(
   const mergedProfiles = dedupeProfiles([...profiles, ...directProfileMatch]);
   const semantics = extractNativeApiSemantics(profilesResponse);
   const profilesCursor = toSearchCursor(profilesResponse);
+  // The search count excludes a direct hit and cannot describe an unavailable section.
+  const usePageCounts =
+    directProfileMatch.length > 0 ||
+    (isRecord(profilesResponse.surface_errors) &&
+      Boolean(profilesResponse.surface_errors.profiles));
   const reported = resolveReportedTotals({
-    apiTotal: profilesResponse.total,
-    apiSectionTotals: profilesResponse.section_totals,
+    apiTotal: usePageCounts ? undefined : profilesResponse.total,
+    apiSectionTotals: usePageCounts ? undefined : profilesResponse.section_totals,
     page: {
       notes: 0,
       profiles: mergedProfiles.length,
